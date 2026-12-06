@@ -309,6 +309,10 @@ tests/                   pytest
   `local` (`wall.legacy.yaml`, Art `legacy`). `content` ist immer die letzte gültige Fassung, `revision` steigt
   nur bei geändertem Inhalt, der ETag ist der SHA-256 des Inhalts. Weitere Quellen (Git, Pfad) und das Format
   mit mehreren Dashboards folgen in späteren Versionen.
+- **Konnektoren (noch nicht angeschlossen):** `app/logic/connectors/` ist die Host-Seite des Bus-Vertrags mit
+  Konnektor-Plugins (Zugänge, Zustandsspeicher je Zugang, Verbinden bei Bedarf, geprüfte Aktionen), dazu ein
+  Demo-Konnektor und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Siehe
+  [Konnektoren schreiben](docs/connector-contract.md).
 
 ### API
 
