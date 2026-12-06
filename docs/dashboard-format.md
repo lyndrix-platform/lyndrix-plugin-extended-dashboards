@@ -104,7 +104,7 @@ Dashboard-weit, optional, jedes mit eigenem Schema. Ihre Entities zählen zu den
 | Feature | Zweck |
 |---|---|
 | `night` | Nachtanzeige des Wandtablets (Hilfsschalter, Hausmodus oder Uhrzeitfenster). `start` und `end` nur zusammen; `system_modes` müssen Optionen einer `mode-select`-Karte sein. |
-| `safety` | Rauchmelder, offene Fenster und Türen, Alarmanlage (`alarm`). `smoke[].room` muss die `id` einer `room`-Karte sein. |
+| `safety` | Rauchmelder, offene Fenster und Türen, Alarmanlage (`alarm`). `smoke[].room` muss die `id` einer `room`-Karte in einer Ansicht ohne eigenes `access.view` sein (Funktionen gehen an alle, die das Dashboard sehen). |
 | `away` | Abwesenheitsfolge („Alle weg“): feste Liste von Aktionen. |
 | `guests` | Gäste-Popup: QR-Codes aus Image-Entities und ein Text. |
 
