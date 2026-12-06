@@ -1,5 +1,5 @@
 """Rights per dashboard: who may see and who may switch what (``decisions``),
-and later the permissions and roles registered with the core.
+and the permissions and roles registered with the core (``registration``).
 
 A library without state of its own; nothing here touches the service, the
 router or the UI. See ``docs/rechte.md``.
@@ -29,22 +29,48 @@ from .decisions import (
     split_entity,
     visible_dashboards,
 )
+from .registration import (
+    EMPTY_PLAN,
+    PROBLEM_CODES,
+    AccessSource,
+    ApplyResult,
+    PermissionEntry,
+    Problem,
+    Registrar,
+    RegistrationPlan,
+    RoleEntry,
+    apply,
+    build_plan,
+    reserved_from_manifest,
+)
 
-# TODO(agent): H2b wires this in — decide() per request in the dashboard routes.
+# TODO(agent): H2b wires this in — decide() per request in the dashboard routes,
+# build_plan() + Registrar.apply() on setup and after documents_changed.
 
 __all__ = [
+    "EMPTY_PLAN",
     "ERROR_CODES",
     "FORBIDDEN",
     "MANAGE",
     "NOT_FOUND",
     "PLUGIN_ID",
+    "PROBLEM_CODES",
     "READ",
     "WRITE",
     "AccessDenied",
+    "AccessSource",
+    "ApplyResult",
     "Checker",
     "ConnectorGrant",
     "ControlGrant",
     "Grant",
+    "PermissionEntry",
+    "Problem",
+    "Registrar",
+    "RegistrationPlan",
+    "RoleEntry",
+    "apply",
+    "build_plan",
     "decide",
     "grant_etag",
     "require_control",
@@ -52,6 +78,7 @@ __all__ = [
     "require_feature_control",
     "require_view",
     "require_visible",
+    "reserved_from_manifest",
     "restrict_document",
     "split_entity",
     "visible_dashboards",
