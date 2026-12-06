@@ -14,7 +14,18 @@ import pytest
 
 from app.logic.connectors import ConnectorError, ConnectorRuntime, ConnectorUse, ControlRule
 from app.logic.connectors.demo import DemoConnector
-from app.logic.connectors.protocol import ACCOUNTS, BYE, CALL, CALL_RESULT, HELLO, QUERY, QUERY_RESULT, STATE, WANT
+from app.logic.connectors.protocol import (
+    ACCOUNTS,
+    BYE,
+    CALL,
+    CALL_RESULT,
+    DISCOVER,
+    HELLO,
+    QUERY,
+    QUERY_RESULT,
+    STATE,
+    WANT,
+)
 from app.logic.connectors.sessions import make_scope, split_ref
 from app.testing.bus import MemoryBus
 
@@ -519,7 +530,11 @@ def test_queries_against_demo():
         assert len(await w.rt.query(session, "demo", "todo", {"entity_id": "todo.shopping"})) == 2
         image = await w.rt.query(session, "demo", "image", {"entity_id": "image.qr"})
         assert image["content_type"] == "image/png"
-        assert "areas" in await w.rt.query(session, "demo", "registries", {})
+        with pytest.raises(ConnectorError) as refused:
+            await w.rt.query(session, "demo", "registries", {})
+        assert refused.value.code == "manage_required"
+        editor = make_scope("bob", [], {"demo": ConnectorUse(frozenset(entities))}, manage=True)
+        assert "areas" in await w.rt.query(editor, "demo", "registries", {})
 
     run(scenario())
 
@@ -537,7 +552,7 @@ def test_queries_against_demo():
         ("calendar", {"entity_id": "sensor.power", "from": 0, "to": 5}, "bad_parameter"),
         ("todo", {"entity_id": "todo.shopping", "extra": 1}, "bad_parameter"),
         ("image", {"entity_id": "sensor.power"}, "bad_parameter"),
-        ("registries", {"filter": "x"}, "bad_parameter"),
+        ("registries", {"filter": "x"}, "manage_required"),
     ],
 )
 def test_query_rejections(kind, params, code):
@@ -666,7 +681,10 @@ def test_conflicting_hello_disables_the_name_until_bye():
         assert sink.frames == []
         fake.hello()  # the original's identical hello does not lift it either
         assert rt.registry.is_conflicted("fake")
+        discovers = len(bus.topics(DISCOVER))
         fake.ctx.emit(BYE, {"connector": "fake"})
+        # The name is free again: the host asks everyone to introduce themselves.
+        assert len(bus.topics(DISCOVER)) == discovers + 1
         fake.hello()
         fake.status()
         await bus.settle()
@@ -755,3 +773,27 @@ def test_scope_and_ref_validation():
     for bad in ("light.kitchen", "ha/light.kitchen/x", "HA/light.kitchen"):
         with pytest.raises(ValueError):
             split_ref(bad)
+
+
+@pytest.mark.parametrize("action", [None, 7, ["turn_on"], {"a": 1}, "", "x" * 65])
+def test_call_refuses_an_action_that_is_not_a_short_text(action):
+    async def scenario():
+        w = await World().start()
+        session, sink = w.open("bob", [], ["light.kitchen"], control=CONTROL)
+        await until(lambda: sink.frames)
+        with pytest.raises(ConnectorError) as err:
+            await w.rt.call(session, "demo", "light.kitchen", action, {})
+        assert err.value.code == "bad_parameter"
+
+    run(scenario())
+
+
+def test_registries_with_parameters_are_refused_for_an_editor_too():
+    async def scenario():
+        w = await World().start()
+        editor = make_scope("bob", [], {"demo": ConnectorUse(frozenset({"sensor.power"}))}, manage=True)
+        with pytest.raises(ConnectorError) as err:
+            await w.rt.query(editor, "demo", "registries", {"filter": "x"})
+        assert err.value.code == "bad_parameter"
+
+    run(scenario())

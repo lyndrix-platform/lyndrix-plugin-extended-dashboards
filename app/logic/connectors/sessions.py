@@ -87,9 +87,14 @@ class ConnectorUse:
 
 @dataclass(frozen=True)
 class AccessScope:
+    """``manage`` marks a caller who may edit dashboards. Only such a scope may
+    ask a connector for its registries (every area, device and entity of the
+    service — far more than one dashboard shows)."""
+
     user: str
     groups: frozenset[str]
     uses: Mapping[str, ConnectorUse]
+    manage: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.user, str) or not self.user:
@@ -98,8 +103,10 @@ class AccessScope:
             raise ValueError("malformed connector name in an access scope")
 
 
-def make_scope(user: str, groups: Iterable[str], uses: Mapping[str, ConnectorUse] | None = None) -> AccessScope:
-    return AccessScope(user=user, groups=frozenset(groups), uses=dict(uses or {}))
+def make_scope(
+    user: str, groups: Iterable[str], uses: Mapping[str, ConnectorUse] | None = None, *, manage: bool = False
+) -> AccessScope:
+    return AccessScope(user=user, groups=frozenset(groups), uses=dict(uses or {}), manage=manage is True)
 
 
 class SessionSink(Protocol):

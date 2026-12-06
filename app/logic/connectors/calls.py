@@ -63,6 +63,7 @@ ERRORS: dict[str, int] = {
     "confirmation_required": 409,
     "connector_unavailable": 503,
     "capability_missing": 403,
+    "manage_required": 403,
     "action_not_declared": 403,
     "bad_query": 422,
     "bad_parameter": 422,
@@ -152,6 +153,8 @@ class CallGate:
     async def call(
         self, scope: AccessScope, connector: str, entity_id: Any, action: Any, data: Any, *, confirmed: bool = False
     ) -> Any:
+        if not isinstance(action, str) or not 0 < len(action) <= limits.MAX_ACTION_NAME:
+            raise _fail("bad_parameter", "action must be a short text")
         target = self._access(scope, connector)
         entity = self._entity(scope, connector, entity_id)
         rule = scope.uses[connector].control.get(entity)
@@ -167,7 +170,7 @@ class CallGate:
         hello = self._registry.hello(connector)
         assert hello is not None
         domain = entity.split(".", 1)[0]
-        specs = hello.actions.get(domain, {}).get(action) if isinstance(action, str) else None
+        specs = hello.actions.get(domain, {}).get(action)
         if specs is None:
             raise _fail("action_not_declared", "action is not declared for this domain")
         try:
@@ -189,8 +192,12 @@ class CallGate:
     # ── Queries ──────────────────────────────────────────────────────────────
 
     async def query(self, scope: AccessScope, connector: str, kind: Any, params: Any) -> Any:
-        if kind not in QUERY_KINDS:
+        if not isinstance(kind, str) or kind not in QUERY_KINDS:
             raise _fail("bad_query", "unknown query kind")
+        if kind == "registries" and scope.manage is not True:
+            # The registries list everything the service knows, not just what
+            # a dashboard shows: only for those who edit dashboards.
+            raise _fail("manage_required", "registries are only available to dashboard editors")
         target = self._access(scope, connector)
         if not isinstance(params, dict):
             raise _fail("bad_parameter", "params must be an object")

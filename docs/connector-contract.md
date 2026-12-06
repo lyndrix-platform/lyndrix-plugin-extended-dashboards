@@ -194,6 +194,9 @@ prüft trotzdem selbst noch einmal**, mindestens:
 | `image` | `{entity_id}`; nur `image.*` | `{content_type, data}` – PNG, JPEG, GIF oder WebP, base64, höchstens 2 MiB; nie SVG |
 | `registries` | `{}` | Objekt |
 
+`registries` beantwortet der Host nur für Benutzer, die Dashboards bearbeiten dürfen: Die Antwort nennt alles, was
+der Dienst kennt, nicht nur die Entities eines Dashboards.
+
 ## Aktionen erklären – das Parameter-Vokabular
 
 `actions` ist `{domain: {aktion: {parameter: spec}}}`. Eine `spec` hat genau diese Formen:

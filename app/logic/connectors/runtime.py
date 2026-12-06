@@ -132,9 +132,11 @@ class ConnectorRuntime:
 
     # ── Sessions ─────────────────────────────────────────────────────────────
 
-    def scope(self, user: str, groups: Any, uses: Mapping[str, ConnectorUse]) -> AccessScope:
-        """An access scope without a stream — for a single action or query."""
-        return make_scope(user, groups, uses)
+    def scope(self, user: str, groups: Any, uses: Mapping[str, ConnectorUse], *, manage: bool = False) -> AccessScope:
+        """An access scope without a stream — for a single action or query.
+        ``manage=True`` only for a caller who may edit dashboards (it unlocks
+        the ``registries`` query)."""
+        return make_scope(user, groups, uses, manage=manage)
 
     def open_session(self, scope: AccessScope, sink: SessionSink) -> Session:
         """Register a stream. Afterwards send ``snapshot(session)`` first; the
@@ -422,11 +424,16 @@ class ConnectorRuntime:
             self._drop(BYE, payload, exc)
             return
         try:
+            was_conflicted = self.registry.is_conflicted(connector)
             if self.registry.on_bye(connector):
                 for key in [k for k in self._sent if k.connector == connector]:
                     del self._sent[key]
                 self._stores.drop_connector(connector)
                 self._rebind(connector)
+                if was_conflicted:
+                    # The name is free again; whoever still owns it never got
+                    # through, so ask everyone to introduce themselves once more.
+                    self._bus.emit(DISCOVER, {})
         except Exception:
             self._log.exception("connector bye handling failed")
 
