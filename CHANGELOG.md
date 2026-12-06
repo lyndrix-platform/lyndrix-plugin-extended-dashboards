@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Quellen `db`, `git` und `path` (`docs/quellen.md`): Einlesen, Prüfen und Ablegen als Revision, Versionsverlauf
+  der `db`-Quelle, Abruf von Git über die Git-Komponente des Cores (Zugangsdaten nur in Vault), erlaubte
+  Wurzelordner für `path`, Katalog aller Dokumente (`app/logic/catalog.py`), Schreiben mit optimistischer
+  Sperre, Wand-Dashboard als `local/wall.yaml`; Routen `/sources…` und `/documents…`; Ereignis
+  `extended_dashboards:documents_changed`; `/status` meldet `problems` und `catalog_version`.
 - Serverseitige Regeln aus dem Schema: `x-entity` mit `control` (nur anzeigen ist der Standard), Geschwister-
   `actions` / `attributes`, `DashboardModel.entity_rules()` und `entity_attributes()`; `x-server-only` ersetzt die
   feste Liste der nur dem Host sichtbaren Felder; `minItems` im Schema-Dialekt (stellt die Mindestlängen von
