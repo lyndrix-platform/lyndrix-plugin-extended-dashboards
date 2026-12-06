@@ -355,10 +355,10 @@ def test_call_not_connected_and_connector_unavailable_and_closed_session():
         await w.bus.settle()
         with pytest.raises(ConnectorError) as err:
             await w.rt.call(session, "demo", "light.kitchen", "toggle")
-        assert err.value.code == "no_access"  # no accounts any more
+        assert err.value.code == "connector_unavailable"
         assert w.rt.views(session)[0] == {
             "connector": "demo",
-            "access": "missing",
+            "access": "unavailable",
             "phase": "error",
             "error": "connector_unavailable",
         }

@@ -35,7 +35,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from . import limits
-from .accounts import Resolution, resolve_account
+from .accounts import ACCESS_UNAVAILABLE, Resolution, resolve_account
 from .bus import BusPort
 from .calls import ERRORS, CallGate, ConnectorError
 from .protocol import (
@@ -189,7 +189,8 @@ class ConnectorRuntime:
     def _view(self, connector: str, resolution: Resolution) -> dict[str, Any]:
         if not self.registry.is_available(connector):
             reason = "connector_conflict" if self.registry.is_conflicted(connector) else "connector_unavailable"
-            return resolution.view("error", reason)
+            # Not "missing": the user cannot fix this by adding an account.
+            return {"connector": connector, "access": ACCESS_UNAVAILABLE, "phase": "error", "error": reason}
         if not resolution.ok or resolution.account_id is None:
             return resolution.view("idle")
         status = self.registry.status(connector, resolution.account_id)

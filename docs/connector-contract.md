@@ -121,7 +121,8 @@ Der Host wählt je Benutzer und Konnektor beim Öffnen eines Dashboards:
 
 Verlangt das Dashboard `connectors: {beispiel: {account: personal}}`, gilt nur Schritt 1. Ändert sich die
 Liste, wählt der Host für alle offenen Dashboards neu. Der Browser erfährt nie eine Zugangs-ID, nur
-`{connector, access: ok|missing|personal_required, account_kind?, phase, error?}`.
+`{connector, access: ok|missing|personal_required|unavailable, account_kind?, phase, error?}`
+(`unavailable`: der Konnektor ist nicht geladen oder sein Name ist im Konflikt).
 
 ### `dash:want` (Host → Konnektor)
 

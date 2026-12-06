@@ -109,6 +109,8 @@ class CallGate:
     def _access(self, scope: AccessScope, connector: str) -> Target:
         if connector not in scope.uses:
             raise _fail("connector_not_in_dashboard", "this dashboard does not use that connector")
+        if self._registry.hello(connector) is None:
+            raise _fail("connector_unavailable", "connector is not available")
         resolution = self._resolve(scope, connector)
         if not resolution.ok or resolution.account_id is None:
             raise _fail("no_access", "no account for this connector", resolution.access)

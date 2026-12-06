@@ -27,6 +27,9 @@ from .protocol import Account
 ACCESS_OK = "ok"
 ACCESS_MISSING = "missing"
 ACCESS_PERSONAL_REQUIRED = "personal_required"
+#: The connector itself is not installed, not loaded or in a name conflict.
+#: Set by the runtime, never by ``resolve_account``.
+ACCESS_UNAVAILABLE = "unavailable"
 
 #: The single account of a connector without ``account_schema``.
 IMPLICIT_DEFAULT = Account(id=DEFAULT_ACCOUNT, label="default", scope="shared", default=True)
