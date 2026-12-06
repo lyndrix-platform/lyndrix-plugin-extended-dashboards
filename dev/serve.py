@@ -39,12 +39,12 @@ from app.logic.service import (  # noqa: E402
     CONFIG_CHANGED_TOPIC,
     NOTICES_CHANGED_TOPIC,
     TIMERS_CHANGED_TOPIC,
-    WallDashboardService,
+    DashboardsService,
 )
 from app.model import database  # noqa: E402
 from dev.fake_jarvis import PREVIEW_TOKENS, FakeJarvis  # noqa: E402
 
-PLUGIN_ID = "lyndrix.plugin.wall_dashboard"
+PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 BUNDLE = REPO_ROOT / "app" / "ui" / "static" / "ui_bundle.js"
 HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
@@ -53,7 +53,7 @@ EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
 PAGE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wall Dashboard — preview</title>
+<title>Extended Dashboards — preview</title>
 <style>html,body{margin:0;height:100%;background:#0a0e1a}</style>
 </head><body><div id="root"></div><script src="/harness.js"></script></body></html>
 """
@@ -62,9 +62,9 @@ PAGE = """<!doctype html>
 class PreviewCtx:
     """The part of ``ModuleContext`` the service uses."""
 
-    log = logging.getLogger("wall_dashboard.preview")
+    log = logging.getLogger("extended_dashboards.preview")
 
-    def __init__(self, service: WallDashboardService, settings: dict | None = None) -> None:
+    def __init__(self, service: DashboardsService, settings: dict | None = None) -> None:
         self._service = service
         self._settings = {"demo_mode": True, **(settings or {})}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -94,7 +94,7 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     event.listen(engine, "connect", lambda conn, _rec: conn.execute("PRAGMA foreign_keys=ON"))
     database.db_instance = SimpleNamespace(engine=engine, SessionLocal=sessionmaker(bind=engine), is_connected=True)
 
-    service = WallDashboardService()
+    service = DashboardsService()
     # The webhook works in the preview too: curl -H "Authorization: Bearer <this>" …/notify
     settings: dict[str, str] = {"notify_token": PREVIEW_NOTIFY_TOKEN}
     if jarvis is not None:
@@ -154,7 +154,7 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     async def locale(locale: str) -> FileResponse:
         if locale not in ("de", "en"):
             raise HTTPException(status_code=404)
-        return FileResponse(LOCALES / f"wall_dashboard.{locale}.json", media_type="application/json")
+        return FileResponse(LOCALES / f"extended_dashboards.{locale}.json", media_type="application/json")
 
     return app
 

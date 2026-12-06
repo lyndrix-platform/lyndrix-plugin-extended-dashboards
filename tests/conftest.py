@@ -76,7 +76,7 @@ class FakeCtx:
     def __init__(self, settings=None):
         self.settings = dict(settings or {})
         self.events = []
-        self.log = logging.getLogger("test.wall_dashboard")
+        self.log = logging.getLogger("test.extended_dashboards")
 
     def emit(self, topic, payload, cluster=False):
         self.events.append((topic, payload, cluster))

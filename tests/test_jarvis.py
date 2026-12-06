@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.router import PERM_READ, PERM_WRITE, build_plugin_router
 from app.logic.jarvis import JarvisConfig, JarvisSettingsError, parse_tokens, parse_urls
-from app.logic.service import WallDashboardService
+from app.logic.service import DashboardsService
 from tests.conftest import HAVE_CORE, FakeCtx
 from tests.core_stub import FakeIdentity
 
@@ -109,7 +109,7 @@ def test_status_never_contains_a_token():
 def test_jarvis_settings_change_keeps_the_home_assistant_link(db, example_yaml):
     async def scenario():
         ctx = FakeCtx({"demo_mode": True})
-        service = WallDashboardService()
+        service = DashboardsService()
         service.set_context(ctx)
         await service.init_db("test")
         await service.apply_settings()
@@ -132,7 +132,7 @@ def test_jarvis_settings_change_keeps_the_home_assistant_link(db, example_yaml):
 
 @pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
 def test_session_route_needs_write_permission_and_is_not_cached(db, example_yaml):
-    service = WallDashboardService()
+    service = DashboardsService()
     service.set_context(
         FakeCtx(
             {

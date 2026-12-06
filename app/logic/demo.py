@@ -136,7 +136,7 @@ class DemoBackend:
         self.status = BackendStatus("demo")
         self._on_status(self.status)
         if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._ticker(), name="wall_dashboard:demo")
+            self._task = asyncio.create_task(self._ticker(), name="extended_dashboards:demo")
 
     async def stop(self) -> None:
         task, self._task = self._task, None

@@ -1,12 +1,17 @@
-"""SQLAlchemy models for the wall dashboard.
+"""SQLAlchemy models for Extended Dashboards.
 
-Four small tables in the shared database, so every core instance sees the
-same configuration, tablets and timers:
+Small tables in the shared database, so every core instance sees the same
+documents, tablets and timers. All names carry the ``extended_dashboards_`` prefix:
 
-* ``wall_dashboard_config``  — the dashboard YAML (one row),
-* ``wall_dashboard_tablets`` — one row per wall tablet: its room and tile order,
-* ``wall_dashboard_timers``  — kitchen-style timers, optionally tied to a tablet,
-* ``wall_dashboard_notices`` — chips an automation or a service sent ("washer done").
+* ``_sources``   — where documents come from: the built-in ``local`` database
+  source today, git / path sources in later packages,
+* ``_documents`` — one row per document (dashboard YAML, access file, the legacy
+  wall configuration); ``content`` is always the last *valid* revision,
+* ``_meta``      — key/value markers for one-time jobs (e.g. the takeover of the
+  wall dashboard plugin's tables),
+* ``_tablets``   — one row per wall tablet: its room, tile order and start view,
+* ``_timers``    — kitchen-style timers, optionally tied to a tablet,
+* ``_notices``   — chips an automation or a service sent ("washer done").
 
 Timestamps are naive UTC; the API speaks epoch seconds.
 """
@@ -17,8 +22,15 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# A document can exceed MySQL's 64 KB TEXT: MEDIUMTEXT (16 MB) on MariaDB/MySQL.
+LargeText = Text().with_variant(mysql.MEDIUMTEXT(), "mysql", "mariadb")
+
+SOURCE_TYPES = ("db", "git", "path")
+DOCUMENT_KINDS = ("dashboard", "access", "legacy")
 
 
 class _Base(DeclarativeBase):
@@ -35,19 +47,57 @@ def epoch(value: datetime | None) -> int | None:
     return int(value.replace(tzinfo=UTC).timestamp())
 
 
-class ConfigDoc(_Base):
-    __tablename__ = "wall_dashboard_config"
+class Source(_Base):
+    __tablename__ = "extended_dashboards_sources"
 
-    # Always 1 — a single document, replaced as a whole.
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    yaml_text: Mapped[str] = mapped_column(Text, nullable=False)
-    etag: Mapped[str] = mapped_column(String(64), nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Slug, e.g. "local".
+    name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    # "db" | "git" | "path"
+    type: Mapped[str] = mapped_column(String(16), nullable=False)
+    # JSON object; empty for "db".
+    config: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    writable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Document(_Base):
+    __tablename__ = "extended_dashboards_documents"
+    __table_args__ = (UniqueConstraint("source_id", "path", name="uq_extended_dashboards_documents_source_path"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("extended_dashboards_sources.id", ondelete="CASCADE"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(String(255), nullable=False)
+    # "dashboard" | "access" | "legacy"
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    dashboard_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # The last VALID revision; a rejected newer version only lands in ``error``.
+    content: Mapped[str] = mapped_column(LargeText, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Starts at 1, +1 per accepted change (a new hash).
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # JSON: why the newest version from the source was rejected.
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
 
 
+class Meta(_Base):
+    __tablename__ = "extended_dashboards_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
 class Tablet(_Base):
-    __tablename__ = "wall_dashboard_tablets"
+    __tablename__ = "extended_dashboards_tablets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # What the tablet sends as ?client=…, e.g. "tablet-livingroom".
@@ -60,6 +110,9 @@ class Tablet(_Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The tablet's start dashboard and view. TODO(agent): unused until H3 (per-tablet start view).
+    dashboard: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    view: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def tiles(self) -> list[str]:
         if not self.tile_order:
@@ -83,13 +136,13 @@ class Tablet(_Base):
 
 
 class Timer(_Base):
-    __tablename__ = "wall_dashboard_timers"
+    __tablename__ = "extended_dashboards_timers"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # The tablet the timer was started on. Removing a tablet keeps its timers
     # running (SET NULL) — the pasta does not care which screen was replaced.
     tablet_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("wall_dashboard_tablets.id", ondelete="SET NULL"), nullable=True, index=True
+        Integer, ForeignKey("extended_dashboards_tablets.id", ondelete="SET NULL"), nullable=True, index=True
     )
     room: Mapped[str | None] = mapped_column(String(48), nullable=True)
     label: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -116,7 +169,7 @@ class Timer(_Base):
 
 
 class Notice(_Base):
-    __tablename__ = "wall_dashboard_notices"
+    __tablename__ = "extended_dashboards_notices"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # The sender's own name for it; sending the same key again replaces the chip.

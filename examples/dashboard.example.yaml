@@ -1,8 +1,8 @@
-# Wall Dashboard — example configuration.
+# Extended Dashboards — example configuration (legacy wall format).
 #
 # Everything here is invented: the rooms, the names and every entity id. Copy
 # the file, replace the entity ids with the ones from your Home Assistant, and
-# store it with PUT /api/plugins/lyndrix.plugin.wall_dashboard/config
+# store it with PUT /api/plugins/lyndrix.plugin.extended_dashboards/config
 # (see README, "Konfiguration"). Unknown keys are rejected, so a typo is
 # reported instead of showing up as a dead tile.
 #

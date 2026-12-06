@@ -1,4 +1,4 @@
-"""lyndrix-plugin-wall-dashboard — Plugin entrypoint.
+"""lyndrix-plugin-extended-dashboards — Plugin entrypoint.
 
 A dashboard for wall-mounted tablets: one screen that shows the house as Home
 Assistant sees it (rooms, lights, shutters, timers, tasks) and switches it
@@ -10,7 +10,7 @@ Architecture
   examples/dashboard.example.yaml — a complete synthetic configuration
   app/model/catalog.py     — allowed services and forwarded attributes
   app/model/config.py      — dashboard YAML → validated model → client view
-  app/model/models.py      — config document, tablets, timers
+  app/model/models.py      — sources, documents, meta, tablets, timers, notices
   app/logic/ha_client.py   — Home Assistant WebSocket (subscribe_entities)
   app/logic/state.py       — entity cache + field-level diff
   app/logic/stream.py      — fan-out with 150 ms batching
@@ -19,12 +19,13 @@ Architecture
   app/api/router.py        — REST + SSE (both UIs would use only this)
   app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js)
 
-Events emitted (both ``cluster=True``)
---------------------------------------
-  wall_dashboard:config_changed — {etag, tablet?} after the configuration or a
-                                  tablet's layout changed
-  wall_dashboard:timers_changed — {reason, id?} after a timer was started or
-                                  cancelled
+Events emitted (all ``cluster=True``)
+-------------------------------------
+  extended_dashboards:config_changed  — {etag, tablet?} after the configuration or
+                                        a tablet's layout changed
+  extended_dashboards:timers_changed  — {reason, id?} after a timer was started or
+                                        cancelled
+  extended_dashboards:notices_changed — after a notice chip was put or removed
 
 Cluster
 -------
@@ -42,35 +43,39 @@ from core.api import ModuleManifest, PluginHealthStatus, db_instance
 from .app.api import build_plugin_router
 from .app.logic import repository
 from .app.logic.service import CONFIG_CHANGED_TOPIC, NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC
-from .app.logic.service import wall_dashboard_service as svc
+from .app.logic.service import dashboards_service as svc
 
-PLUGIN_ID = "lyndrix.plugin.wall_dashboard"
+PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 
 # ── Manifest ──────────────────────────────────────────────────────────────────
 
 manifest = ModuleManifest(
     # id and version stay string literals: the core's installer reads both
     # statically from this file (identity check, recorded version).
-    id="lyndrix.plugin.wall_dashboard",
-    name="Wall Dashboard",
-    version="0.4.0",
+    id="lyndrix.plugin.extended_dashboards",
+    name="Extended Dashboards",
+    version="0.1.0",
     description=(
-        "Home Assistant dashboard for wall-mounted tablets: rooms, lights, shutters, "
-        "timers and tasks on one screen, switched through a positive list."
+        "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
+        "card plugins. The wall dashboard for tablets (Home Assistant rooms, lights, shutters, timers) "
+        "is its first dashboard."
     ),
     author="Lyndrix",
     icon="dashboard",
     type="PLUGIN",
+    # Optional manifest fields since core 1.13; ignored by older cores.
+    kind="app",
+    tags=["dashboard", "home-assistant"],
     min_core_version="1.7.0",
     # Needs the Home Assistant URL, a token and a dashboard configuration first.
     auto_enable_on_install=False,
-    repo_url="https://github.com/lyndrix-platform/lyndrix-plugin-wall-dashboard",
+    repo_url="https://github.com/lyndrix-platform/lyndrix-plugin-extended-dashboards",
     placement="any",
-    ui_route="/wall",
+    ui_route="/dashboards",
     react_ui=True,
-    i18n_namespace="wall_dashboard",
+    i18n_namespace="extended_dashboards",
     react_routes=[
-        {"path": "/wall", "label": "Wall Dashboard", "icon": "dashboard", "sidebar_visible": True},
+        {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": True},
     ],
     settings_schema=[
         {
@@ -163,7 +168,7 @@ manifest = ModuleManifest(
     custom_permissions=[
         {
             "id": "config:manage",
-            "label": "Manage the wall dashboard",
+            "label": "Manage the dashboards",
             "description": "Change the dashboard configuration and the tablet registry.",
             "icon": "tune",
         },
@@ -171,7 +176,7 @@ manifest = ModuleManifest(
     roles=[
         {
             "id": "admin",
-            "label": "Wall Dashboard Administrator",
+            "label": "Dashboards Administrator",
             "permissions": [
                 f"plugin:{PLUGIN_ID}:api:read",
                 f"plugin:{PLUGIN_ID}:api:write",
@@ -189,7 +194,7 @@ manifest = ModuleManifest(
         },
         {
             "id": "viewer",
-            "label": "Wall Dashboard Viewer",
+            "label": "Dashboards Viewer",
             "permissions": [f"plugin:{PLUGIN_ID}:api:read"],
             "auto_map_groups": [],
             "description": "See the dashboard without switching anything.",
@@ -241,7 +246,7 @@ async def health(ctx) -> PluginHealthStatus:
 
 
 def setup(ctx):
-    ctx.log.info("Wall Dashboard: setup started")
+    ctx.log.info("Extended Dashboards: setup started")
     svc.set_context(ctx)
     # public=True: the SSE route authenticates by ticket; every other route
     # carries its own require_permission (see app/api/router.py).
@@ -250,8 +255,8 @@ def setup(ctx):
     # Both events fire before plugin activation on a running system, so start
     # now when possible and keep listening for reconnects / unseals.
     if db_instance.is_connected:
-        ctx.create_task(svc.init_db("DB already connected"), name="wall_dashboard:db_init")
-    ctx.create_task(svc.apply_settings(), name="wall_dashboard:settings")
+        ctx.create_task(svc.init_db("DB already connected"), name="extended_dashboards:db_init")
+    ctx.create_task(svc.apply_settings(), name="extended_dashboards:settings")
 
     @ctx.subscribe("db:connected")
     async def _on_db_connected(payload):
@@ -274,7 +279,7 @@ def setup(ctx):
             try:
                 await svc.reload_config()
             except Exception as exc:
-                ctx.log.error(f"Wall Dashboard: reloading the configuration from a peer failed — {exc}")
+                ctx.log.error(f"Extended Dashboards: reloading the configuration from a peer failed — {exc}")
                 return
         svc.announce_config()
 
@@ -286,7 +291,7 @@ def setup(ctx):
     async def _on_notices_changed(payload):
         await svc.broadcast_notices()
 
-    ctx.log.info("Wall Dashboard: setup complete")
+    ctx.log.info("Extended Dashboards: setup complete")
 
 
 async def teardown(ctx):

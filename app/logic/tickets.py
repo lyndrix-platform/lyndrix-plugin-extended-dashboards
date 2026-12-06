@@ -22,7 +22,7 @@ import secrets
 import time
 
 TICKET_TTL_SECONDS = 60
-_CONTEXT = b"lyndrix-wall-dashboard:stream-ticket:v1"
+_CONTEXT = b"lyndrix-extended-dashboards:stream-ticket:v1"
 # The value the dev compose file ships; it is public, so it is no key material.
 DEV_PLACEHOLDER = "dev_secret_only"
 

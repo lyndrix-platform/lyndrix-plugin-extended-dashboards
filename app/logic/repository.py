@@ -1,4 +1,4 @@
-"""Database access for configuration, tablets and timers.
+"""Database access for documents, tablets, timers and notices.
 
 Plain synchronous functions — the service calls them through
 ``asyncio.to_thread``. Each one is a single short transaction.
@@ -14,7 +14,14 @@ from typing import Any
 from sqlalchemy import delete, func, select
 
 from ..model import database
-from ..model.models import ConfigDoc, Notice, Tablet, Timer, utcnow
+from ..model.migration import (
+    LEGACY_DASHBOARD_ID,
+    LEGACY_KIND,
+    LEGACY_PATH,
+    LEGACY_SOURCE,
+    content_hash,
+)
+from ..model.models import Document, Meta, Notice, Source, Tablet, Timer, utcnow
 
 CLIENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
@@ -39,33 +46,138 @@ class Invalid(ValueError):
     pass
 
 
-# ── Configuration document ────────────────────────────────────────────────────
+# ── Sources and documents ─────────────────────────────────────────────────────
+
+
+def _source_dict(source: Source) -> dict[str, Any]:
+    return {
+        "id": source.id,
+        "name": source.name,
+        "type": source.type,
+        "config": json.loads(source.config or "{}"),
+        "writable": source.writable,
+        "last_sync_at": source.last_sync_at,
+        "last_error": source.last_error,
+    }
+
+
+def _document_dict(doc: Document, source_name: str) -> dict[str, Any]:
+    return {
+        "id": doc.id,
+        "source": source_name,
+        "path": doc.path,
+        "kind": doc.kind,
+        "dashboard_id": doc.dashboard_id,
+        "content": doc.content,
+        "content_hash": doc.content_hash,
+        "revision": doc.revision,
+        "error": json.loads(doc.error) if doc.error else None,
+        "error_at": doc.error_at,
+        "updated_at": doc.updated_at,
+        "updated_by": doc.updated_by,
+    }
+
+
+def get_source(name: str) -> dict[str, Any] | None:
+    with database.get_session() as session:
+        source = session.scalar(select(Source).where(Source.name == name))
+        return _source_dict(source) if source else None
+
+
+def get_document(source: str, path: str) -> dict[str, Any] | None:
+    with database.get_session() as session:
+        row = session.execute(
+            select(Document, Source.name)
+            .join(Source, Source.id == Document.source_id)
+            .where(Source.name == source, Document.path == path)
+        ).first()
+        return _document_dict(*row) if row else None
+
+
+def list_documents(*, source: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
+    with database.get_session() as session:
+        query = select(Document, Source.name).join(Source, Source.id == Document.source_id)
+        if source is not None:
+            query = query.where(Source.name == source)
+        if kind is not None:
+            query = query.where(Document.kind == kind)
+        return [_document_dict(*row) for row in session.execute(query.order_by(Source.name, Document.path)).all()]
+
+
+def upsert_document(
+    source: str,
+    path: str,
+    *,
+    kind: str,
+    content: str,
+    updated_by: str,
+    dashboard_id: str | None = None,
+) -> dict[str, Any]:
+    """Store ``content`` as the document's current valid revision.
+
+    The revision rises only when the content hash differs from the stored one;
+    storing identical content again changes nothing (not even ``updated_by``).
+    A successful store clears a recorded ``error``. The returned dict carries
+    ``changed`` (bool) in addition to the document fields.
+    """
+    digest = content_hash(content)
+
+    def _write() -> dict[str, Any]:
+        with database.get_session() as session:
+            src = session.scalar(select(Source).where(Source.name == source))
+            if src is None:
+                raise NotFound(f"source '{source}' does not exist")
+            doc = session.scalar(select(Document).where(Document.source_id == src.id, Document.path == path))
+            changed = doc is None or doc.content_hash != digest
+            if doc is None:
+                doc = Document(source_id=src.id, path=path, kind=kind, content=content, revision=0)
+                session.add(doc)
+            if changed:
+                doc.content = content
+                doc.content_hash = digest
+                doc.revision += 1
+                doc.updated_at = utcnow()
+                doc.updated_by = updated_by[:120]
+                doc.error, doc.error_at = None, None
+            doc.kind = kind
+            doc.dashboard_id = dashboard_id
+            session.commit()
+            return {**_document_dict(doc, source), "changed": changed}
+
+    return database.retry_write(_write)
+
+
+def get_meta(key: str) -> str | None:
+    with database.get_session() as session:
+        meta = session.get(Meta, key)
+        return meta.value if meta else None
+
+
+# ── Legacy wall configuration (one document until H2/H3 replace the format) ──
 
 
 def load_config_doc() -> dict[str, Any] | None:
-    with database.get_session() as session:
-        doc = session.get(ConfigDoc, 1)
-        if doc is None:
-            return None
-        return {"yaml": doc.yaml_text, "etag": doc.etag, "updated_at": doc.updated_at, "updated_by": doc.updated_by}
+    doc = get_document(LEGACY_SOURCE, LEGACY_PATH)
+    if doc is None:
+        return None
+    return {
+        "yaml": doc["content"],
+        "etag": doc["content_hash"],
+        "updated_at": doc["updated_at"],
+        "updated_by": doc["updated_by"],
+    }
 
 
-def save_config_doc(yaml_text: str, etag: str, updated_by: str) -> None:
-    def _write() -> None:
-        with database.get_session() as session:
-            doc = session.get(ConfigDoc, 1)
-            if doc is None:
-                session.add(
-                    ConfigDoc(id=1, yaml_text=yaml_text, etag=etag, updated_at=utcnow(), updated_by=updated_by[:120])
-                )
-            else:
-                doc.yaml_text = yaml_text
-                doc.etag = etag
-                doc.updated_at = utcnow()
-                doc.updated_by = updated_by[:120]
-            session.commit()
-
-    database.retry_write(_write)
+def save_config_doc(yaml_text: str, updated_by: str) -> dict[str, Any]:
+    """Store the wall configuration; returns the document (see ``upsert_document``)."""
+    return upsert_document(
+        LEGACY_SOURCE,
+        LEGACY_PATH,
+        kind=LEGACY_KIND,
+        content=yaml_text,
+        updated_by=updated_by,
+        dashboard_id=LEGACY_DASHBOARD_ID,
+    )
 
 
 # ── Tablets ───────────────────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 
 async function boot() {
   const resources: Resource = {}
   for (const locale of ['en', lang]) {
-    resources[locale] = { wall_dashboard: await (await fetch(`/locales/${locale}.json`)).json() }
+    resources[locale] = { extended_dashboards: await (await fetch(`/locales/${locale}.json`)).json() }
   }
   await i18n.use(ReactI18next.initReactI18next).init({
     lng: lang, fallbackLng: 'en', resources, interpolation: { escapeValue: false },
@@ -33,7 +33,7 @@ async function boot() {
     script.onerror = () => reject(new Error('ui_bundle.js not found — run `npm run build`'))
     document.head.appendChild(script)
   })
-  const plugin = w.__lyndrix_plugin_lyndrix_plugin_wall_dashboard as { PluginApp: React.ComponentType }
+  const plugin = w.__lyndrix_plugin_lyndrix_plugin_extended_dashboards as { PluginApp: React.ComponentType }
   ReactDOMClient.createRoot(document.getElementById('root')!).render(<plugin.PluginApp />)
 }
 

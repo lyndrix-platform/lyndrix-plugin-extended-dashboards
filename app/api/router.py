@@ -1,6 +1,6 @@
 """REST and SSE API of the wall dashboard.
 
-Mounted by the core at ``/api/plugins/lyndrix.plugin.wall_dashboard/``.
+Mounted by the core at ``/api/plugins/lyndrix.plugin.extended_dashboards/``.
 
 The router is registered ``public=True`` because one route — the SSE stream —
 cannot carry an ``Authorization`` header (``EventSource`` has none) and
@@ -34,10 +34,10 @@ from pydantic import BaseModel, Field
 from ..logic import repository
 from ..logic.actions import ActionDenied
 from ..logic.ha_client import BackendError
-from ..logic.service import NotConfigured, WallDashboardService
+from ..logic.service import DashboardsService, NotConfigured
 from ..model.config import MAX_YAML_BYTES, ConfigError, parse_config
 
-PLUGIN_ID = "lyndrix.plugin.wall_dashboard"
+PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 PERM_READ = f"plugin:{PLUGIN_ID}:api:read"
 PERM_WRITE = f"plugin:{PLUGIN_ID}:api:write"
 PERM_MANAGE = f"plugin:{PLUGIN_ID}:config:manage"
@@ -89,12 +89,12 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'), ensure_ascii=False)}\n\n"
 
 
-def build_plugin_router(service: WallDashboardService) -> APIRouter:
-    router = APIRouter(tags=["Wall Dashboard"])
+def build_plugin_router(service: DashboardsService) -> APIRouter:
+    router = APIRouter(tags=["Extended Dashboards"])
 
     def _ensure_ready() -> None:
         if not service.is_ready:
-            raise HTTPException(status_code=503, detail="Wall Dashboard database not ready — retry shortly.")
+            raise HTTPException(status_code=503, detail="Extended Dashboards database not ready — retry shortly.")
 
     def _not_configured(exc: NotConfigured) -> HTTPException:
         return HTTPException(status_code=409, detail=str(exc))
