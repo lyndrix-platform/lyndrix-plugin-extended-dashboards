@@ -16,6 +16,15 @@ from typing import Generic, TypeVar
 
 Path = tuple[str | int, ...]
 
+# Every ``Issue.code`` this package produces; docs/dashboard-format.md lists the same set.
+ISSUE_CODES = frozenset(
+    {
+        "yaml_syntax", "unsupported", "duplicate_key", "too_large", "empty", "type", "required", "unknown_key",
+        "unknown_type", "unknown_feature", "enum", "const", "range", "length", "pattern", "max_items", "one_of",
+        "entity", "duplicate", "reference", "forbidden", "too_many_errors", "permission_undeclared",
+    }
+)  # fmt: skip
+
 # One broken document must not produce a megabyte of messages.
 MAX_ISSUES = 100
 
