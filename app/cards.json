@@ -1,0 +1,1577 @@
+{
+  "cards": {
+    "clock": {
+      "title": "Clock and date",
+      "description": "Time and date line of a header.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "weather": {
+      "title": "Weather",
+      "description": "Current weather: icon and temperature.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "weather"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entity"
+        ]
+      },
+      "attributes": [
+        "temperature",
+        "temperature_unit",
+        "humidity"
+      ]
+    },
+    "mode-select": {
+      "title": "House mode",
+      "description": "The house mode of one select helper (the current option shows, the others are one tap away) plus toggle helpers next to it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "input_select",
+                "select"
+              ]
+            },
+            "description": "The select helper holding the mode; required with options."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "The option exactly as the helper has it."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "default": "light_mode"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ]
+            },
+            "maxItems": 8,
+            "description": "The modes offered. A mode the helper has but this list lacks still shows."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "default": "light_mode"
+                },
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "input_boolean",
+                      "switch"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "entity"
+              ]
+            },
+            "maxItems": 6,
+            "description": "Toggles next to the house mode (for example 'child asleep'); without a select they are the modes."
+          }
+        },
+        "additionalProperties": false
+      },
+      "attributes": [
+        "options"
+      ]
+    },
+    "people": {
+      "title": "People",
+      "description": "Who is home: one button with an avatar per person; opens the house overview.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "persons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3,
+                  "description": "Avatar text, up to three characters."
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "person",
+                      "device_tracker"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "entity"
+              ]
+            },
+            "maxItems": 6
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "persons"
+        ]
+      }
+    },
+    "notices": {
+      "title": "Notices",
+      "description": "The newest notice sent by an automation, with the list of the others.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "jarvis": {
+      "title": "Jarvis",
+      "description": "Voice assistant status: listening, thinking, speaking, and the last exchange.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "timer": {
+      "title": "Timers",
+      "description": "Running timers with presets and a custom duration.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "room": {
+      "title": "Room",
+      "description": "One room tile: light, presence, temperature; its popup holds lights, switches, scenes, covers, media, sensors and climate.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 48,
+            "description": "Stable room id; timers, notices and smoke detectors refer to it."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Room name."
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 48,
+            "default": "meeting_room"
+          },
+          "light": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "light",
+                "switch"
+              ]
+            },
+            "description": "The group the tile switches."
+          },
+          "presence": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "binary_sensor"
+              ]
+            }
+          },
+          "auto_light": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "input_boolean",
+                "switch"
+              ]
+            },
+            "description": "Helper the room's light automation checks; off leaves the light as set by hand."
+          },
+          "climate": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "climate"
+              ]
+            }
+          },
+          "temperature": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          },
+          "humidity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          },
+          "lights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "light"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 12
+          },
+          "switches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "switch",
+                      "input_boolean",
+                      "fan"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 8
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "scene",
+                      "script"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                },
+                "mode": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "The house-mode option this scene belongs to; the popup highlights it."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 8
+          },
+          "covers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "cover"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 8
+          },
+          "media": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "media_player"
+              ]
+            }
+          },
+          "sensors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "sensor",
+                      "binary_sensor"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "temperature",
+                    "humidity",
+                    "window",
+                    "door",
+                    "motion",
+                    "value"
+                  ],
+                  "default": "value"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 8
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "attributes": [
+        "brightness",
+        "color_temp_kelvin",
+        "rgb_color",
+        "color_mode",
+        "supported_color_modes",
+        "current_position",
+        "media_title",
+        "media_artist",
+        "volume_level",
+        "is_volume_muted",
+        "app_name",
+        "current_temperature",
+        "temperature",
+        "hvac_action",
+        "min_temp",
+        "max_temp",
+        "target_temp_step"
+      ]
+    },
+    "all-lights": {
+      "title": "All lights",
+      "description": "Switches every light of the house at once; optional chips for light groups.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "light"
+              ]
+            },
+            "description": "The whole-house light group."
+          },
+          "light_groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "light"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 4,
+            "description": "Groups shown as chips (inside, outside, …)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "attributes": [
+        "brightness",
+        "color_temp_kelvin",
+        "rgb_color",
+        "color_mode",
+        "supported_color_modes"
+      ]
+    },
+    "covers": {
+      "title": "Shutters",
+      "description": "Opens or closes every shutter; its popup lists the covers of all rooms.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "cover"
+              ]
+            },
+            "description": "The whole-house cover group."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entity"
+        ]
+      },
+      "attributes": [
+        "current_position"
+      ]
+    },
+    "quick": {
+      "title": "Quick access",
+      "description": "Buttons for the scenes of the rooms, the media popup, the guests popup and the away button, for whatever the dashboard has of them.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "light": {
+      "title": "Light",
+      "description": "One light with brightness and colour.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "light"
+              ]
+            }
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 48
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entity"
+        ]
+      },
+      "attributes": [
+        "brightness",
+        "color_temp_kelvin",
+        "rgb_color",
+        "color_mode",
+        "supported_color_modes"
+      ]
+    },
+    "entities": {
+      "title": "Entities",
+      "description": "A titled list of entities with their values.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 48,
+            "default": "monitoring"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/entry"
+            },
+            "maxItems": 24
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entities"
+        ],
+        "$defs": {
+          "entry": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "type": "string",
+                "x-entity": true
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 60,
+                "description": "Label shown instead of the entity's own name."
+              },
+              "icon": {
+                "type": "string",
+                "maxLength": 48,
+                "description": "Material icon name."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "maxItems": 16,
+                "description": "Narrows the actions of the entity's domain; never widens them."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                },
+                "maxItems": 8,
+                "description": "Extra attributes to forward besides the card's own."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity"
+            ]
+          }
+        }
+      }
+    },
+    "sensor": {
+      "title": "Sensor",
+      "description": "One sensor value with its unit; on/off sensors read as words.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor",
+                "binary_sensor"
+              ]
+            }
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 48
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entity"
+        ]
+      }
+    },
+    "media": {
+      "title": "Media players",
+      "description": "Now playing and transport controls for a list of players.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "players": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "media_player"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 8
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "players"
+        ]
+      },
+      "attributes": [
+        "media_title",
+        "media_artist",
+        "volume_level",
+        "is_volume_muted",
+        "app_name"
+      ]
+    },
+    "energy": {
+      "title": "Energy",
+      "description": "Current power, price and the month's consumption and cost.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "power": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          },
+          "price": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          },
+          "month_energy": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          },
+          "month_cost": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "description": "Quick switches for single devices.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "switch",
+                      "light",
+                      "input_boolean"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 4
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "devices"
+        ]
+      }
+    },
+    "vacuum": {
+      "title": "Vacuum robots",
+      "description": "State of the robots with start-all and dock-all buttons.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "vacuums": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "vacuum"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vacuums"
+        ]
+      },
+      "attributes": [
+        "battery_level",
+        "status"
+      ]
+    },
+    "calendar": {
+      "title": "Calendar",
+      "description": "Upcoming events of up to six calendars, optionally with the next waste collection.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-entity": {
+              "domains": [
+                "calendar"
+              ]
+            },
+            "maxItems": 6
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14,
+            "default": 7
+          },
+          "waste": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "sensor"
+              ]
+            },
+            "description": "A sensor whose state names the next waste collection."
+          }
+        },
+        "additionalProperties": false
+      },
+      "attributes": [
+        "message",
+        "start_time",
+        "end_time",
+        "all_day"
+      ]
+    },
+    "tasks": {
+      "title": "Tasks",
+      "description": "Open tasks of up to four to-do lists.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "todo"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "entity"
+              ]
+            },
+            "maxItems": 4
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "lists"
+        ]
+      }
+    },
+    "checks": {
+      "title": "Online checks",
+      "description": "Online state of servers and applications; the host requests the URLs and shows only the result.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^https?://[^\\s/?#]+(/[^\\s]*)?$",
+                  "description": "http(s) address the host requests; never sent to the browser. Any answer below 500 counts as online."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "default": "dns"
+                },
+                "temperature": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "sensor"
+                    ]
+                  },
+                  "description": "Optional temperature shown next to the name."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "url"
+              ]
+            },
+            "maxItems": 8,
+            "description": "Servers."
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^https?://[^\\s/?#]+(/[^\\s]*)?$",
+                  "description": "http(s) address the host requests; never sent to the browser. Any answer below 500 counts as online."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "default": "dns"
+                },
+                "temperature": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "sensor"
+                    ]
+                  },
+                  "description": "Optional temperature shown next to the name."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "url"
+              ]
+            },
+            "maxItems": 16,
+            "description": "Applications."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "pipeline": {
+      "title": "Jarvis pipeline",
+      "description": "Tasks in the Jarvis buckets of a Vikunja kanban view (needs the Vikunja settings of the host).",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "project": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "view": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "open": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "work": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "review": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "project",
+                "view",
+                "open",
+                "work",
+                "review"
+              ]
+            },
+            "maxItems": 4,
+            "description": "At least one project; the ids come from Vikunja and never reach the browser."
+          },
+          "waiting_label": {
+            "type": "string",
+            "maxLength": 48,
+            "default": "jarvis:wartet",
+            "description": "A task with this label waits for an answer."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "projects"
+        ]
+      }
+    }
+  },
+  "features": {
+    "night": {
+      "title": "Night screen",
+      "description": "Dimmed night view of a wall tablet: on while a helper is on, while the house mode is one of the listed options, or between two local times.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "mode_entity": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "input_boolean",
+                "switch",
+                "binary_sensor"
+              ]
+            },
+            "description": "Night mode is on while this entity is on."
+          },
+          "system_modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 8,
+            "description": "…or while the house mode (a mode-select card) is one of these options."
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local time HH:MM; set together with end."
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local time HH:MM; set together with start."
+          },
+          "brightness": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "default": 2,
+            "description": "Fully Kiosk screen brightness while the night screen shows."
+          },
+          "wake_seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 600,
+            "default": 30,
+            "description": "Seconds the home screen stays up after a tap or motion."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "sensor",
+                      "weather",
+                      "alarm_control_panel",
+                      "binary_sensor"
+                    ]
+                  }
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "default": "info"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 24
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 3,
+            "description": "Values shown on the night screen."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "safety": {
+      "title": "Safety",
+      "description": "Smoke detectors and open windows and doors: header shield, red alarm screen, house overview.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "alarm": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "alarm_control_panel"
+              ]
+            },
+            "description": "Alarm system shown in the shield; never switched."
+          },
+          "smoke": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "binary_sensor"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "room": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Id of a room card."
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "x-entity": {
+                    "domains": [
+                      "binary_sensor"
+                    ]
+                  },
+                  "maxItems": 6,
+                  "description": "Further sensors of the detector that are on when something is wrong with it."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 16
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": {
+                    "domains": [
+                      "binary_sensor"
+                    ]
+                  }
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "Label shown instead of the entity's own name."
+                },
+                "icon": {
+                  "type": "string",
+                  "maxLength": 48,
+                  "description": "Material icon name."
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 48
+                  },
+                  "maxItems": 16,
+                  "description": "Narrows the actions of the entity's domain; never widens them."
+                },
+                "attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "maxItems": 8,
+                  "description": "Extra attributes to forward besides the card's own."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity"
+              ]
+            },
+            "maxItems": 24,
+            "description": "Window and door contacts (on = open)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "away": {
+      "title": "Everybody out",
+      "description": "The away button: a fixed list of actions, run in order after a warning about open windows and doors.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "x-entity": true
+                },
+                "action": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "An action of the entity's domain that needs no parameters."
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "entity",
+                "action"
+              ]
+            },
+            "maxItems": 12
+          },
+          "check_openings": {
+            "type": "boolean",
+            "default": true,
+            "description": "Warn about open windows and doors (safety.openings) first."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "steps"
+        ]
+      }
+    },
+    "guests": {
+      "title": "Guests",
+      "description": "The guests popup: QR codes from image entities and a short text.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "wifi": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "image"
+              ]
+            }
+          },
+          "pairdrop": {
+            "type": "string",
+            "x-entity": {
+              "domains": [
+                "image"
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
