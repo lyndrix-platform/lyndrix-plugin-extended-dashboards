@@ -1,0 +1,243 @@
+# Converted from the legacy wall configuration.
+# Comments of the original file are not carried over.
+id: wall
+title: Musterhaus
+icon: home
+nav: true
+defaults: {connector: ha}
+layout: {type: stage, width: 1280, height: 800}
+features:
+  night:
+    system_modes: [Schlafen]
+    start: "22:30"
+    end: "06:00"
+    brightness: 2
+    wake_seconds: 30
+    values:
+    - {entity: weather.musterhaus, icon: nights_stay}
+    - {entity: sensor.next_alarm, icon: alarm, label: Wecker}
+    - {entity: sensor.waste_next_collection, icon: delete}
+  safety:
+    alarm: alarm_control_panel.musterhaus
+    smoke:
+    - entity: binary_sensor.workshop_smoke
+      name: Rauchmelder Werkstatt
+      room: workshop
+      problems: [binary_sensor.workshop_smoke_fault, binary_sensor.workshop_smoke_battery]
+    - {entity: binary_sensor.hallway_smoke, name: Rauchmelder Flur, room: hallway}
+    openings:
+    - {entity: binary_sensor.front_door, name: Haustür}
+    - {entity: binary_sensor.livingroom_window, name: Fenster Wohnzimmer}
+  away:
+    steps:
+    - {entity: light.all_lights, action: turn_off, name: Alle Lichter aus}
+    - {entity: media_player.livingroom_speaker, action: media_pause, name: Musik aus}
+    check_openings: true
+  guests:
+    wifi: image.guest_wifi_qr
+    pairdrop: image.pairdrop_qr
+    text: Das Gäste-WLAN reicht bis in den Garten.
+views:
+- id: main
+  title: Übersicht
+  header:
+  - type: clock
+  - type: weather
+    entity: weather.musterhaus
+  - type: notices
+  - type: mode-select
+    entity: input_select.house_mode
+    options:
+    - {value: Tag, icon: light_mode}
+    - {value: Abend, icon: wb_twilight}
+    - {value: Nacht, icon: bedtime}
+    - {value: Schlafen, icon: king_bed}
+    modes:
+    - {id: child_sleeping, label: Kind schläft, icon: crib, entity: input_boolean.child_sleeping}
+  - type: people
+    persons:
+    - {label: A, name: Alex, entity: person.alex}
+    - {label: S, name: Sam, entity: person.sam}
+    - {label: K, name: Kim, entity: person.kim}
+  cards:
+  - type: all-lights
+    id: all_lights
+    entity: light.all_lights
+    light_groups:
+    - {entity: light.inside_all, name: Innen}
+    - {entity: light.basement_all, name: Keller}
+    - {entity: light.outside_all, name: Außen}
+  - type: room
+    id: livingroom
+    name: Wohnzimmer
+    icon: weekend
+    light: light.livingroom_all
+    presence: binary_sensor.livingroom_presence
+    auto_light: input_boolean.livingroom_auto_light
+    climate: climate.livingroom
+    temperature: sensor.livingroom_temperature
+    humidity: sensor.livingroom_humidity
+    lights:
+    - {entity: light.livingroom_ceiling, name: Deckenlampe, icon: lightbulb}
+    - {entity: light.livingroom_tv_backlight, name: TV-Backlight, icon: tv}
+    - {entity: light.livingroom_floor_lamp, name: Stehlampe, icon: floor_lamp}
+    switches:
+    - {entity: switch.livingroom_console, name: Spielkonsole, icon: sports_esports}
+    scenes:
+    - {entity: scene.livingroom_day, name: Tag, icon: light_mode, mode: Tag}
+    - {entity: scene.livingroom_evening, name: Abend, icon: wb_twilight, mode: Abend}
+    - {entity: scene.livingroom_cinema, name: Kino, icon: movie}
+    - {entity: scene.livingroom_night, name: Nacht, icon: bedtime, mode: Nacht}
+    covers:
+    - {entity: cover.livingroom_window, name: Fenster}
+    - {entity: cover.livingroom_terrace_door, name: Terrassentür}
+    media: media_player.livingroom_speaker
+    sensors:
+    - {entity: binary_sensor.livingroom_window, name: Fenster, kind: window}
+  - type: room
+    id: dining
+    name: Essbereich
+    icon: table_restaurant
+    light: light.dining_all
+    temperature: sensor.dining_temperature
+    lights:
+    - {entity: light.dining_pendant, name: Pendelleuchte}
+    covers:
+    - {entity: cover.dining_window, name: Fenster}
+    sensors:
+    - {entity: binary_sensor.dining_door, name: Tür, kind: door}
+  - type: room
+    id: kitchen
+    name: Küche
+    icon: countertops
+    light: light.kitchen_all
+    presence: binary_sensor.kitchen_presence
+    auto_light: input_boolean.kitchen_auto_light
+    temperature: sensor.kitchen_temperature
+    lights:
+    - {entity: light.kitchen_ceiling, name: Deckenlicht}
+    - {entity: light.kitchen_worktop, name: Arbeitslicht}
+  - type: room
+    id: hallway
+    name: Flur
+    icon: door_front
+    light: light.hallway_all
+    presence: binary_sensor.hallway_motion
+    auto_light: input_boolean.hallway_auto_light
+    lights:
+    - {entity: light.hallway_ceiling, name: Deckenlicht}
+  - type: room
+    id: bedroom
+    name: Schlafzimmer
+    icon: bed
+    confirm: true
+    light: light.bedroom_all
+    temperature: sensor.bedroom_temperature
+    lights:
+    - {entity: light.bedroom_ceiling, name: Deckenlicht}
+    - {entity: light.bedroom_bedside, name: Nachttisch, actions: [turn_on, turn_off]}
+    covers:
+    - {entity: cover.bedroom_window, name: Fenster}
+  - type: room
+    id: nursery
+    name: Kinderzimmer
+    icon: crib
+    readonly: true
+    light: light.nursery_all
+    temperature: sensor.nursery_temperature
+    lights:
+    - {entity: light.nursery_night_light, name: Nachtlicht}
+  - type: room
+    id: bathroom
+    name: Bad
+    icon: bathtub
+    light: light.bathroom_all
+    temperature: sensor.bathroom_temperature
+    humidity: sensor.bathroom_humidity
+    lights:
+    - {entity: light.bathroom_ceiling, name: Deckenlicht}
+    - {entity: light.bathroom_mirror, name: Spiegel}
+  - type: room
+    id: workshop
+    name: Hobbyraum
+    icon: construction
+    light: light.workshop_all
+    temperature: sensor.workshop_temperature
+    humidity: sensor.workshop_humidity
+  - type: room
+    id: laundry
+    name: Waschküche
+    icon: local_laundry_service
+    light: light.laundry_all
+    presence: binary_sensor.laundry_presence
+    switches:
+    - {entity: switch.laundry_dryer, name: Trockner}
+  - type: covers
+    id: covers
+    entity: cover.all_shutters
+  - type: quick
+    id: quick
+  - type: energy
+    power: sensor.house_power
+    price: sensor.electricity_price
+    month_energy: sensor.house_energy_month
+    month_cost: sensor.house_cost_month
+  - type: devices
+    devices:
+    - {entity: switch.console_socket, name: Konsole, icon: sports_esports}
+    - {entity: switch.office_pc_socket, name: PC, icon: computer}
+    - {entity: light.tv_backlight, name: TV-Licht, icon: tv}
+  - type: vacuum
+    vacuums:
+    - {entity: vacuum.ground_floor, name: Erdgeschoss}
+    - {entity: vacuum.basement, name: Keller}
+  - type: room
+    id: balcony
+    name: Balkon
+    icon: deck
+    hidden: true
+    light: light.balcony_all
+  - type: media
+    hidden: true
+    players:
+    - {entity: media_player.livingroom_speaker, name: Wohnzimmer}
+    - {entity: media_player.kitchen_speaker, name: Küche}
+    - {entity: media_player.office_pc, name: Büro-PC}
+  side:
+  - type: jarvis
+  - type: timer
+  - type: calendar
+    entities: [calendar.family]
+    days: 7
+    waste: sensor.waste_next_collection
+  - type: tasks
+    lists:
+    - {id: family, label: Familie, entity: todo.family}
+    - {id: shopping, label: Einkauf, entity: todo.shopping}
+- id: admin
+  title: Admin
+  icon: dns
+  cards:
+  - type: checks
+    nodes:
+    - {name: Node 1, url: 'https://node1.example:8006', temperature: sensor.node1_cpu_temperature}
+    - {name: Node 2, url: 'https://node2.example:8006', temperature: sensor.node2_cpu_temperature}
+    apps:
+    - {name: Home Assistant, url: 'https://ha.example', icon: home}
+    - {name: Dateiablage, url: 'https://files.example', icon: folder}
+  - type: entities
+    title: NAS
+    icon: storage
+    entities:
+    - {entity: sensor.nas_system_temperature, name: Temperatur}
+    - {entity: sensor.nas_pool_free, name: Frei}
+    - {entity: binary_sensor.nas_pool_healthy, name: Pool}
+  - type: entities
+    title: Serverschrank
+    icon: bolt
+    entities:
+    - {entity: sensor.server_rack_power, name: Leistung}
+    - {entity: sensor.server_rack_energy_today, name: Heute}
+  - type: pipeline
+    projects:
+    - {name: Haus, project: 2, view: 8, open: 48, work: 55, review: 54}
