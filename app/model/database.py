@@ -18,7 +18,7 @@ from contextlib import contextmanager, nullcontext
 from typing import TypeVar
 
 from core.api import db_instance, get_logger
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -92,9 +92,30 @@ def ensure_tables() -> None:
                 raise
             log.info("DB: a peer created the Extended Dashboards tables concurrently — re-checking")
             _Base.metadata.create_all(db_instance.engine, checkfirst=True)
+        _ensure_columns()
         _ensure_local_source()
         _take_over_predecessor_data()
     log.info("DB: Extended Dashboards tables ready")
+
+
+# Columns added after the first release of a table; create_all never alters one.
+_ADDED_COLUMNS = (("extended_dashboards_documents", "error_hash", "VARCHAR(64) NULL"),)
+
+
+def _ensure_columns() -> None:
+    """Add columns that older installations of a table lack. Idempotent: a peer
+    that added one first ("duplicate column") counts as success."""
+    inspector = inspect(db_instance.engine)
+    for table, column, ddl in _ADDED_COLUMNS:
+        if column in {c["name"] for c in inspector.get_columns(table)}:
+            continue
+        try:
+            with db_instance.engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+        except Exception as exc:
+            if not is_already_exists(exc):
+                raise
+        log.info(f"DB: added column {table}.{column}")
 
 
 def _ensure_local_source() -> None:

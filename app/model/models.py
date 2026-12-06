@@ -7,6 +7,7 @@ documents, tablets and timers. All names carry the ``extended_dashboards_`` pref
   source today, git / path sources in later packages,
 * ``_documents`` — one row per document (dashboard YAML, access file, the legacy
   wall configuration); ``content`` is always the last *valid* revision,
+* ``_document_revisions`` — the last 20 revisions of each ``db`` document,
 * ``_meta``      — key/value markers for one-time jobs (e.g. the takeover of the
   wall dashboard plugin's tables),
 * ``_tablets``   — one row per wall tablet: its room, tile order and start view,
@@ -81,9 +82,29 @@ class Document(_Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     # Starts at 1, +1 per accepted change (a new hash).
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    # JSON: why the newest version from the source was rejected.
+    # JSON list of issues: why the newest version from the source was rejected.
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Hash of the rejected text: an unchanged broken file is not validated and
+    # reported again on every poll.
+    error_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+
+
+class DocumentRevision(_Base):
+    """Small history of a ``db`` document (git has its own, ``path`` has none)."""
+
+    __tablename__ = "extended_dashboards_document_revisions"
+    __table_args__ = (UniqueConstraint("document_id", "revision", name="uq_extended_dashboards_revisions_doc_rev"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("extended_dashboards_documents.id", ondelete="CASCADE"), nullable=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(LargeText, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
 
