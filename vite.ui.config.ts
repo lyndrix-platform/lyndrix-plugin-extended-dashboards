@@ -15,7 +15,7 @@ export default defineConfig({
     target: 'es2020',
     lib: {
       entry: resolve(__dirname, 'app/ui/react/index.tsx'),
-      name: '__lyndrix_plugin_lyndrix_plugin_wall_dashboard',
+      name: '__lyndrix_plugin_lyndrix_plugin_extended_dashboards',
       formats: ['iife'],
       fileName: () => 'ui_bundle.js',
     },

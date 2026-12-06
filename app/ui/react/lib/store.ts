@@ -268,7 +268,7 @@ export class Stream {
         try {
           handler(JSON.parse((event as MessageEvent<string>).data) as T)
         } catch (err) {
-          console.error('wall-dashboard: bad stream event', name, err)
+          console.error('extended-dashboards: bad stream event', name, err)
         }
       })
 

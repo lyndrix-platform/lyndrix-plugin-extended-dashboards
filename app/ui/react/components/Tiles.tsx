@@ -10,7 +10,7 @@ import { SmokeBadge } from './House'
 
 /** "21,4° · 46 %" from a room's temperature and humidity sensors. */
 function Climate({ temperature, humidity }: { temperature?: string; humidity?: string }) {
-  const { i18n } = useTranslation('wall_dashboard')
+  const { i18n } = useTranslation('extended_dashboards')
   const temp = useEntity(temperature)
   const hum = useEntity(humidity)
   const parts: string[] = []
@@ -22,21 +22,21 @@ function Climate({ temperature, humidity }: { temperature?: string; humidity?: s
 }
 
 function PresenceDot({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   return isOn(state) ? <span className="wd-pres wd-live" role="img" aria-label={t('tile.presence')} /> : null
 }
 
 /** The light automation is off: the light stays as it was set. */
 function ManualHint({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   if (isUnavailable(state) || isOn(state)) return null
   return <span className="wd-manual wd-live"><Icon name="lightbulb" size={14} />{t('auto.manual_short')}</span>
 }
 
 function RoomTile({ room, onOpen }: { room: RoomConfig; onOpen: (id: string) => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const light = useEntity(room.light)
   const busy = useBusy(room.light)
   const dead = !!room.light && isUnavailable(light)
@@ -98,7 +98,7 @@ function GroupChip({ group }: { group: EntityRef }) {
 }
 
 function AllLightsTile({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const entity = config.house.lights!
   const state = useEntity(entity)
   const busy = useBusy(entity)
@@ -132,7 +132,7 @@ function AllLightsTile({ config }: { config: DashboardConfig }) {
 }
 
 function CoversTile({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const busy = useBusy(entity)
   const dead = isUnavailable(state)
@@ -177,7 +177,7 @@ function CoversTile({ entity }: { entity: string }) {
 
 /** Scenes, media, guests, away — whatever is configured, as a 2 × 2 grid. */
 function QuickTile({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const items: [PanelName, string, string][] = []
   if (sceneRooms(config).length) items.push(['scenes', 'auto_mode', 'scenes.title'])
   if (config.media.players.length) items.push(['media', 'music_note', 'media.panel'])

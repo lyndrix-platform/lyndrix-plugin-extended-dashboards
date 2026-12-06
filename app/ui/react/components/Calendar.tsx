@@ -32,7 +32,7 @@ function groupByDay(events: CalendarEvent[]): Day[] {
 }
 
 function WasteRow({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   if (isUnavailable(state) || !state!.s) return null
   return (
@@ -46,7 +46,7 @@ function WasteRow({ entity }: { entity: string }) {
 
 /** Agenda for the side column: the next days, grouped, all-day entries first. */
 export function CalendarCard({ card }: { card: NonNullable<DashboardConfig['strip']['calendar']> }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const { data, failed } = usePolled(api.calendar, CALENDAR_REFRESH_MS, card.entities.length > 0)
   // "Today"/"tomorrow" move at midnight without a new fetch.
   const today = useTicking(() => dayKey(new Date()))

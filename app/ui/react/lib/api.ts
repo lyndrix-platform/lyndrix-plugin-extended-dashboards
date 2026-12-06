@@ -1,7 +1,7 @@
 // Types and fetch wrapper for the plugin's own API. The tablet talks to
 // nothing else — never to Home Assistant.
 
-export const PLUGIN_ID = 'lyndrix.plugin.wall_dashboard'
+export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
 export const API_BASE = `/api/plugins/${PLUGIN_ID}`
 const TOKEN_KEY = 'lyndrix_token'
 const REQUEST_TIMEOUT_MS = 15000

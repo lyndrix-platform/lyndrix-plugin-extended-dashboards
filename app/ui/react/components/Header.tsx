@@ -9,13 +9,13 @@ import { useBusy, useEntity, useLink, useNotices, useSelect, useTicking } from '
 import { NOTICE_TONE } from './Panels'
 
 export function Clock({ className }: { className?: string }) {
-  const { i18n } = useTranslation('wall_dashboard')
+  const { i18n } = useTranslation('extended_dashboards')
   const text = useTicking(() => clockText(new Date(), i18n.language))
   return <div className={`wd-num ${className ?? ''}`}>{text}</div>
 }
 
 function DateLine() {
-  const { i18n } = useTranslation('wall_dashboard')
+  const { i18n } = useTranslation('extended_dashboards')
   // Re-renders when the day changes, not every second.
   const dayKey = useTicking(() => new Date().toDateString())
   const now = new Date(dayKey)
@@ -28,7 +28,7 @@ function DateLine() {
 }
 
 function Weather({ entity }: { entity: string }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   if (isUnavailable(state)) return null
   const temperature = num(state!.a.temperature, i18n.language)
@@ -44,7 +44,7 @@ function Weather({ entity }: { entity: string }) {
 
 /** The house mode: one option is active, the others are one tap away. */
 function SystemMode({ mode }: { mode: SystemModeConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(mode.entity)
   const busy = useBusy(mode.entity)
   const dead = isUnavailable(state)
@@ -108,7 +108,7 @@ function Person({ person }: { person: PersonConfig }) {
 
 /** Who is home — one button: the house popup shows where everybody is. */
 function People({ persons }: { persons: PersonConfig[] }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const ids = persons.map((p) => p.entity)
   const home = useSelect(ids, (get) => ids.filter((id) => get(id)?.s === 'home').length)
   return (
@@ -125,7 +125,7 @@ function People({ persons }: { persons: PersonConfig[] }) {
 
 /** Alarm system and smoke detectors in one shield. Fire outranks everything. */
 function Shield({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(config.header.alarm)
   const smoke = useSmokeLevel(config)
   const value = config.header.alarm ? state?.s ?? 'unknown' : null
@@ -155,7 +155,7 @@ function Shield({ config }: { config: DashboardConfig }) {
 
 /** Open windows and doors, and the newest notice sent by an automation. */
 function Chips({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const open = useOpenings(config)
   const notices = useNotices()
   const newest = notices[0]
@@ -190,7 +190,7 @@ function Chips({ config }: { config: DashboardConfig }) {
 }
 
 function LinkNote() {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const link = useLink()
   let key: string | null = null
   if (link.connection === 'retrying') key = 'link.server_lost'
@@ -215,7 +215,7 @@ export function Header({
   onToggleFull: () => void
   onSetup: (() => void) | null
 }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const { weather, system_mode: systemMode, modes, persons } = config.header
   const shield = !!config.header.alarm || config.safety.smoke.length > 0 || config.safety.openings.length > 0
   return (

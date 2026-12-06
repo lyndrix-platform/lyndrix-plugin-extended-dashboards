@@ -1,6 +1,6 @@
 import React from 'react'
 // Provided by the host shell (window.__lyndrix_react_i18next); strings come
-// from locales/wall_dashboard.<locale>.json (namespace "wall_dashboard").
+// from locales/extended_dashboards.<locale>.json (namespace "extended_dashboards").
 import { useTranslation } from 'react-i18next'
 import { AdminPanel } from './components/Admin'
 import { Header } from './components/Header'
@@ -29,7 +29,7 @@ const REF_W = 1280
 const REF_H = 800
 // Below this width the fixed stage would be unreadably small: stack and scroll.
 const COMPACT_BELOW = 760
-const CLIENT_KEY = 'wall_dashboard_client'
+const CLIENT_KEY = 'extended_dashboards_client'
 const CLIENT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
 function useStyle() {
@@ -137,7 +137,7 @@ function useNight(config: DashboardConfig): boolean {
 }
 
 function Dialogs() {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const { toast, confirm } = useUi()
   return (
     <>
@@ -246,7 +246,7 @@ function Dashboard({
 
 export default function PluginApp() {
   useStyle()
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const host = React.useRef<HTMLDivElement>(null)
   const kiosk = React.useMemo(() => query().get('kiosk') === '1', [])
   const client = React.useMemo(readClient, [])

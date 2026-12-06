@@ -105,7 +105,7 @@ function Dimmer({ entity, label, editable, fill }: { entity: string; label: stri
 }
 
 function WhiteSwatches({ entity, editable }: { entity: string; editable: boolean }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const white = isOn(state) && state!.a.color_mode === 'color_temp'
   const kelvin = white && typeof state!.a.color_temp_kelvin === 'number' ? state!.a.color_temp_kelvin : null
@@ -135,7 +135,7 @@ function WheelHandle({ style, color }: { style?: React.CSSProperties; color?: st
 }
 
 function ColorPicker({ entity, editable }: { entity: string; editable: boolean }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const busy = useBusy(entity)
   const current = lampRgb(state)
@@ -192,7 +192,7 @@ function LightPanel({ entity, title, onBack, backLabel }: {
   onBack: (() => void) | null
   backLabel: string
 }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const dead = isUnavailable(state)
   const on = isOn(state)
@@ -259,7 +259,7 @@ function SwitchTile({ item, kind, selected, onTune }: {
   selected?: boolean
   onTune?: (entity: string) => void
 }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(item.entity)
   const busy = useBusy(item.entity)
   const dead = isUnavailable(state)
@@ -309,7 +309,7 @@ function SwitchTile({ item, kind, selected, onTune }: {
  * (what used to take two steps in Home Assistant).
  */
 function AutoLight({ room }: { room: RoomConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const entity = room.auto_light!
   const state = useEntity(entity)
   const busy = useBusy(entity)
@@ -344,7 +344,7 @@ function AutoLight({ room }: { room: RoomConfig }) {
 
 /** Thermostat: current temperature, target with − and +. */
 function ClimateRow({ entity }: { entity: string }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const busy = useBusy(entity)
   const dead = isUnavailable(state)
@@ -382,7 +382,7 @@ function ClimateRow({ entity }: { entity: string }) {
 }
 
 function Media({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const dead = isUnavailable(state)
   const playing = state?.s === 'playing'
@@ -420,7 +420,7 @@ const SENSOR_ICON: Record<SensorRef['kind'], string> = {
 }
 
 function SensorValue({ sensor }: { sensor: SensorRef }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const state = useEntity(sensor.entity)
   // Only a motion sensor that is clear shows a relative time, so only that
   // case needs the clock.
@@ -449,7 +449,7 @@ function SensorValue({ sensor }: { sensor: SensorRef }) {
 // ─── Covers ───────────────────────────────────────────────────────────────────
 
 function CoverPanel({ covers }: { covers: EntityRef[] }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const [selected, setSelected] = React.useState(covers[0].entity)
   const cover = covers.find((item) => item.entity === selected) ?? covers[0]
   const state = useEntity(cover.entity)
@@ -512,7 +512,7 @@ function CoverPanel({ covers }: { covers: EntityRef[] }) {
 // ─── Popup ────────────────────────────────────────────────────────────────────
 
 function HeadChips({ room }: { room: RoomConfig }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const presence = useEntity(room.presence)
   const temperature = useEntity(room.temperature)
   const humidity = useEntity(room.humidity)
@@ -538,7 +538,7 @@ export function RoomPopup({
   client: string | null
   onClose: () => void
 }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const dialog = React.useRef<HTMLDivElement>(null)
 
   // The room's own entities are streamed only while its popup is open.

@@ -20,7 +20,7 @@ export function Sheet({
   onClose: () => void
   children: React.ReactNode
 }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const dialog = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {

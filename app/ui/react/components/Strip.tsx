@@ -7,7 +7,7 @@ import { Icon } from '../lib/icons'
 import { useBusy, useEntity } from '../lib/store'
 
 function EnergyCard({ card }: { card: NonNullable<DashboardConfig['strip']['energy']> }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const power = useEntity(card.power)
   const price = useEntity(card.price)
   const energy = useEntity(card.month_energy)
@@ -36,7 +36,7 @@ function EnergyCard({ card }: { card: NonNullable<DashboardConfig['strip']['ener
 }
 
 function DeviceButton({ device }: { device: EntityRef }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(device.entity)
   const busy = useBusy(device.entity)
   const dead = isUnavailable(state)
@@ -59,7 +59,7 @@ function DeviceButton({ device }: { device: EntityRef }) {
 }
 
 function VacuumRow({ vacuum }: { vacuum: EntityRef }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(vacuum.entity)
   // A full robot in its dock needs no number.
   const level = typeof state?.a.battery_level === 'number' ? state.a.battery_level : null
@@ -76,7 +76,7 @@ function VacuumRow({ vacuum }: { vacuum: EntityRef }) {
 }
 
 function VacuumsCard({ vacuums }: { vacuums: EntityRef[] }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const all = (action: string) => vacuums.filter((v) => canDo(v.entity, action))
   const run = (action: string) => all(action).forEach((v) => runAction(v.entity, action))
   return (
@@ -96,7 +96,7 @@ function VacuumsCard({ vacuums }: { vacuums: EntityRef[] }) {
 }
 
 export const Strip = React.memo(function Strip({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   // The calendar lives in the side column (Calendar.tsx).
   const { energy, devices, vacuums } = config.strip
   const cards: React.ReactNode[] = []

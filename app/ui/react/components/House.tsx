@@ -9,7 +9,7 @@ import { Section, Sheet } from './Sheet'
 
 /** "seit 14:20", or "seit Mo., 14:20" when it was not today. */
 function useSince(epochSeconds: number | null | undefined): string | null {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   if (!epochSeconds) return null
   const date = new Date(epochSeconds * 1000)
   const today = new Date().toDateString() === date.toDateString()
@@ -32,7 +32,7 @@ export function Lines({ title, value }: { title: string; value?: string }) {
 // ─── People ──────────────────────────────────────────────────────────────────
 
 function PersonRow({ person }: { person: PersonConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(person.entity)
   const since = useSince(state?.lc)
   const home = state?.s === 'home'
@@ -51,7 +51,7 @@ function PersonRow({ person }: { person: PersonConfig }) {
 // ─── Alarm system ────────────────────────────────────────────────────────────
 
 function AlarmRow({ entity }: { entity: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const since = useSince(state?.lc)
   const value = state?.s ?? 'unknown'
@@ -69,7 +69,7 @@ function AlarmRow({ entity }: { entity: string }) {
 // ─── Smoke detectors ─────────────────────────────────────────────────────────
 
 function SmokeRow({ detector, config }: { detector: SmokeConfig; config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const ids = [detector.entity, ...detector.problems]
   const level = useSelect(ids, (get) => detectorLevel(detector, get))
   // Which problem sensors report trouble, by their own name in Home Assistant.
@@ -101,7 +101,7 @@ function problemLabel(entityId: string, t: (key: string) => string): string {
 // ─── Windows and doors ───────────────────────────────────────────────────────
 
 function OpeningRow({ entity, name }: { entity: string; name: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const since = useSince(state?.lc)
   const open = state?.s === 'on'
@@ -116,7 +116,7 @@ function OpeningRow({ entity, name }: { entity: string; name: string }) {
 }
 
 export function HousePanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const open = useOpenings(config)
   // Open ones first, then the rest in configured order.
   const openings = [...config.safety.openings].sort((a, b) => Number(open.includes(b.entity)) - Number(open.includes(a.entity)))
@@ -153,7 +153,7 @@ const SMOKE_ICON: Record<SmokeLevel, string> = { fire: 'local_fire_department', 
 
 /** The small flame on the "all lights" tile: green while every detector is fine. */
 export function SmokeBadge({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const level = useSmokeLevel(config)
   if (level === 'none') return null
   return (
@@ -168,7 +168,7 @@ export function SmokeBadge({ config }: { config: DashboardConfig }) {
  * a detector goes off again (a new trigger has a new timestamp).
  */
 export function SmokeAlarm({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const firing = useFiring(config)
   const [seen, setSeen] = React.useState('')
   if (!firing || firing === seen) return null

@@ -35,7 +35,7 @@ const LIVE: Record<string, string> = {
 }
 
 function JarvisCard() {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const view = useJarvis()
   const turnFresh = useTicking(() => !!view.turn && Date.now() - view.turn.at < TURN_VISIBLE_MS)
   const online = view.phase in LIVE
@@ -100,7 +100,7 @@ function JarvisCard() {
 const RING = 2 * Math.PI * 12
 
 function TimerRow({ timer }: { timer: TimerItem }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   // Remaining whole seconds: the row re-renders once a second while it runs
   // and not at all once it is done.
   const remaining = useTicking(() => {
@@ -140,7 +140,7 @@ function durationText(minutes: number, t: (key: string, options?: Record<string,
 }
 
 function TimersCard({ client, room }: { client: string | null; room: string | null }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const timers = useTimers()
   const [starting, setStarting] = React.useState(false)
   // Own duration: null = the presets show, a number = the stepper shows.
@@ -203,7 +203,7 @@ function TimersCard({ client, room }: { client: string | null; room: string | nu
 }
 
 function TasksCard({ lists }: { lists: DashboardConfig['tasks'] }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const { data, failed } = usePolled(api.tasks, TASKS_REFRESH_MS)
   const [active, setActive] = React.useState(lists[0]?.id ?? '')
   const current = data?.lists.find((list) => list.id === active) ?? data?.lists[0]
