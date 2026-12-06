@@ -491,3 +491,30 @@ def test_builtin_min_items_rules_are_back():
     pipe = validate_dashboard_text(dashboard("- {type: pipeline, projects: []}\n")).errors
     assert [e.code for e in pipe] == ["min_items"]
     # and the legacy validator rejects the same documents, so conversion never meets them
+
+
+def test_strip_fails_closed_when_the_value_is_nested_too_deep_to_inspect():
+    """A recursive schema can describe values deeper than the walker follows;
+    below that point nothing is forwarded rather than forwarded unchecked."""
+    from app.model.card_schema import MAX_SCHEMA_DEPTH, strip_server_only
+
+    schema = {
+        "type": "object",
+        "properties": {"secret": {"type": "string", "x-server-only": True}, "child": {"$ref": "#/$defs/node"}},
+        "additionalProperties": False,
+        "$defs": {
+            "node": {
+                "type": "object",
+                "properties": {
+                    "secret": {"type": "string", "x-server-only": True},
+                    "child": {"$ref": "#/$defs/node"},
+                },
+                "additionalProperties": False,
+            }
+        },
+    }
+    value: dict = {"secret": "s"}
+    for _ in range(4 * MAX_SCHEMA_DEPTH + 8):
+        value = {"secret": "s", "child": value}
+
+    assert '"secret"' not in json.dumps(strip_server_only(schema, value))

@@ -764,7 +764,8 @@ def strip_server_only(schema: Mapping[str, Any], value: Any) -> Any:
 def _strip(schema: Mapping[str, Any], value: Any, defs: Mapping[str, Any], depth: int) -> Any:
     schema = _resolve(schema, defs)
     if depth > 4 * MAX_SCHEMA_DEPTH:
-        return value
+        # Fail closed: what could not be inspected is not sent to the browser.
+        return None
     if "oneOf" in schema:
         for branch in schema["oneOf"]:
             trial = Issues(limit=1)
