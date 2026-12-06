@@ -52,7 +52,7 @@ class SourceConfigError(ValueError):
 
 
 def check_source_name(name: Any) -> str:
-    if not isinstance(name, str) or not SLUG_RE.match(name):
+    if not isinstance(name, str) or not SLUG_RE.fullmatch(name):
         raise SourceConfigError(
             "source name must be 1–48 characters of a-z, 0-9, '-' or '_', starting with a letter or digit"
         )
@@ -61,7 +61,7 @@ def check_source_name(name: Any) -> str:
 
 def check_document_path(path: Any) -> str:
     """A document is addressed by its bare file name (sources are not recursive)."""
-    if not isinstance(path, str) or not DOCUMENT_NAME_RE.match(path):
+    if not isinstance(path, str) or not DOCUMENT_NAME_RE.fullmatch(path):
         raise SourceConfigError("document path must be a plain file name ending in .yaml or .yml")
     return path
 
@@ -88,10 +88,10 @@ def validate_git_url(url: Any) -> str:
     if _FORBIDDEN_TEXT_RE.search(url):
         raise SourceConfigError("git url must not contain whitespace, control characters or backslashes")
 
-    scp = _SCP_RE.match(url)
+    scp = _SCP_RE.fullmatch(url)
     if scp:  # git@host:group/project.git
         path = scp.group("path")
-        if "://" in url or path.startswith("//") or not _REMOTE_PATH_RE.match(path) or ".." in path:
+        if "://" in url or path.startswith("//") or not _REMOTE_PATH_RE.fullmatch(path) or ".." in path:
             raise SourceConfigError("git url: unsupported repository path")
         return url
 
@@ -107,16 +107,16 @@ def validate_git_url(url: Any) -> str:
     if port is not None and not 1 <= port <= 65535:
         raise SourceConfigError("git url has an invalid port")
     host = parts.hostname or ""
-    if not _HOST_RE.match(host):
+    if not _HOST_RE.fullmatch(host):
         raise SourceConfigError("git url needs a plain host name")
     if parts.password is not None:
         raise SourceConfigError("git url must not contain a password or token; store it as the source's secret")
     if parts.scheme == "https" and parts.username is not None:
         raise SourceConfigError("git url must not contain credentials; store them as the source's secret")
-    if parts.scheme == "ssh" and parts.username is not None and not _SSH_USER_RE.match(parts.username):
+    if parts.scheme == "ssh" and parts.username is not None and not _SSH_USER_RE.fullmatch(parts.username):
         raise SourceConfigError("git url has an invalid user name")
     path = parts.path
-    if not path.startswith("/") or path.startswith("//") or not _REMOTE_PATH_RE.match(path) or ".." in path:
+    if not path.startswith("/") or path.startswith("//") or not _REMOTE_PATH_RE.fullmatch(path) or ".." in path:
         raise SourceConfigError("git url: unsupported repository path")
     return url
 
@@ -147,7 +147,7 @@ def validate_subdir(subdir: Any) -> str:
     if not isinstance(subdir, str) or len(subdir) > MAX_SUBDIR or subdir.startswith("/") or subdir.endswith("/"):
         raise SourceConfigError("subdir must be a relative folder like 'dashboards/prod'")
     for segment in subdir.split("/"):
-        if segment in (".", "..", ".git") or not _SUBDIR_SEGMENT_RE.match(segment):
+        if segment in (".", "..", ".git") or not _SUBDIR_SEGMENT_RE.fullmatch(segment):
             raise SourceConfigError(
                 "subdir must consist of plain folder names (no '.', '..', '.git' or special characters)"
             )
@@ -201,7 +201,7 @@ def normalize_config(source_type: str, raw: Any) -> dict[str, Any]:
     if auth not in AUTH_TYPES:
         raise SourceConfigError(f"auth_type must be one of {', '.join(AUTH_TYPES)}")
     url = validate_git_url(raw.get("url"))
-    if auth == "ssh" and not (url.startswith("ssh://") or _SCP_RE.match(url)):
+    if auth == "ssh" and not (url.startswith("ssh://") or _SCP_RE.fullmatch(url)):
         raise SourceConfigError("auth_type 'ssh' needs an ssh URL")
     if auth == "token" and not url.startswith("https://"):
         raise SourceConfigError("auth_type 'token' needs an https URL")

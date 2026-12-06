@@ -148,7 +148,7 @@ def account_id(value: Any) -> str:
     """Any account id the host could have handed out: shared, personal or the
     implicit ``default``."""
     if not isinstance(value, str) or not (
-        limits.SHARED_ACCOUNT_RE.match(value) or limits.PERSONAL_ACCOUNT_RE.match(value)
+        limits.SHARED_ACCOUNT_RE.fullmatch(value) or limits.PERSONAL_ACCOUNT_RE.fullmatch(value)
     ):
         raise ProtocolError("account id malformed")
     return value
@@ -175,10 +175,10 @@ def parse_hello(payload: Any) -> Hello:
     connector = connector_name(data["connector"])
     name = bounded_text(data["name"], limits.MAX_LABEL, what="name")
     version = data["version"]
-    if not isinstance(version, str) or not limits.VERSION_RE.match(version):
+    if not isinstance(version, str) or not limits.VERSION_RE.fullmatch(version):
         raise ProtocolError("version malformed")
     domains = _string_list(data["domains"], max_items=limits.MAX_DOMAINS, max_length=32, what="domains")
-    if any(not limits.DOMAIN_RE.match(domain) for domain in domains):
+    if any(not limits.DOMAIN_RE.fullmatch(domain) for domain in domains):
         raise ProtocolError("domain malformed")
     raw_caps = _string_list(data["capabilities"], max_items=16, max_length=32, what="capabilities")
     # Unknown capabilities are dropped, never granted: a newer connector keeps
@@ -187,7 +187,7 @@ def parse_hello(payload: Any) -> Hello:
     ignored = tuple(sorted(cap for cap in raw_caps if cap not in CAPABILITIES))
     actions = parse_actions(data["actions"], frozenset(domains))
     namespace = data.get("i18n_namespace")
-    if namespace is not None and (not isinstance(namespace, str) or not limits.I18N_NAMESPACE_RE.match(namespace)):
+    if namespace is not None and (not isinstance(namespace, str) or not limits.I18N_NAMESPACE_RE.fullmatch(namespace)):
         raise ProtocolError("i18n_namespace malformed")
     schema = data.get("account_schema")
     return Hello(
@@ -222,7 +222,7 @@ def _parse_account_schema(raw: Any) -> AccountSchema:
             raise ProtocolError("account_schema field must be an object")
         require_keys(item, _FIELD_REQUIRED, _FIELD_OPTIONAL, what="account_schema field")
         key = item["key"]
-        if not isinstance(key, str) or not limits.NAME_RE.match(key):
+        if not isinstance(key, str) or not limits.NAME_RE.fullmatch(key):
             raise ProtocolError("account_schema field key malformed")
         if item["type"] not in FIELD_TYPES or not isinstance(item["required"], bool):
             raise ProtocolError("account_schema field type/required malformed")
@@ -311,7 +311,7 @@ def _parse_account(item: Any, personal_allowed: bool) -> Account:
         raise ProtocolError("account id malformed or reserved")
     owner = item.get("owner")
     if scope == "shared":
-        if not limits.SHARED_ACCOUNT_RE.match(ident):
+        if not limits.SHARED_ACCOUNT_RE.fullmatch(ident):
             raise ProtocolError("shared account id malformed")
         if owner is not None:
             raise ProtocolError("shared account must not have an owner")
@@ -319,7 +319,7 @@ def _parse_account(item: Any, personal_allowed: bool) -> Account:
     if scope == "personal":
         if not personal_allowed:
             raise ProtocolError("personal account, but account_schema.personal is false")
-        if not limits.PERSONAL_ACCOUNT_RE.match(ident):
+        if not limits.PERSONAL_ACCOUNT_RE.fullmatch(ident):
             raise ProtocolError("personal account id malformed")
         owner = bounded_text(owner, limits.MAX_USERNAME, what="owner")
         if groups or item["default"]:
@@ -425,7 +425,7 @@ def parse_reply(payload: Any, *, max_chars: int = limits.MAX_RESULT_CHARS) -> Re
     code, message = "error", None
     if isinstance(error, dict):
         raw_code = error.get("code")
-        if isinstance(raw_code, str) and limits.ERROR_CODE_RE.match(raw_code):
+        if isinstance(raw_code, str) and limits.ERROR_CODE_RE.fullmatch(raw_code):
             code = raw_code
         message = clip_text(error.get("message"), limits.MAX_ERROR_MESSAGE)
     return Reply(ok=False, error_code=code, error_message=message)

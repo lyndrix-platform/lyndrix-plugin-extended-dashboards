@@ -121,19 +121,19 @@ def parse_actions(raw: Any, domains: frozenset[str]) -> dict[str, dict[str, dict
         raise ProtocolError(f"actions must be an object with at most {limits.MAX_DOMAINS} domains")
     table: dict[str, dict[str, dict[str, ParamSpec]]] = {}
     for domain, actions in raw.items():
-        if not isinstance(domain, str) or not limits.DOMAIN_RE.match(domain) or domain not in domains:
+        if not isinstance(domain, str) or not limits.DOMAIN_RE.fullmatch(domain) or domain not in domains:
             raise ProtocolError("actions: domain malformed or not listed in domains")
         if not isinstance(actions, dict) or not 1 <= len(actions) <= limits.MAX_ACTIONS_PER_DOMAIN:
             raise ProtocolError(f"actions.{domain}: 1–{limits.MAX_ACTIONS_PER_DOMAIN} actions expected")
         table[domain] = {}
         for action, params in actions.items():
-            if not isinstance(action, str) or not limits.NAME_RE.match(action):
+            if not isinstance(action, str) or not limits.NAME_RE.fullmatch(action):
                 raise ProtocolError(f"actions.{domain}: malformed action name")
             if not isinstance(params, dict) or len(params) > limits.MAX_PARAMS_PER_ACTION:
                 raise ProtocolError(f"actions.{domain}.{action}: at most {limits.MAX_PARAMS_PER_ACTION} parameters")
             specs: dict[str, ParamSpec] = {}
             for name, spec in params.items():
-                if not isinstance(name, str) or not limits.NAME_RE.match(name):
+                if not isinstance(name, str) or not limits.NAME_RE.fullmatch(name):
                     raise ProtocolError(f"actions.{domain}.{action}: malformed parameter name")
                 specs[name] = parse_param_spec(spec, where=f"actions.{domain}.{action}.{name}")
             table[domain][action] = specs

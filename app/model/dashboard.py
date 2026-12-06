@@ -439,7 +439,7 @@ class _Validator:
             return None
         validate_against_schema(_DOCUMENT_SCHEMA, data, self.issues)
         connector = (data.get("defaults") or {}).get("connector") if isinstance(data.get("defaults"), dict) else None
-        if isinstance(connector, str) and CONNECTOR_RE.match(connector):
+        if isinstance(connector, str) and CONNECTOR_RE.fullmatch(connector):
             self.default_connector = connector
         connectors = self._connectors(data.get("connectors"))
         layout = self._layout(data.get("layout"))
@@ -448,7 +448,8 @@ class _Validator:
 
         flags = (_flag(data, "readonly"), _flag(data, "confirm"))
         views, drafts_by_view = self._views(data.get("views"), flags)
-        self._cross_checks(features, drafts_by_view)
+        restricted = {view.id for view in views if view.access_view is not None}
+        self._cross_checks(features, drafts_by_view, restricted)
 
         if self.issues or not isinstance(data.get("id"), str) or not isinstance(data.get("title"), str):
             return None
@@ -476,7 +477,7 @@ class _Validator:
             return out
         for name, entry in value.items():
             path = ("connectors", name)
-            if not CONNECTOR_RE.match(name):
+            if not CONNECTOR_RE.fullmatch(name):
                 self.err(
                     path,
                     f"'{name}' is not a connector name (lower case letters, digits, '-', '_')",
@@ -508,7 +509,7 @@ class _Validator:
             return
         for key in ("view", "control"):
             value = access.get(key)
-            if isinstance(value, str) and PERMISSION_ID_RE.match(value):
+            if isinstance(value, str) and PERMISSION_ID_RE.fullmatch(value):
                 line, column = self.issues.positions.find((*path, key))
                 self.permission_refs.append(PermissionRef(value, format_path((*path, key)), line, column))
 
@@ -711,7 +712,9 @@ class _Validator:
 
     # ── Rules that span cards and features (built-in types only) ──
 
-    def _cross_checks(self, features: dict[str, FeatureModel], drafts_by_view: dict[str, list[_Draft]]) -> None:
+    def _cross_checks(
+        self, features: dict[str, FeatureModel], drafts_by_view: dict[str, list[_Draft]], restricted: set[str]
+    ) -> None:
         drafts = [d for ds in drafts_by_view.values() for d in ds]
         for draft in drafts:
             if draft.card_type.name == "mode-select":
@@ -721,7 +724,7 @@ class _Validator:
             self._check_night(night, drafts)
         safety = features.get("safety")
         if safety is not None:
-            self._check_smoke_rooms(safety, drafts)
+            self._check_smoke_rooms(safety, drafts_by_view, restricted)
 
     def _check_mode_select(self, draft: _Draft) -> None:
         config = draft.config
@@ -754,16 +757,31 @@ class _Validator:
                 if options and mode not in options:
                     self.err((*path, "system_modes"), f"'{mode}' is not an option of a mode-select card", "reference")
 
-    def _check_smoke_rooms(self, safety: FeatureModel, drafts: list[_Draft]) -> None:
-        room_ids = {d.raw_id for d in drafts if d.card_type.name == "room" and d.raw_id}
+    def _check_smoke_rooms(
+        self, safety: FeatureModel, drafts_by_view: dict[str, list[_Draft]], restricted: set[str]
+    ) -> None:
+        """A detector's ``room`` names a room card. Features go to everyone who
+        sees the dashboard, so the room must sit in a view without its own
+        ``access.view`` — otherwise its id would reach people who may not see
+        that view."""
+        open_rooms: set[str] = set()
+        hidden_rooms: set[str] = set()
+        for view_id, drafts in drafts_by_view.items():
+            rooms = {d.raw_id for d in drafts if d.card_type.name == "room" and d.raw_id}
+            (hidden_rooms if view_id in restricted else open_rooms).update(rooms)
         for index, detector in enumerate(safety.config.get("smoke", [])):
             room = detector.get("room")
-            if room is not None and room not in room_ids:
+            if room is None or room in open_rooms:
+                continue
+            path = ("features", "safety", "smoke", index, "room")
+            if room in hidden_rooms:
                 self.err(
-                    ("features", "safety", "smoke", index, "room"),
-                    f"'{room}' is not the id of a room card",
+                    path,
+                    f"room '{room}' is in a view with its own access.view; use a room of an open view",
                     "reference",
                 )
+            else:
+                self.err(path, f"'{room}' is not the id of a room card", "reference")
 
 
 # ── Small helpers ────────────────────────────────────────────────────────────

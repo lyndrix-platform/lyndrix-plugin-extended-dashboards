@@ -82,8 +82,8 @@ LOG_INTERVAL_SECONDS = 60.0
 
 
 def valid_entity_id(value: object) -> bool:
-    return isinstance(value, str) and len(value) <= MAX_ENTITY_ID and ENTITY_RE.match(value) is not None
+    return isinstance(value, str) and len(value) <= MAX_ENTITY_ID and ENTITY_RE.fullmatch(value) is not None
 
 
 def valid_connector(value: object) -> bool:
-    return isinstance(value, str) and CONNECTOR_RE.match(value) is not None
+    return isinstance(value, str) and CONNECTOR_RE.fullmatch(value) is not None

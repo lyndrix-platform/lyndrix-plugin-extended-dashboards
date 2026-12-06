@@ -125,7 +125,7 @@ def vet_schema(schema: Any, where: str, *, extra_properties: frozenset[str] = fr
     counter = [0]
     _vet(schema, where, errors, defs, counter, 0, root=True, extra=extra_properties)
     for name, definition in defs.items():
-        if not isinstance(name, str) or not _DEF_RE.match(name):
+        if not isinstance(name, str) or not _DEF_RE.fullmatch(name):
             errors.append(f"{where}.$defs: '{name}' is not a valid definition name")
         _vet(definition, f"{where}.$defs.{name}", errors, defs, counter, 0, root=False, extra=frozenset(), prop=True)
     if not errors:
@@ -222,7 +222,7 @@ def _vet(
             errors.append(f"{where}.properties: must be an object")
         else:
             for name, sub in props.items():
-                if not isinstance(name, str) or not _NAME_RE.match(name):
+                if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
                     errors.append(f"{where}.properties: '{name}' is not a valid property name")
                 _vet(
                     sub,
@@ -313,7 +313,7 @@ def _entity_spec_problem(spec: Any) -> str | None:
         return usage
     domains = spec.get("domains")
     if "domains" in spec and not (
-        isinstance(domains, list) and domains and all(isinstance(d, str) and _DOMAIN_RE.match(d) for d in domains)
+        isinstance(domains, list) and domains and all(isinstance(d, str) and _DOMAIN_RE.fullmatch(d) for d in domains)
     ):
         return "domains must be a non-empty list of domain names"
     control = spec.get("control")
@@ -321,7 +321,7 @@ def _entity_spec_problem(spec: Any) -> str | None:
         valid = (
             isinstance(control, list)
             and 0 < len(control) <= MAX_CONTROL_ACTIONS
-            and all(isinstance(a, str) and _ACTION_RE.match(a) for a in control)
+            and all(isinstance(a, str) and _ACTION_RE.fullmatch(a) for a in control)
         )
         if not valid:
             return f"control must be true or a list of 1 to {MAX_CONTROL_ACTIONS} action names"
@@ -505,7 +505,7 @@ def _validate_string(schema: Mapping[str, Any], value: str, path: Path, issues: 
         issues.add(path, f"must have at least {schema['minLength']} character(s)", "length")
     if "maxLength" in schema and len(value) > schema["maxLength"]:
         issues.add(path, f"must have at most {schema['maxLength']} characters (has {len(value)})", "length")
-    if "pattern" in schema and not re.search(schema["pattern"], value):
+    if "pattern" in schema and not _pattern(schema["pattern"]).search(value):
         issues.add(path, f"does not match the required pattern {schema['pattern']}", "pattern")
 
 
@@ -592,10 +592,10 @@ def parse_entity_ref(raw: Any, default_connector: str | None, domains: Sequence[
     entity_id = raw
     if "/" in raw:
         prefix, entity_id = raw.split("/", 1)
-        if not CONNECTOR_RE.match(prefix):
+        if not CONNECTOR_RE.fullmatch(prefix):
             raise EntityRefError(f"'{prefix}' is not a connector name (lower case letters, digits, '-', '_')")
         connector = prefix
-    if not ENTITY_ID_RE.match(entity_id):
+    if not ENTITY_ID_RE.fullmatch(entity_id):
         raise EntityRefError(
             f"'{raw}' is not an entity id: expected domain.object_id in lower case, optionally 'connector/' in front"
         )
@@ -715,6 +715,21 @@ class EntityUse:
     control: bool = False
     actions: frozenset[str] | None = None
     attributes: tuple[str, ...] = ()
+
+
+@lru_cache(maxsize=512)
+def _pattern(source: str) -> re.Pattern[str]:
+    """A schema ``pattern`` with JSON Schema (ECMA) meaning: ``$`` is the very
+    end of the text. Python's ``$`` also matches before a trailing newline,
+    which would let ``"light.kitchen\n"`` pass an id pattern."""
+    if source.endswith("$") and not _escaped_at_end(source):
+        source = source[:-1] + r"\Z"
+    return re.compile(source)
+
+
+def _escaped_at_end(source: str) -> bool:
+    backslashes = len(source) - 1 - len(source[:-1].rstrip("\\"))
+    return backslashes % 2 == 1
 
 
 def _strings(value: Any) -> list[str] | None:
@@ -913,7 +928,7 @@ def _builtin() -> CardRegistry:
 
 def _read_entry(kind: str, name: Any, entry: Any, target: dict, errors: list[str]) -> None:
     where = f"{kind}.{name}"
-    if not isinstance(name, str) or not TYPE_NAME_RE.match(name):
+    if not isinstance(name, str) or not TYPE_NAME_RE.fullmatch(name):
         errors.append(f"{where}: a type name is lower case letters, digits and '-', starting with a letter")
         return
     if not isinstance(entry, dict):
@@ -941,7 +956,7 @@ def _read_entry(kind: str, name: Any, entry: Any, target: dict, errors: list[str
             problems.append(f"{where}.schema: '{', '.join(reserved)}' is a common card key and cannot be redeclared")
     attributes = entry.get("attributes", [])
     if kind == "cards" and not (
-        isinstance(attributes, list) and all(isinstance(a, str) and _ATTR_RE.match(a) for a in attributes)
+        isinstance(attributes, list) and all(isinstance(a, str) and _ATTR_RE.fullmatch(a) for a in attributes)
     ):
         problems.append(f"{where}.attributes: must be a list of attribute names")
     errors.extend(problems)

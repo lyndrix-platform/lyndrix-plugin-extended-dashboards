@@ -114,7 +114,7 @@ def scan_documents(dirfd: int) -> Scan:
     candidates: list[str] = []
     with os.scandir(dirfd) as entries:
         for entry in entries:
-            if DOCUMENT_NAME_RE.match(entry.name):
+            if DOCUMENT_NAME_RE.fullmatch(entry.name):
                 candidates.append(entry.name)
     if len(candidates) > MAX_FILES:
         raise TooManyFiles(f"the folder holds {len(candidates)} document files; at most {MAX_FILES} are read")
@@ -161,7 +161,7 @@ def _read_one(dirfd: int, name: str) -> str:
 
 def read_document(dirfd: int, name: str) -> str:
     """One file, same rules as the scan; raises ``PathRejected`` when it is unusable."""
-    if not DOCUMENT_NAME_RE.match(name):
+    if not DOCUMENT_NAME_RE.fullmatch(name):
         raise PathRejected("not a document file name")
     try:
         return _read_one(dirfd, name)
@@ -170,7 +170,7 @@ def read_document(dirfd: int, name: str) -> str:
 
 
 def _check_target(dirfd: int, name: str) -> None:
-    if not DOCUMENT_NAME_RE.match(name):
+    if not DOCUMENT_NAME_RE.fullmatch(name):
         raise PathRejected("not a document file name")
     try:
         info = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
