@@ -76,6 +76,19 @@ def resolve_below(roots: Sequence[str], directory: str, *, subdir: str = "") -> 
     raise PathRejected("directory is outside the allowed roots")
 
 
+def check_below_roots(roots: Sequence[str], directory: str) -> None:
+    """Early check for a source being configured: the directory need not exist yet, but
+    wherever it resolves to (existing parts are followed) it must lie below a root."""
+    if not roots:
+        raise PathRejected("no allowed root directory is configured")
+    try:
+        real = os.path.realpath(directory)
+    except (OSError, ValueError):
+        raise PathRejected("directory cannot be resolved") from None
+    if not any(_inside(real, os.path.realpath(root)) for root in roots):
+        raise PathRejected("directory is outside the allowed roots")
+
+
 @contextlib.contextmanager
 def open_dir(roots: Sequence[str], directory: str, *, subdir: str = "") -> Iterator[int]:
     """A directory file descriptor for ``directory[/subdir]`` below an allowed root."""

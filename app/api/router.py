@@ -35,7 +35,9 @@ from ..logic import repository
 from ..logic.actions import ActionDenied
 from ..logic.ha_client import BackendError
 from ..logic.service import DashboardsService, NotConfigured
+from ..logic.sources import sources_service
 from ..model.config import MAX_YAML_BYTES, ConfigError, parse_config
+from .sources import include_source_routes
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 PERM_READ = f"plugin:{PLUGIN_ID}:api:read"
@@ -103,7 +105,7 @@ def build_plugin_router(service: DashboardsService) -> APIRouter:
 
     @router.get("/status")
     async def status(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
-        return service.status_view()
+        return {**service.status_view(), **await sources_service.status_extra()}
 
     # ── Configuration ────────────────────────────────────────────────────────
 
@@ -528,4 +530,5 @@ def build_plugin_router(service: DashboardsService) -> APIRouter:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"status": "ok"}
 
+    include_source_routes(router)  # sources and documents (api/sources.py), all config:manage
     return router

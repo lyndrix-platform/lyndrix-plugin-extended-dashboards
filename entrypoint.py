@@ -16,6 +16,8 @@ Architecture
   app/logic/stream.py      — fan-out with 150 ms batching
   app/logic/actions.py     — the positive list for service calls
   app/logic/service.py     — singleton; opens the link only while tablets are on
+  app/logic/sources.py     — sources (db/git/path): sync, save, credentials, lease loop
+  app/logic/catalog.py     — in-memory view of all validated documents
   app/api/router.py        — REST + SSE (both UIs would use only this)
   app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js)
 
@@ -26,13 +28,22 @@ Events emitted (all ``cluster=True``)
   extended_dashboards:timers_changed  — {reason, id?} after a timer was started or
                                         cancelled
   extended_dashboards:notices_changed — after a notice chip was put or removed
+  extended_dashboards:documents_changed — {source, version} after stored dashboard
+                                        documents changed (new revision, removal, a
+                                        source's write capability); every instance
+                                        rebuilds its catalog from the database
+
+Events used from the core (in process only, never relayed)
+----------------------------------------------------------
+  git:sync / git:commit_push / git:check_write → git:status_update — git sources
 
 Cluster
 -------
 ``placement="any"``: every instance serves the tablets the load balancer sends
 it and holds its own Home Assistant connection while it has tablets. All
-shared state (configuration, tablets, timers) is in the database; bootstrap
-DDL runs under the core bootstrap lock.
+shared state (configuration, documents, tablets, timers) is in the database;
+bootstrap DDL runs under the core bootstrap lock. The periodic source sync runs
+on the instance that holds the lease ``extended_dashboards:sources``.
 """
 
 import asyncio
@@ -44,6 +55,8 @@ from .app.api import build_plugin_router
 from .app.logic import repository
 from .app.logic.service import CONFIG_CHANGED_TOPIC, NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC
 from .app.logic.service import dashboards_service as svc
+from .app.logic.sources import CHANGED_TOPIC as DOCUMENTS_CHANGED_TOPIC
+from .app.logic.sources import sources_service
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 
@@ -144,6 +157,28 @@ manifest = ModuleManifest(
             "description": "API token with read access to the Jarvis projects. Stored in Vault.",
         },
         {
+            "key": "path_roots",
+            "label": "Allowed directories for path sources",
+            "kind": "str",
+            "category": "Sources",
+            "description": (
+                "Absolute directories, separated by commas. A path source must lie below one of them "
+                "(links that leave them are refused). Empty: only the plugin's own folder below the "
+                "core's storage directory. With several core instances the directories must be on shared storage."
+            ),
+        },
+        {
+            "key": "path_interval_minutes",
+            "label": "Re-read interval for path sources (minutes)",
+            "kind": "int",
+            "default": "5",
+            "category": "Sources",
+            "description": (
+                "How often the instance holding the sync lease re-reads path sources (1-1440). "
+                "Git sources have their own interval."
+            ),
+        },
+        {
             "key": "notify_token",
             "label": "Notification token",
             "kind": "secret",
@@ -159,11 +194,21 @@ manifest = ModuleManifest(
             "db:connected",
             "vault:ready_for_data",
             "plugin:settings_changed",
+            DOCUMENTS_CHANGED_TOPIC,
+            "git:status_update",
             CONFIG_CHANGED_TOPIC,
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
         ],
-        "emit": [CONFIG_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC, NOTICES_CHANGED_TOPIC],
+        "emit": [
+            CONFIG_CHANGED_TOPIC,
+            TIMERS_CHANGED_TOPIC,
+            NOTICES_CHANGED_TOPIC,
+            DOCUMENTS_CHANGED_TOPIC,
+            "git:sync",
+            "git:commit_push",
+            "git:check_write",
+        ],
     },
     custom_permissions=[
         {
@@ -254,23 +299,38 @@ def setup(ctx):
 
     # Both events fire before plugin activation on a running system, so start
     # now when possible and keep listening for reconnects / unseals.
+    sources_service.set_context(ctx)
+    sources_service.register()  # the sync lease; never work in setup itself
+
+    async def _init(reason):
+        await svc.init_db(reason)
+        if svc.is_ready:
+            await sources_service.start(reason)
+
     if db_instance.is_connected:
-        ctx.create_task(svc.init_db("DB already connected"), name="extended_dashboards:db_init")
+        ctx.create_task(_init("DB already connected"), name="extended_dashboards:db_init")
     ctx.create_task(svc.apply_settings(), name="extended_dashboards:settings")
 
     @ctx.subscribe("db:connected")
     async def _on_db_connected(payload):
-        await svc.init_db("db:connected")
+        await _init("db:connected")
 
     @ctx.subscribe("vault:ready_for_data")
     async def _on_vault_ready(payload):
         await svc.apply_settings()
+        await sources_service.apply_settings()
+
+    @ctx.subscribe(DOCUMENTS_CHANGED_TOPIC)
+    async def _on_documents_changed(payload):
+        # Own change or a peer's: rebuild the catalog from the database. Never re-emit.
+        sources_service.on_documents_changed(payload)
 
     @ctx.subscribe("plugin:settings_changed")
     async def _on_settings_changed(payload):
         # Bridged topic: every instance re-reads the values from Vault.
         if isinstance(payload, dict) and payload.get("plugin_id") == PLUGIN_ID:
             await svc.apply_settings()
+            await sources_service.apply_settings()
 
     @ctx.subscribe(CONFIG_CHANGED_TOPIC)
     async def _on_config_changed(payload):
@@ -295,4 +355,5 @@ def setup(ctx):
 
 
 async def teardown(ctx):
+    await sources_service.shutdown()
     await svc.shutdown()

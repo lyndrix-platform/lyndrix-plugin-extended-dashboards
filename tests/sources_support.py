@@ -61,7 +61,7 @@ class FakeGit:
                 return {**reply, "status": "error", "error": self.sync_error}
             if checkout.exists():
                 shutil.rmtree(checkout)
-            shutil.copytree(self.remote, checkout)
+            shutil.copytree(self.remote, checkout, symlinks=True)
             return {**reply, "status": "synced"}
         if topic == "git:commit_push":
             if self.push_error:
@@ -69,7 +69,7 @@ class FakeGit:
             if _tree(checkout) == _tree(self.remote):
                 return {**reply, "status": "no_changes"}
             shutil.rmtree(self.remote)
-            shutil.copytree(checkout, self.remote)
+            shutil.copytree(checkout, self.remote, symlinks=True)
             return {**reply, "status": "pushed"}
         if topic == "git:check_write":
             body = {**reply, "status": "write_checked", "can_push": self.can_push}
@@ -120,6 +120,9 @@ class SourcesCtx(FakeCtx):
 
     def create_task(self, coro, *, name=None):
         self.task_names.append(name or "")
+        if (name or "").startswith("extended_dashboards:source_"):
+            coro.close()  # the first-contact job after a source change: tests call it explicitly
+            return None
         return asyncio.ensure_future(coro)
 
     def on_lease(self, name, *, acquired=None, lost=None, ttl=None):

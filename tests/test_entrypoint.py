@@ -145,6 +145,7 @@ def test_setup_registers_one_public_router_and_only_declared_topics(entrypoint):
         "extended_dashboards:config_changed",
         "extended_dashboards:timers_changed",
         "extended_dashboards:notices_changed",
+        "extended_dashboards:documents_changed",
     }
     assert "extended_dashboards:settings" in ctx.tasks
 
