@@ -525,7 +525,7 @@ class _Projection:
         return transform_entities(schema, self.model.features[name].config, self._strip)
 
     @staticmethod
-    def _strip(_path: Any, raw: str, _spec: Any) -> str:
+    def _strip(_path: Any, raw: str, _spec: Any, _holder: Any = None) -> str:
         return raw.split("/", 1)[1] if "/" in raw else raw
 
     @staticmethod

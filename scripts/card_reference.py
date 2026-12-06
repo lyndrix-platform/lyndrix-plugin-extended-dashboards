@@ -43,8 +43,11 @@ def _resolve(schema: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str,
 
 def _type_label(schema: Mapping[str, Any], defs: Mapping[str, Any]) -> str:
     spec = schema.get("x-entity")
-    domains = f" ({', '.join(spec['domains'])})" if isinstance(spec, dict) else ""
+    domains = f" ({', '.join(spec['domains'])})" if isinstance(spec, dict) and "domains" in spec else ""
     if spec:
+        control = spec.get("control") if isinstance(spec, dict) else None
+        if control:
+            domains += ", schaltbar" if control is True else f", schaltbar: {', '.join(control)}"
         return ("Liste von Entities" if schema.get("type") == "array" else "Entity") + domains
     if schema.get("type") == "array":
         items = _resolve(schema["items"], defs)
@@ -59,8 +62,12 @@ def _limits(schema: Mapping[str, Any]) -> str:
         parts.append(f"{low}–{high} Zeichen" if low is not None and high is not None else f"höchstens {high} Zeichen")
     if "minimum" in schema or "maximum" in schema:
         parts.append(f"{schema.get('minimum', '…')}–{schema.get('maximum', '…')}")
+    if "minItems" in schema:
+        parts.append(f"mindestens {schema['minItems']} Eintrag" + ("" if schema["minItems"] == 1 else "e"))
     if "maxItems" in schema:
         parts.append(f"höchstens {schema['maxItems']} Einträge")
+    if schema.get("x-server-only"):
+        parts.append("nur der Host")
     if "enum" in schema:
         parts.append("Werte: " + ", ".join(f"`{v}`" for v in schema["enum"]))
     if "pattern" in schema:

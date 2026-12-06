@@ -60,7 +60,7 @@ def test_a_schema_using_every_keyword_is_accepted():
     ("schema", "fragment"),
     [
         ({"type": "string", "format": "email"}, "keyword 'format'"),
-        ({"type": "string", "minItems": 1}, "keyword 'minItems'"),
+        ({"type": "string", "minItems": 1}, "minItems: only valid with type array"),
         ({"type": "array", "items": {"type": "string"}, "uniqueItems": True}, "keyword 'uniqueItems'"),
         ({"type": "object", "properties": {}, "additionalProperties": True}, "additionalProperties"),
         ({"type": "object", "properties": {}}, "additionalProperties"),

@@ -53,6 +53,7 @@ KEYWORDS = frozenset(
         "maximum",
         "minLength",
         "maxLength",
+        "minItems",
         "maxItems",
         "pattern",
         "oneOf",
@@ -61,6 +62,7 @@ KEYWORDS = frozenset(
         "title",
         "description",
         "x-entity",
+        "x-server-only",
     }
 )
 MAX_SCHEMA_DEPTH = 16
@@ -71,6 +73,8 @@ _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
 _DEF_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 _DOMAIN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ATTR_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+_ACTION_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+MAX_CONTROL_ACTIONS = 32
 _REF_PREFIX = "#/$defs/"
 
 # Keys every card accepts without declaring them. ``id`` and ``name`` may be
@@ -123,7 +127,7 @@ def vet_schema(schema: Any, where: str, *, extra_properties: frozenset[str] = fr
     for name, definition in defs.items():
         if not isinstance(name, str) or not _DEF_RE.match(name):
             errors.append(f"{where}.$defs: '{name}' is not a valid definition name")
-        _vet(definition, f"{where}.$defs.{name}", errors, defs, counter, 0, root=False, extra=frozenset())
+        _vet(definition, f"{where}.$defs.{name}", errors, defs, counter, 0, root=False, extra=frozenset(), prop=True)
     if not errors:
         errors += _find_unbounded_cycles(schema, defs, where)
     if not errors:
@@ -153,6 +157,7 @@ def _vet(
     *,
     root: bool,
     extra: frozenset,
+    prop: bool = False,
 ) -> None:
     counter[0] += 1
     if counter[0] > MAX_SCHEMA_NODES:
@@ -170,6 +175,13 @@ def _vet(
             errors.append(f"{where}: keyword '{keyword}' is not part of the supported dialect")
     if "$defs" in node and not root:
         errors.append(f"{where}.$defs: only allowed at the top of a schema")
+    if "x-server-only" in node:
+        if node["x-server-only"] is not True:
+            errors.append(f"{where}.x-server-only: must be true")
+        if not prop:
+            errors.append(f"{where}.x-server-only: only valid on a property (or a definition)")
+        if "x-entity" in node:
+            errors.append(f"{where}: a server-only field cannot be an x-entity field")
 
     for keyword in ("title", "description"):
         if keyword in node and not isinstance(node[keyword], str):
@@ -179,7 +191,7 @@ def _vet(
         ref = node["$ref"]
         if not isinstance(ref, str) or not ref.startswith(_REF_PREFIX) or ref[len(_REF_PREFIX) :] not in defs:
             errors.append(f"{where}.$ref: must be '#/$defs/<name>' naming an existing definition")
-        extras = set(node) - {"$ref", "title", "description"}
+        extras = set(node) - {"$ref", "title", "description", "x-server-only"}
         if extras:
             errors.append(f"{where}: '$ref' cannot be combined with {', '.join(sorted(extras))}")
         return
@@ -212,7 +224,17 @@ def _vet(
             for name, sub in props.items():
                 if not isinstance(name, str) or not _NAME_RE.match(name):
                     errors.append(f"{where}.properties: '{name}' is not a valid property name")
-                _vet(sub, f"{where}.properties.{name}", errors, defs, counter, depth + 1, root=False, extra=frozenset())
+                _vet(
+                    sub,
+                    f"{where}.properties.{name}",
+                    errors,
+                    defs,
+                    counter,
+                    depth + 1,
+                    root=False,
+                    extra=frozenset(),
+                    prop=True,
+                )
     if kind == "object":
         if node.get("additionalProperties", None) is not False:
             errors.append(f"{where}: an object schema must set 'additionalProperties': false")
@@ -246,8 +268,11 @@ def _vet(
     for keyword in ("minLength", "maxLength"):
         if needs(keyword, "string") and not _is_count(node[keyword]):
             errors.append(f"{where}.{keyword}: must be a non-negative integer")
-    if needs("maxItems", "array") and not _is_count(node["maxItems"]):
-        errors.append(f"{where}.maxItems: must be a non-negative integer")
+    for keyword in ("minItems", "maxItems"):
+        if needs(keyword, "array") and not _is_count(node[keyword]):
+            errors.append(f"{where}.{keyword}: must be a non-negative integer")
+    if _is_count(node.get("minItems")) and _is_count(node.get("maxItems")) and node["minItems"] > node["maxItems"]:
+        errors.append(f"{where}.minItems: larger than maxItems")
     if needs("pattern", "string"):
         pattern = node["pattern"]
         if not isinstance(pattern, str) or len(pattern) > MAX_PATTERN:
@@ -259,21 +284,15 @@ def _vet(
                 errors.append(f"{where}.pattern: not a valid regular expression ({exc})")
     if "x-entity" in node:
         _vet_entity_marker(node, where, errors, defs, kind)
+    if kind == "object" and isinstance(node.get("properties"), dict):
+        _vet_entity_siblings(node["properties"], where, errors, defs)
 
 
 def _vet_entity_marker(node: dict, where: str, errors: list[str], defs: dict, kind: Any) -> None:
     spec = node["x-entity"]
-    ok = spec is True
-    if isinstance(spec, dict):
-        domains = spec.get("domains")
-        ok = (
-            set(spec) == {"domains"}
-            and isinstance(domains, list)
-            and bool(domains)
-            and all(isinstance(d, str) and _DOMAIN_RE.match(d) for d in domains)
-        )
-    if not ok:
-        errors.append(f'{where}.x-entity: must be true or {{"domains": ["light", …]}}')
+    problem = _entity_spec_problem(spec)
+    if problem:
+        errors.append(f"{where}.x-entity: {problem}")
         return
     if kind == "string":
         return
@@ -283,6 +302,51 @@ def _vet_entity_marker(node: dict, where: str, errors: list[str], defs: dict, ki
     if kind == "array" and isinstance(items, dict) and items.get("type") == "string":
         return
     errors.append(f"{where}.x-entity: only valid on a string or an array of strings")
+
+
+def _entity_spec_problem(spec: Any) -> str | None:
+    """Why ``spec`` is not a valid ``x-entity`` value, or ``None``."""
+    usage = 'must be true or {"domains": ["light", …], "control": true | ["turn_on", …]}'
+    if spec is True:
+        return None
+    if not isinstance(spec, dict) or not spec or not set(spec) <= {"domains", "control"}:
+        return usage
+    domains = spec.get("domains")
+    if "domains" in spec and not (
+        isinstance(domains, list) and domains and all(isinstance(d, str) and _DOMAIN_RE.match(d) for d in domains)
+    ):
+        return "domains must be a non-empty list of domain names"
+    control = spec.get("control")
+    if "control" in spec and control is not True:
+        valid = (
+            isinstance(control, list)
+            and 0 < len(control) <= MAX_CONTROL_ACTIONS
+            and all(isinstance(a, str) and _ACTION_RE.match(a) for a in control)
+        )
+        if not valid:
+            return f"control must be true or a list of 1 to {MAX_CONTROL_ACTIONS} action names"
+    return None
+
+
+def _vet_entity_siblings(properties: dict, where: str, errors: list[str], defs: dict) -> None:
+    """The object that holds an entity field may have ``actions`` and
+    ``attributes`` next to it (they narrow the actions / name extra attributes of
+    that entity). If it declares them they must be arrays of strings."""
+
+    def holds_entity(schema: Any) -> bool:
+        if isinstance(schema, dict) and isinstance(schema.get("$ref"), str):
+            schema = defs.get(schema["$ref"][len(_REF_PREFIX) :])
+        return isinstance(schema, dict) and "x-entity" in schema
+
+    if not any(holds_entity(p) for p in properties.values()):
+        return
+    for name in ("actions", "attributes"):
+        sub = properties.get(name)
+        if sub is None:
+            continue
+        items = sub.get("items") if isinstance(sub, dict) else None
+        if not (isinstance(items, dict) and sub.get("type") == "array" and items.get("type") == "string"):
+            errors.append(f"{where}.properties.{name}: next to an entity field it must be an array of strings")
 
 
 def _find_unbounded_cycles(schema: dict, defs: dict, where: str) -> list[str]:
@@ -419,6 +483,8 @@ def _validate(schema: Mapping[str, Any], value: Any, path: Path, issues: Issues,
         if "maximum" in schema and value > schema["maximum"]:
             issues.add(path, f"must be at most {schema['maximum']}", "range")
     elif isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            issues.add(path, f"at least {schema['minItems']} entry(ies) required (found {len(value)})", "min_items")
         if "maxItems" in schema and len(value) > schema["maxItems"]:
             issues.add(path, f"at most {schema['maxItems']} entries are allowed (found {len(value)})", "max_items")
         if "items" in schema:
@@ -550,10 +616,13 @@ def _map_entities(
     value: Any,
     path: Path,
     defs: Mapping[str, Any],
-    fn: Callable[[Path, str, Any], str],
+    fn: Callable[[Path, str, Any, Mapping[str, Any] | None], str],
     depth: int = 0,
+    holder: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Rebuild ``value`` with every ``x-entity`` string replaced by ``fn``'s result."""
+    """Rebuild ``value`` with every ``x-entity`` string replaced by ``fn``'s result.
+    ``fn(path, text, x_entity_spec, holder)`` also gets the object that directly
+    holds the reference (``None`` at the root)."""
     schema = _resolve(schema, defs)
     if depth > 4 * MAX_SCHEMA_DEPTH:
         return value
@@ -562,23 +631,28 @@ def _map_entities(
             trial = Issues(limit=1)
             _validate(branch, value, path, trial, defs)
             if not trial:
-                value = _map_entities(branch, value, path, defs, fn, depth + 1)
+                value = _map_entities(branch, value, path, defs, fn, depth + 1, holder)
                 break
     spec = schema.get("x-entity")
     if spec:
         if isinstance(value, str):
-            return fn(path, value, spec)
+            return fn(path, value, spec, holder)
         if isinstance(value, list):
-            return [fn((*path, i), item, spec) if isinstance(item, str) else item for i, item in enumerate(value)]
+            return [
+                fn((*path, i), item, spec, holder) if isinstance(item, str) else item for i, item in enumerate(value)
+            ]
         return value
     if isinstance(value, dict) and "properties" in schema:
         out = dict(value)
         for name, sub in schema["properties"].items():
             if name in value:
-                out[name] = _map_entities(sub, value[name], (*path, name), defs, fn, depth + 1)
+                out[name] = _map_entities(sub, value[name], (*path, name), defs, fn, depth + 1, value)
         return out
     if isinstance(value, list) and "items" in schema:
-        return [_map_entities(schema["items"], item, (*path, i), defs, fn, depth + 1) for i, item in enumerate(value)]
+        return [
+            _map_entities(schema["items"], item, (*path, i), defs, fn, depth + 1, holder)
+            for i, item in enumerate(value)
+        ]
     return value
 
 
@@ -591,7 +665,7 @@ def collect_entity_refs(
     outside ``x-entity.domains`` are reported to ``issues``."""
     found: list[EntityRef] = []
 
-    def visit(at: Path, raw: str, spec: Any) -> str:
+    def visit(at: Path, raw: str, spec: Any, _holder: Any) -> str:
         try:
             connector, entity_id = parse_entity_ref(raw, default_connector, _entity_domains(spec))
         except EntityRefError as exc:
@@ -605,9 +679,11 @@ def collect_entity_refs(
     return found
 
 
-def transform_entities(schema: Mapping[str, Any], value: Any, fn: Callable[[Path, str, Any], str]) -> Any:
+def transform_entities(
+    schema: Mapping[str, Any], value: Any, fn: Callable[[Path, str, Any, Mapping[str, Any] | None], str]
+) -> Any:
     """A copy of ``value`` with every entity reference replaced by ``fn(path,
-    text, x_entity_spec)``. The tool for converters that rewrite references."""
+    text, x_entity_spec, holder)``. The tool for converters that rewrite references."""
     return _map_entities(schema, value, (), schema.get("$defs", {}), fn)
 
 
@@ -615,7 +691,7 @@ def qualify_entities(schema: Mapping[str, Any], value: Any, *, default_connector
     """``value`` with every valid entity reference in qualified form
     (``connector/domain.object_id``); anything invalid stays as written."""
 
-    def visit(_at: Path, raw: str, spec: Any) -> str:
+    def visit(_at: Path, raw: str, spec: Any, _holder: Any) -> str:
         try:
             connector, entity_id = parse_entity_ref(raw, default_connector, _entity_domains(spec))
         except EntityRefError:
@@ -623,6 +699,92 @@ def qualify_entities(schema: Mapping[str, Any], value: Any, *, default_connector
         return f"{connector}/{entity_id}"
 
     return _map_entities(schema, value, (), schema.get("$defs", {}), visit)
+
+
+@dataclass(frozen=True)
+class EntityUse:
+    """One entity reference with what the schema says may be done with it.
+
+    ``control`` is False unless the field is marked ``"control"`` in ``x-entity``
+    (display only is the default). ``actions`` then narrows the actions: ``None``
+    means every action the connector declares for the entity's domain, a set
+    means at most these. ``attributes`` are extra attributes the author asked for."""
+
+    path: Path
+    entity: str  # qualified
+    control: bool = False
+    actions: frozenset[str] | None = None
+    attributes: tuple[str, ...] = ()
+
+
+def _strings(value: Any) -> list[str] | None:
+    return value if isinstance(value, list) and all(isinstance(v, str) for v in value) else None
+
+
+def collect_entity_uses(
+    schema: Mapping[str, Any], value: Any, *, default_connector: str | None, control_allowed: bool = True
+) -> list[EntityUse]:
+    """Like ``collect_entity_refs``, but with the rules per reference.
+
+    The convention: if the object that directly holds a controllable reference
+    has a sibling ``actions`` (array of strings), it narrows the actions —
+    intersected with the schema's own ``control`` list, never widening. A sibling
+    ``attributes`` names extra attributes for every reference in that object.
+    Invalid references are skipped (``collect_entity_refs`` reports them).
+    ``control_allowed=False`` makes everything display only (used for features)."""
+    found: list[EntityUse] = []
+
+    def visit(at: Path, raw: str, spec: Any, holder: Mapping[str, Any] | None) -> str:
+        try:
+            connector, entity_id = parse_entity_ref(raw, default_connector, _entity_domains(spec))
+        except EntityRefError:
+            return raw
+        control = spec.get("control") if isinstance(spec, dict) else None
+        controllable = control_allowed and bool(control)
+        actions: frozenset[str] | None = None
+        if controllable:
+            if isinstance(control, list):
+                actions = frozenset(control)
+            sibling = _strings(holder.get("actions")) if holder else None
+            if sibling is not None:
+                actions = frozenset(sibling) if actions is None else actions & frozenset(sibling)
+        attributes = tuple(_strings(holder.get("attributes")) or ()) if holder else ()
+        found.append(EntityUse(at, f"{connector}/{entity_id}", controllable, actions, attributes))
+        return raw
+
+    _map_entities(schema, value, (), schema.get("$defs", {}), visit)
+    return found
+
+
+def strip_server_only(schema: Mapping[str, Any], value: Any) -> Any:
+    """A copy of ``value`` without the properties marked ``x-server-only``, at any depth."""
+    return _strip(schema, value, schema.get("$defs", {}), 0)
+
+
+def _strip(schema: Mapping[str, Any], value: Any, defs: Mapping[str, Any], depth: int) -> Any:
+    schema = _resolve(schema, defs)
+    if depth > 4 * MAX_SCHEMA_DEPTH:
+        return value
+    if "oneOf" in schema:
+        for branch in schema["oneOf"]:
+            trial = Issues(limit=1)
+            _validate(branch, value, (), trial, defs)
+            if not trial:
+                value = _strip(branch, value, defs, depth + 1)
+                break
+    if isinstance(value, dict) and "properties" in schema:
+        out = dict(value)
+        for name, sub in schema["properties"].items():
+            if name not in value:
+                continue
+            if sub.get("x-server-only") or _resolve(sub, defs).get("x-server-only"):
+                del out[name]
+            else:
+                out[name] = _strip(sub, value[name], defs, depth + 1)
+        return out
+    if isinstance(value, list) and "items" in schema:
+        return [_strip(schema["items"], item, defs, depth + 1) for item in value]
+    return value
 
 
 def apply_defaults(schema: Mapping[str, Any], value: Any) -> Any:

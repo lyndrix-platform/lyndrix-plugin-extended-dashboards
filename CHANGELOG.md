@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Serverseitige Regeln aus dem Schema: `x-entity` mit `control` (nur anzeigen ist der Standard), Geschwister-
+  `actions` / `attributes`, `DashboardModel.entity_rules()` und `entity_attributes()`; `x-server-only` ersetzt die
+  feste Liste der nur dem Host sichtbaren Felder; `minItems` im Schema-Dialekt (stellt die Mindestlängen von
+  `mode-select.options`, `away.steps`, `pipeline.projects` wieder her).
 - Dashboard-Format als reine Bibliothek unter `app/model/` (noch nicht im Service, Router oder in der Oberfläche
   verdrahtet): YAML mit Positionen, Kartenschemas (`app/cards.json`: 22 Karten, 4 Features), Prüfung eines
   Dashboards und von `access.yaml`, verlustfreier Umsetzer vom alten Wand-Format (`convert_legacy`, `to_legacy`).

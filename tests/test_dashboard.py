@@ -541,7 +541,7 @@ def test_client_document_leaves_out_what_only_the_host_may_know():
     checks = next(c for c in admin["cards"] if c["type"] == "checks")
     assert [n["name"] for n in checks["nodes"]] == ["Node 1", "Node 2"] and all("url" not in n for n in checks["nodes"])
     pipeline = next(c for c in admin["cards"] if c["type"] == "pipeline")
-    assert "projects" not in pipeline and pipeline["waiting_label"] == "jarvis:wartet"
+    assert "projects" not in pipeline and "waiting_label" not in pipeline  # the old client view hid both
     assert '"access"' not in text
     # the model keeps them for the host
     assert model.view("admin").cards[0].config["nodes"][0]["url"].startswith("https://")

@@ -29,9 +29,12 @@ from typing import Any
 from .card_schema import (
     CardRegistry,
     CardType,
+    EntityUse,
     apply_defaults,
     collect_entity_refs,
+    collect_entity_uses,
     qualify_entities,
+    strip_server_only,
     validate_against_schema,
 )
 from .ids import CONNECTOR_RE, PERMISSION_ID_RE, SLUG_RE
@@ -51,14 +54,6 @@ GRID_COLUMNS = 12
 FORBIDDEN_ATTRIBUTES = frozenset(
     {"access_token", "token", "stream_source", "frontend_stream_type", "entity_picture_local"}
 )
-
-# Parts of a card's configuration that only the host may see (the host acts on
-# them), by card type. ``*`` stands for every entry of a list. Everything else
-# in a card's configuration goes to the browser — card bundles run there.
-SERVER_ONLY_FIELDS: Mapping[str, tuple[tuple[str, ...], ...]] = {
-    "checks": (("nodes", "*", "url"), ("apps", "*", "url")),
-    "pipeline": (("projects",),),
-}
 
 _ACCESS_SCHEMA = {
     "type": "object",
@@ -149,6 +144,12 @@ class CardModel:
     confirm: bool
     # Not on the default screen; shown only where a tablet's own order lists it.
     hidden: bool
+    # Every entity reference with what the schema allows to do with it.
+    uses: tuple[EntityUse, ...]
+    # ``config`` without the ``x-server-only`` fields: what the browser gets.
+    client_config: dict[str, Any]
+    # The card type's extra attributes (cards.json), for ``entity_attributes``.
+    type_attributes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,29 @@ class FeatureModel:
     path: str
     config: dict[str, Any]
     entities: tuple[str, ...]
+    # Always display only: a feature's entities are never switched by the browser.
+    uses: tuple[EntityUse, ...]
+    client_config: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class EntityRule:
+    """What the dashboard's configuration allows to be done with one entity.
+
+    ``actions``: the intersection over all controllable occurrences; ``None``
+    means nothing narrows it, so whatever the connector declares for the
+    entity's domain. ``readonly`` / ``confirm``: true if any controllable
+    occurrence sits in a card that is effectively readonly / confirm.
+    ``views``: the views with a controllable occurrence (the user needs the
+    control right on at least one). ``cards``: those occurrences as
+    ``"<view id>/<card id>"``. Display-only occurrences restrict nothing."""
+
+    entity: str
+    actions: frozenset[str] | None
+    readonly: bool
+    confirm: bool
+    views: frozenset[str]
+    cards: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -226,6 +250,61 @@ class DashboardModel:
                     found.update(card.entities)
         return frozenset(found)
 
+    def entity_rules(self) -> dict[str, EntityRule]:
+        """A rule for every entity that is controllable somewhere in the
+        dashboard, by qualified id. An entity that is only ever displayed has no
+        rule and can never be switched through this dashboard. The restrictions
+        merge across the whole dashboard, whoever asks."""
+        grouped: dict[str, list[tuple[CardModel, EntityUse]]] = {}
+        for card in self.cards:
+            for use in card.uses:
+                if use.control:
+                    grouped.setdefault(use.entity, []).append((card, use))
+        rules: dict[str, EntityRule] = {}
+        for entity in sorted(grouped):
+            occurrences = grouped[entity]
+            actions: frozenset[str] | None = None
+            for _card, use in occurrences:
+                if use.actions is not None:
+                    actions = use.actions if actions is None else actions & use.actions
+            rules[entity] = EntityRule(
+                entity=entity,
+                actions=actions,
+                readonly=any(card.readonly for card, _ in occurrences),
+                confirm=any(card.confirm for card, _ in occurrences),
+                views=frozenset(card.view for card, _ in occurrences),
+                cards=tuple(dict.fromkeys(f"{card.view}/{card.id}" for card, _ in occurrences)),
+            )
+        return rules
+
+    def entity_attributes(
+        self, view_ids: Iterable[str] | None = None, *, include_card_attributes: bool = True
+    ) -> dict[str, tuple[str, ...]]:
+        """Per entity the attributes the browser may get beyond the fixed base
+        set: the ``attributes`` of the card types that reference it
+        (``include_card_attributes``) plus the sibling ``attributes`` lists of the
+        references, without the forbidden ones. Limited to ``view_ids`` plus the
+        features, like ``allowed_entities``."""
+        wanted = None if view_ids is None else set(view_ids)
+        found: dict[str, set[str]] = {}
+        for feature in self.features.values():
+            for use in feature.uses:
+                found.setdefault(use.entity, set()).update(use.attributes)
+        for view in self.views:
+            if wanted is not None and view.id not in wanted:
+                continue
+            for card in view.cards:
+                for use in card.uses:
+                    found.setdefault(use.entity, set()).update(use.attributes)
+                if include_card_attributes:
+                    for entity in card.entities:
+                        found.setdefault(entity, set()).update(card.type_attributes)
+        return {
+            entity: tuple(sorted(names - FORBIDDEN_ATTRIBUTES))
+            for entity, names in sorted(found.items())
+            if names - FORBIDDEN_ATTRIBUTES
+        }
+
     @property
     def connectors_used(self) -> frozenset[str]:
         """Connectors named by an entity reference or declared under ``connectors``."""
@@ -263,7 +342,7 @@ class DashboardModel:
             "confirm": self.confirm,
             "defaults": {"connector": self.default_connector} if self.default_connector else {},
             "connectors": copy.deepcopy(self.connectors),
-            "features": {name: copy.deepcopy(f.config) for name, f in self.features.items()},
+            "features": {name: copy.deepcopy(f.client_config) for name, f in self.features.items()},
             "views": [],
         }
         for view in self.views:
@@ -290,25 +369,10 @@ class DashboardModel:
 
 
 def _client_card(card: CardModel) -> dict[str, Any]:
-    config = copy.deepcopy(card.config)
-    for parts in SERVER_ONLY_FIELDS.get(card.type, ()):
-        _drop(config, parts)
+    config = copy.deepcopy(card.client_config)
     config["readonly"] = card.readonly
     config["confirm"] = card.confirm
     return config
-
-
-def _drop(node: Any, parts: tuple[str, ...]) -> None:
-    head, rest = parts[0], parts[1:]
-    if head == "*":
-        if isinstance(node, list):
-            for item in node:
-                _drop(item, rest)
-    elif isinstance(node, dict) and head in node:
-        if rest:
-            _drop(node[head], rest)
-        else:
-            del node[head]
 
 
 # ── Validation ───────────────────────────────────────────────────────────────
@@ -350,6 +414,8 @@ class _Draft:
     raw_id: str | None
     config: dict[str, Any]
     entities: tuple[str, ...]
+    uses: tuple[EntityUse, ...]
+    client_config: dict[str, Any]
     readonly: bool
     confirm: bool
     hidden: bool
@@ -474,7 +540,13 @@ class _Validator:
             normal = apply_defaults(
                 feature.schema, qualify_entities(feature.schema, config, default_connector=self.default_connector)
             )
-            out[name] = FeatureModel(name, format_path(path), normal, _unique(r.qualified for r in refs))
+            uses = collect_entity_uses(
+                feature.schema, config, default_connector=self.default_connector, control_allowed=False
+            )
+            client = strip_server_only(feature.schema, normal)
+            out[name] = FeatureModel(
+                name, format_path(path), normal, _unique(r.qualified for r in refs), tuple(uses), client
+            )
             _check_attributes(config, path, self.err)
         return out
 
@@ -571,6 +643,8 @@ class _Validator:
             raw_id=card.get("id"),
             config=config,
             entities=_unique(r.qualified for r in refs),
+            uses=tuple(collect_entity_uses(schema, card, default_connector=self.default_connector)),
+            client_config=strip_server_only(schema, config),
             readonly=flags[0] or _flag(card, "readonly"),
             confirm=flags[1] or _flag(card, "confirm"),
             hidden=_flag(card, "hidden"),
@@ -615,6 +689,7 @@ class _Validator:
                 card_id = f"{draft.card_type.name}-{number}"
                 used.add(card_id)
             config = {**draft.config, "id": card_id}
+            client_config = {**draft.client_config, "id": card_id}
             cards.append(
                 CardModel(
                     type=draft.card_type.name,
@@ -627,6 +702,9 @@ class _Validator:
                     readonly=draft.readonly,
                     confirm=draft.confirm,
                     hidden=draft.hidden,
+                    uses=draft.uses,
+                    client_config=client_config,
+                    type_attributes=draft.card_type.attributes,
                 )
             )
         return tuple(cards)
@@ -732,6 +810,7 @@ def _check_attributes(node: Any, path: Path, err: Any) -> None:
 __all__ = [
     "CardModel",
     "DashboardModel",
+    "EntityRule",
     "FeatureModel",
     "Issue",
     "PermissionRef",

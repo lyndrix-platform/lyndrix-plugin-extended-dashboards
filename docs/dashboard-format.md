@@ -151,9 +151,9 @@ Zusätzliche Attribute für den Browser: brightness, color_temp_kelvin, rgb_colo
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `entity` | Entity (light) |  |  |
+| `entity` | Entity (light), schaltbar |  |  |
 | `light_groups` | Liste von Objekten |  | höchstens 4 Einträge |
-| `light_groups[].entity` | Entity (light) | ja |  |
+| `light_groups[].entity` | Entity (light), schaltbar | ja |  |
 | `light_groups[].name` | Text |  | höchstens 60 Zeichen |
 | `light_groups[].icon` | Text |  | höchstens 48 Zeichen |
 | `light_groups[].actions` | Liste (Text) |  | höchstens 16 Einträge |
@@ -177,12 +177,12 @@ Zusätzliche Attribute für den Browser: keine.
 |---|---|---|---|
 | `nodes` | Liste von Objekten |  | höchstens 8 Einträge |
 | `nodes[].name` | Text | ja | 1–40 Zeichen |
-| `nodes[].url` | Text | ja | höchstens 200 Zeichen; Muster `^https?://[^\s/?#]+(/[^\s]*)?$` |
+| `nodes[].url` | Text | ja | höchstens 200 Zeichen; nur der Host; Muster `^https?://[^\s/?#]+(/[^\s]*)?$` |
 | `nodes[].icon` | Text |  | höchstens 48 Zeichen; Standard: `dns` |
 | `nodes[].temperature` | Entity (sensor) |  |  |
 | `apps` | Liste von Objekten |  | höchstens 16 Einträge |
 | `apps[].name` | Text | ja | 1–40 Zeichen |
-| `apps[].url` | Text | ja | höchstens 200 Zeichen; Muster `^https?://[^\s/?#]+(/[^\s]*)?$` |
+| `apps[].url` | Text | ja | höchstens 200 Zeichen; nur der Host; Muster `^https?://[^\s/?#]+(/[^\s]*)?$` |
 | `apps[].icon` | Text |  | höchstens 48 Zeichen; Standard: `dns` |
 | `apps[].temperature` | Entity (sensor) |  |  |
 
@@ -198,7 +198,7 @@ Zusätzliche Attribute für den Browser: current_position.
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `entity` | Entity (cover) | ja |  |
+| `entity` | Entity (cover), schaltbar | ja |  |
 
 #### Karte `devices`
 
@@ -207,7 +207,7 @@ Zusätzliche Attribute für den Browser: keine.
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
 | `devices` | Liste von Objekten | ja | höchstens 4 Einträge |
-| `devices[].entity` | Entity (switch, light, input_boolean) | ja |  |
+| `devices[].entity` | Entity (switch, light, input_boolean), schaltbar | ja |  |
 | `devices[].name` | Text |  | höchstens 60 Zeichen |
 | `devices[].icon` | Text |  | höchstens 48 Zeichen |
 | `devices[].actions` | Liste (Text) |  | höchstens 16 Einträge |
@@ -251,7 +251,7 @@ Zusätzliche Attribute für den Browser: brightness, color_temp_kelvin, rgb_colo
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `entity` | Entity (light) | ja |  |
+| `entity` | Entity (light), schaltbar | ja |  |
 | `icon` | Text |  | höchstens 48 Zeichen |
 
 #### Karte `media`
@@ -261,7 +261,7 @@ Zusätzliche Attribute für den Browser: media_title, media_artist, volume_level
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
 | `players` | Liste von Objekten | ja | höchstens 8 Einträge |
-| `players[].entity` | Entity (media_player) | ja |  |
+| `players[].entity` | Entity (media_player), schaltbar | ja |  |
 | `players[].name` | Text |  | höchstens 60 Zeichen |
 | `players[].icon` | Text |  | höchstens 48 Zeichen |
 | `players[].actions` | Liste (Text) |  | höchstens 16 Einträge |
@@ -273,8 +273,8 @@ Zusätzliche Attribute für den Browser: options.
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `entity` | Entity (input_select, select) |  |  |
-| `options` | Liste von Objekten |  | höchstens 8 Einträge |
+| `entity` | Entity (input_select, select), schaltbar: select_option |  |  |
+| `options` | Liste von Objekten |  | mindestens 1 Eintrag; höchstens 8 Einträge |
 | `options[].value` | Text | ja | 1–64 Zeichen |
 | `options[].label` | Text |  | höchstens 40 Zeichen |
 | `options[].icon` | Text |  | höchstens 48 Zeichen; Standard: `light_mode` |
@@ -282,7 +282,7 @@ Zusätzliche Attribute für den Browser: options.
 | `modes[].id` | Text | ja | Muster `^[a-z][a-z0-9_]{0,47}$` |
 | `modes[].label` | Text | ja | höchstens 40 Zeichen |
 | `modes[].icon` | Text |  | höchstens 48 Zeichen; Standard: `light_mode` |
-| `modes[].entity` | Entity (input_boolean, switch) | ja |  |
+| `modes[].entity` | Entity (input_boolean, switch), schaltbar | ja |  |
 
 #### Karte `notices`
 
@@ -307,14 +307,14 @@ Zusätzliche Attribute für den Browser: keine.
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `projects` | Liste von Objekten | ja | höchstens 4 Einträge |
+| `projects` | Liste von Objekten | ja | mindestens 1 Eintrag; höchstens 4 Einträge; nur der Host |
 | `projects[].name` | Text | ja | 1–40 Zeichen |
 | `projects[].project` | Ganzzahl | ja | 1–… |
 | `projects[].view` | Ganzzahl | ja | 1–… |
 | `projects[].open` | Ganzzahl | ja | 1–… |
 | `projects[].work` | Ganzzahl | ja | 1–… |
 | `projects[].review` | Ganzzahl | ja | 1–… |
-| `waiting_label` | Text |  | höchstens 48 Zeichen; Standard: `jarvis:wartet` |
+| `waiting_label` | Text |  | höchstens 48 Zeichen; nur der Host; Standard: `jarvis:wartet` |
 
 #### Karte `quick`
 
@@ -331,38 +331,38 @@ Zusätzliche Attribute für den Browser: brightness, color_temp_kelvin, rgb_colo
 | `id` | Text | ja | höchstens 48 Zeichen |
 | `name` | Text | ja | 1–40 Zeichen |
 | `icon` | Text |  | höchstens 48 Zeichen; Standard: `meeting_room` |
-| `light` | Entity (light, switch) |  |  |
+| `light` | Entity (light, switch), schaltbar |  |  |
 | `presence` | Entity (binary_sensor) |  |  |
-| `auto_light` | Entity (input_boolean, switch) |  |  |
-| `climate` | Entity (climate) |  |  |
+| `auto_light` | Entity (input_boolean, switch), schaltbar: turn_on, turn_off |  |  |
+| `climate` | Entity (climate), schaltbar |  |  |
 | `temperature` | Entity (sensor) |  |  |
 | `humidity` | Entity (sensor) |  |  |
 | `lights` | Liste von Objekten |  | höchstens 12 Einträge |
-| `lights[].entity` | Entity (light) | ja |  |
+| `lights[].entity` | Entity (light), schaltbar | ja |  |
 | `lights[].name` | Text |  | höchstens 60 Zeichen |
 | `lights[].icon` | Text |  | höchstens 48 Zeichen |
 | `lights[].actions` | Liste (Text) |  | höchstens 16 Einträge |
 | `lights[].attributes` | Liste (Text) |  | höchstens 8 Einträge |
 | `switches` | Liste von Objekten |  | höchstens 8 Einträge |
-| `switches[].entity` | Entity (switch, input_boolean, fan) | ja |  |
+| `switches[].entity` | Entity (switch, input_boolean, fan), schaltbar | ja |  |
 | `switches[].name` | Text |  | höchstens 60 Zeichen |
 | `switches[].icon` | Text |  | höchstens 48 Zeichen |
 | `switches[].actions` | Liste (Text) |  | höchstens 16 Einträge |
 | `switches[].attributes` | Liste (Text) |  | höchstens 8 Einträge |
 | `scenes` | Liste von Objekten |  | höchstens 8 Einträge |
-| `scenes[].entity` | Entity (scene, script) | ja |  |
+| `scenes[].entity` | Entity (scene, script), schaltbar | ja |  |
 | `scenes[].name` | Text |  | höchstens 60 Zeichen |
 | `scenes[].icon` | Text |  | höchstens 48 Zeichen |
 | `scenes[].actions` | Liste (Text) |  | höchstens 16 Einträge |
 | `scenes[].attributes` | Liste (Text) |  | höchstens 8 Einträge |
 | `scenes[].mode` | Text |  | höchstens 48 Zeichen |
 | `covers` | Liste von Objekten |  | höchstens 8 Einträge |
-| `covers[].entity` | Entity (cover) | ja |  |
+| `covers[].entity` | Entity (cover), schaltbar | ja |  |
 | `covers[].name` | Text |  | höchstens 60 Zeichen |
 | `covers[].icon` | Text |  | höchstens 48 Zeichen |
 | `covers[].actions` | Liste (Text) |  | höchstens 16 Einträge |
 | `covers[].attributes` | Liste (Text) |  | höchstens 8 Einträge |
-| `media` | Entity (media_player) |  |  |
+| `media` | Entity (media_player), schaltbar |  |  |
 | `sensors` | Liste von Objekten |  | höchstens 8 Einträge |
 | `sensors[].entity` | Entity (sensor, binary_sensor) | ja |  |
 | `sensors[].name` | Text |  | höchstens 60 Zeichen |
@@ -404,7 +404,7 @@ Zusätzliche Attribute für den Browser: battery_level, status.
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
 | `vacuums` | Liste von Objekten | ja | höchstens 2 Einträge |
-| `vacuums[].entity` | Entity (vacuum) | ja |  |
+| `vacuums[].entity` | Entity (vacuum), schaltbar | ja |  |
 | `vacuums[].name` | Text |  | höchstens 60 Zeichen |
 | `vacuums[].icon` | Text |  | höchstens 48 Zeichen |
 | `vacuums[].actions` | Liste (Text) |  | höchstens 16 Einträge |
@@ -424,7 +424,7 @@ Zusätzliche Attribute für den Browser: temperature, temperature_unit, humidity
 
 | Feld | Typ | Pflicht | Grenzen |
 |---|---|---|---|
-| `steps` | Liste von Objekten | ja | höchstens 12 Einträge |
+| `steps` | Liste von Objekten | ja | mindestens 1 Eintrag; höchstens 12 Einträge |
 | `steps[].entity` | Entity | ja |  |
 | `steps[].action` | Text | ja | 1–64 Zeichen |
 | `steps[].name` | Text |  | höchstens 40 Zeichen |
@@ -513,7 +513,7 @@ Prüfungen geben ihre Ergebnisse als Daten zurück, nie als Ausnahme: ein `Valid
 `line` und `column` zählen ab 1 und zeigen auf den Wert (bei unbekannten Schlüsseln auf den Schlüssel); fehlt der
 Text, sind sie `null`. Es werden alle Fehler gesammelt, höchstens 100 – danach folgt ein Eintrag mit dem Code
 `too_many_errors`. Codes: `yaml_syntax`, `unsupported`, `duplicate_key`, `too_large`, `empty`, `type`, `required`,
-`unknown_key`, `unknown_type`, `unknown_feature`, `enum`, `const`, `range`, `length`, `pattern`, `max_items`,
+`unknown_key`, `unknown_type`, `unknown_feature`, `enum`, `const`, `range`, `length`, `pattern`, `min_items`, `max_items`,
 `one_of`, `entity`, `duplicate`, `reference`, `forbidden`, `too_many_errors`.
 
 ### Was das Laden ablehnt
@@ -581,12 +581,45 @@ was das neue Format ausdrücklich macht: die wirksame Kachelreihenfolge statt �
 Erlaubt ist nur diese Teilmenge von JSON Schema 2020-12; alles andere lehnt das Laden ab:
 
 `type`, `properties`, `required`, `additionalProperties` (nur `false`), `items`, `enum`, `const`, `default`,
-`minimum`, `maximum`, `minLength`, `maxLength`, `maxItems`, `pattern`, `oneOf`, `$defs` / `$ref` (nur
+`minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `pattern`, `oneOf`, `$defs` / `$ref` (nur
 `#/$defs/<name>` im selben Dokument), `title`, `description`
 
-und die Erweiterung `"x-entity": true` oder `"x-entity": {"domains": ["light", "switch"]}` an einem Textfeld oder an
-einer Liste von Texten. Dazu zwei Regeln: Objektschemas schließen sich selbst (`additionalProperties: false`), und
+und die Erweiterungen `x-entity` und `x-server-only` (siehe unten). Dazu zwei Regeln: Objektschemas schließen sich selbst (`additionalProperties: false`), und
 jedes Schema nennt seinen `type` (außer `$ref` und `oneOf`). `default` muss zum eigenen Schema passen.
+
+`"x-entity"` steht an einem Textfeld oder an einer Liste von Texten und hat die Form `true` oder
+`{"domains": ["light", "switch"], "control": true | ["turn_on", "turn_off"]}`. `domains` schränkt die erlaubten
+Domains ein. `control` fehlt standardmäßig: das Feld wird nur angezeigt. `control: true` erlaubt, die Entity zu
+schalten (alles, was der Konnektor für ihre Domain deklariert); eine Liste (1 bis 32 Namen, `^[a-z][a-z0-9_]{0,47}$`)
+erlaubt höchstens diese Aktionen.
+
+**Geschwister-Konvention.** Steht neben einem Entity-Feld im selben Objekt eine Liste `actions` (Texte), engt sie die
+Aktionen dieser Referenz ein, nie weiter: das Ergebnis ist der Schnitt mit dem `control` des Schemas. Eine Liste
+`attributes` im selben Objekt nennt zusätzliche Attribute, die der Browser für diese Entity bekommt (verbotene wie
+`token` lehnt die Validierung ab). Beide müssen, wenn ein Schema sie neben einem Entity-Feld deklariert, Listen von
+Texten sein; das Laden prüft das.
+
+`"x-server-only": true` steht an einer Eigenschaft (oder an einer Definition, auf die sie verweist), in beliebiger
+Tiefe. Der Wert wird wie jeder andere validiert, aber aus dem Dokument für den Browser (`client_document`)
+entfernt. Zusammen mit `x-entity` am selben Feld ist es ein Fehler: ein Entity-Feld muss der Host prüfen und
+anzeigen können.
+
+`minItems` verlangt eine Mindestzahl von Einträgen (Fehlercode `min_items`).
+
+### Was der Server durchsetzt
+
+Das Modell trägt die Regeln; der Host wendet sie an, der Browser entscheidet nichts.
+
+- `DashboardModel.entity_rules()` liefert je qualifizierter Entity, die irgendwo schaltbar ist, eine `EntityRule`:
+  `actions` (Schnitt aller schaltbaren Vorkommen; `None` = alles, was der Konnektor für die Domain deklariert),
+  `readonly` und `confirm` (wahr, wenn ein schaltbares Vorkommen in einer entsprechend wirksamen Karte steht),
+  `views` (Ansichten mit einem schaltbaren Vorkommen; der Host verlangt das Recht auf mindestens eine davon) und
+  `cards` (`<Ansicht>/<Karte>`). Eine Entity, die nur angezeigt wird, hat keine Regel und ist nie schaltbar. Features
+  sind nie schaltbar.
+- `entity_attributes(view_ids=None)` liefert je Entity die zusätzlichen Attribute: die `attributes` der Kartentypen
+  plus die Geschwister-`attributes`, ohne verbotene Namen, begrenzt auf die Ansichten und die Features.
+- `client_document()` enthält keine `x-server-only`-Felder (bei den eingebauten Karten: die URLs von `checks`,
+  `pipeline.projects` und `pipeline.waiting_label`).
 
 ## Für Entwickler
 
