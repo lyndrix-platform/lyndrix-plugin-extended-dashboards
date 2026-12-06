@@ -1,0 +1,367 @@
+{
+  "title": "Wall Dashboard",
+  "common": {
+    "loading": "Loading …",
+    "retrying": "Server not reachable. Trying again …",
+    "close": "Close"
+  },
+  "state": {
+    "on": "on",
+    "off": "off",
+    "unavailable": "not reachable"
+  },
+  "header": {
+    "modes": "House mode",
+    "person_home": "{{name}} is home",
+    "person_away": "{{name}} is away",
+    "enter_full": "Show full screen",
+    "leave_full": "Leave full screen",
+    "people": "{{home}} of {{count}} at home – who is where?",
+    "one_open": "{{name}} open",
+    "many_open": "{{count}} open"
+  },
+  "link": {
+    "server_lost": "No connection to Lyndrix. Reconnecting …",
+    "ha_lost": "Home Assistant not reachable. Values may be outdated.",
+    "ha_auth": "Home Assistant rejected the access token.",
+    "ha_setup": "Home Assistant is not set up yet."
+  },
+  "alarm": {
+    "disarmed": "Alarm system off",
+    "armed_home": "Alarm system armed, someone home",
+    "armed_away": "Alarm system armed, nobody home",
+    "armed_night": "Alarm system armed for the night",
+    "arming": "Alarm system arming",
+    "pending": "Alarm about to trigger",
+    "triggered": "Alarm triggered",
+    "unknown": "Alarm system: state unknown"
+  },
+  "weather": {
+    "sunny": "sunny",
+    "clear-night": "clear",
+    "partlycloudy": "partly cloudy",
+    "cloudy": "overcast",
+    "fog": "fog",
+    "rainy": "rain",
+    "pouring": "heavy rain",
+    "snowy": "snow",
+    "snowy-rainy": "sleet",
+    "hail": "hail",
+    "lightning": "thunderstorm",
+    "lightning-rainy": "thunderstorm with rain",
+    "windy": "windy",
+    "windy-variant": "windy",
+    "exceptional": "severe weather"
+  },
+  "tile": {
+    "all_lights": "All lights",
+    "covers": "Shutters",
+    "open": "Open {{name}}",
+    "switch_on": "Switch light on in {{name}}",
+    "switch_off": "Switch light off in {{name}}",
+    "all_on": "Switch all lights on",
+    "all_off": "Switch all lights off",
+    "some_on": "lights are on",
+    "all_dark": "all off",
+    "on_pct": "on · {{pct}} %",
+    "no_light": "no light",
+    "presence": "Someone is in the room",
+    "readonly": "view only",
+    "confirm": "asks first"
+  },
+  "cover": {
+    "title": "Shutters",
+    "open": "open",
+    "closed": "closed",
+    "closed_pct": "{{pct}} % closed",
+    "opening": "opening",
+    "closing": "closing",
+    "do_open": "Open {{name}}",
+    "do_stop": "Stop {{name}}",
+    "do_close": "Close {{name}}",
+    "show_all": "Show all shutters",
+    "all": "All",
+    "none": "No single shutters are set up."
+  },
+  "calendar": {
+    "title": "Calendar",
+    "today": "Today",
+    "waste": "Waste",
+    "empty": "Nothing in the next {{days}} days",
+    "failed": "Calendar not reachable",
+    "tomorrow": "Tomorrow",
+    "all_day": "all day"
+  },
+  "energy": {
+    "title": "Power",
+    "price": "Price {{value}} {{unit}}",
+    "month": "Month {{value}}"
+  },
+  "device": {
+    "title": "Devices",
+    "unavailable": "{{name}} is not reachable"
+  },
+  "vacuum": {
+    "title": "Robot vacuums",
+    "docked": "docked",
+    "cleaning": "cleaning",
+    "returning": "returning",
+    "paused": "paused",
+    "idle": "idle",
+    "error": "needs attention",
+    "start_all": "Start cleaning",
+    "dock_all": "Send back to the dock"
+  },
+  "jarvis": {
+    "offline": "Jarvis offline",
+    "offline_hint": "Voice is not set up on this tablet yet.",
+    "title": "Jarvis",
+    "error": "Jarvis has a problem",
+    "reconnect": "Reconnect",
+    "mute": "Microphone off",
+    "unmute": "Microphone on",
+    "tap_audio": "Tap anywhere once so Jarvis can hear and speak.",
+    "state": {
+      "connecting": "Jarvis is connecting …",
+      "idle": "Ready – say “Jarvis”",
+      "listening": "Ready – say “Jarvis”",
+      "recording": "Listening …",
+      "thinking": "Thinking …",
+      "speaking": "Speaking",
+      "muted": "Microphone off",
+      "followup": "Still listening …"
+    },
+    "reason": {
+      "not_configured": "Voice is not set up on this tablet yet.",
+      "no_client": "This tablet has no id (?client=…).",
+      "no_url": "No Jarvis address is set for this tablet.",
+      "no_token": "No Jarvis token is stored for this tablet.",
+      "invalid_settings": "The plugin’s Jarvis settings are invalid.",
+      "network": "No connection, retrying.",
+      "auth": "Jarvis refused this tablet’s token.",
+      "superseded": "Another device with the same id took over.",
+      "proto": "Jarvis expects another protocol version.",
+      "mic_denied": "No access to the microphone.",
+      "mic_failed": "The microphone cannot be opened.",
+      "server": "Jarvis reports an error."
+    }
+  },
+  "timers": {
+    "title": "Timers",
+    "empty": "No timer running",
+    "start": "Start a timer",
+    "preset": "{{minutes}} min",
+    "preset_label": "{{minutes}} minutes",
+    "done": "done",
+    "cancel": "Cancel timer {{name}}",
+    "dismiss": "Dismiss timer {{name}}",
+    "more": "+{{count}} more",
+    "custom": "Own duration",
+    "less": "Less",
+    "more_time": "More",
+    "go": "Start",
+    "hours": "{{hours}} h",
+    "hours_minutes": "{{hours}} h {{minutes}} min"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "empty": "Nothing open",
+    "failed": "List not reachable",
+    "due": "by {{date}}",
+    "more": "+{{count}} more"
+  },
+  "room": {
+    "presence": "Presence",
+    "readonly": "View only on this tablet",
+    "confirm": "Switching asks first",
+    "empty": "Nothing is configured for this room yet."
+  },
+  "light": {
+    "all": "All lights",
+    "brightness": "Brightness of all lights",
+    "kelvin": "{{kelvin}} K",
+    "warm": "Warm white",
+    "neutral": "Neutral white",
+    "cool": "Cool white",
+    "tab_dim": "Brightness",
+    "tab_color": "Colour",
+    "color": "Colour",
+    "wheel": "Colour wheel",
+    "adjust": "Adjust {{name}}",
+    "back_all": "All",
+    "colors": {
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple"
+    }
+  },
+  "media": {
+    "title": "Speaker",
+    "playing": "playing",
+    "idle": "nothing playing",
+    "previous": "Previous track",
+    "next": "Next track",
+    "play": "Play",
+    "pause": "Pause",
+    "panel": "Media",
+    "off": "off",
+    "turn_on": "Turn on {{name}}",
+    "turn_off": "Turn off {{name}}",
+    "stop": "Stop",
+    "volume": "Volume",
+    "quieter": "Quieter",
+    "louder": "Louder"
+  },
+  "sensor": {
+    "open": "open",
+    "closed": "closed",
+    "motion_now": "now",
+    "clear": "none",
+    "just_now": "just now",
+    "minutes_ago": "{{count}} min ago",
+    "hours_ago": "{{count}} h ago",
+    "kind": {
+      "temperature": "Temperature",
+      "humidity": "Humidity",
+      "window": "Window",
+      "door": "Door",
+      "motion": "Motion",
+      "value": "Value"
+    }
+  },
+  "night": {
+    "wake": "Show the dashboard",
+    "hint": "Tap to wake"
+  },
+  "confirm": {
+    "title": "Switch in {{room}}?",
+    "this_room": "this room",
+    "body": "This room is protected so nobody is woken by accident.",
+    "yes": "Switch",
+    "no": "Cancel"
+  },
+  "errors": {
+    "readonly": "This room is view only on the tablet.",
+    "ha_unavailable": "Home Assistant did not answer. Nothing was switched.",
+    "network": "No connection to the server. Nothing was switched.",
+    "forbidden": "This account may not switch anything.",
+    "not_configured": "The dashboard is not set up yet.",
+    "generic": "That did not work. Nothing was switched.",
+    "bad_option": "Home Assistant does not know this choice. Nothing was switched."
+  },
+  "forbidden": {
+    "title": "No access to the dashboard",
+    "body": "This account lacks the Wall Dashboard permission. An administrator can assign the role “tablet” or “viewer”."
+  },
+  "setup": {
+    "open": "Edit the dashboard configuration",
+    "title": "Set up the dashboard",
+    "intro": "The dashboard shows exactly the rooms and entities listed in its configuration.",
+    "step_settings": "Enter the Home Assistant address and access token in the plugin settings, or switch on demo mode.",
+    "ha_set": "Address and token are stored.",
+    "ha_missing": "Not stored yet.",
+    "ha_demo": "Demo mode is on.",
+    "step_yaml": "Paste the configuration below. A template is in the repository:",
+    "yaml_label": "Dashboard configuration (YAML)",
+    "check": "Check",
+    "save": "Save",
+    "valid": "Valid: {{rooms}} rooms, {{tiles}} tiles, {{home_entities}} entities on the home screen.",
+    "more_errors": "{{count}} more problems",
+    "forbidden": "The dashboard is not set up yet. Setting it up needs the permission to manage the Wall Dashboard configuration."
+  },
+  "house": {
+    "title": "Home",
+    "open": "Open the home overview",
+    "people": "Who is where",
+    "home": "at home",
+    "away": "away",
+    "unknown_place": "unknown",
+    "since": "since {{when}}",
+    "openings": "Windows and doors"
+  },
+  "smoke": {
+    "title": "Smoke detectors",
+    "ok": "all fine",
+    "fire": "Smoke detected!",
+    "offline": "unreachable",
+    "problem": {
+      "battery": "battery low",
+      "end_of_life": "end of life",
+      "fault": "fault",
+      "self_test": "self test failed",
+      "online": "offline",
+      "tamper": "tampered",
+      "other": "problem"
+    },
+    "summary": {
+      "ok": "Smoke detectors: all fine",
+      "problem": "Smoke detectors: one needs attention",
+      "fire": "Smoke detectors: smoke detected"
+    },
+    "alarm_title": "Smoke alarm",
+    "seen": "Seen"
+  },
+  "admin": {
+    "open": "Open the admin area",
+    "title": "Admin",
+    "nodes": "Servers",
+    "apps": "Applications",
+    "online": "online",
+    "offline": "unreachable",
+    "checking": "checking …",
+    "down": "{{count}} unreachable",
+    "all_up": "all reachable",
+    "good": "fine",
+    "bad": "problem",
+    "pipeline": "Jarvis pipeline",
+    "pipeline_failed": "Vikunja did not answer.",
+    "pipeline_setup": "Vikunja address and token are missing in the plugin settings.",
+    "status": {
+      "open": "open",
+      "work": "in progress",
+      "waiting": "waiting for an answer",
+      "review": "to review"
+    }
+  },
+  "scenes": {
+    "title": "Scenes"
+  },
+  "guests": {
+    "title": "Guests",
+    "wifi": "Wi-Fi",
+    "pairdrop": "PairDrop",
+    "qr_alt": "QR code for {{name}}",
+    "failed": "Picture not loaded",
+    "hint": "Scan the QR code with the phone camera."
+  },
+  "away": {
+    "button": "Everyone out",
+    "title": "Everyone leaving?",
+    "body": "This happens now:",
+    "go": "Everyone out",
+    "running": "Running …",
+    "open": "Still open: {{names}}",
+    "done": "Done. Have a good day!",
+    "partly": "Almost done: {{count}} step(s) did not work."
+  },
+  "notices": {
+    "title": "Notices",
+    "dismiss": "Dismiss notice “{{text}}”"
+  },
+  "auto": {
+    "title": "Light automation",
+    "auto": "Automatic",
+    "manual": "Stay on",
+    "manual_short": "stays on"
+  },
+  "climate": {
+    "title": "Heating",
+    "now": "now {{value}} °C",
+    "heating": "heating · now {{value}} °C",
+    "lower": "Cooler",
+    "raise": "Warmer"
+  }
+}
