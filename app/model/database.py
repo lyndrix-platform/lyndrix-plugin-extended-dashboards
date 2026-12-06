@@ -114,6 +114,10 @@ def _ensure_local_source() -> None:
 
 
 def _take_over_predecessor_data() -> None:
+    """Never blocks the bootstrap: when the old tables cannot be read (say, a
+    much older schema), the plugin starts empty and the next start tries again,
+    because the marker is only written together with a complete copy."""
+
     def _write() -> None:
         with get_session() as session:
             result = migrate_from_wall_dashboard(session)
@@ -125,7 +129,10 @@ def _take_over_predecessor_data() -> None:
                 f"{', '.join(result['found']) or 'none'})"
             )
 
-    retry_write(_write)
+    try:
+        retry_write(_write)
+    except Exception as exc:
+        log.error(f"DB: taking over the wall dashboard data failed, will retry on the next start — {exc}")
 
 
 @contextmanager

@@ -3,7 +3,6 @@
 import json
 from datetime import timedelta
 
-import pytest
 from sqlalchemy import text
 
 from app.logic import repository
@@ -145,7 +144,7 @@ def test_existing_new_rows_are_not_overwritten(db):
     assert {t["label"]: t["client_id"] for t in repository.list_timers()}["Tea"] == "tablet-a"
 
 
-def test_a_failed_copy_leaves_no_half_state(db, monkeypatch):
+def test_a_failed_copy_leaves_no_half_state_and_does_not_block_the_start(db, monkeypatch):
     from app.model import migration
 
     _seed_old(db)
@@ -156,8 +155,7 @@ def test_a_failed_copy_leaves_no_half_state(db, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(migration, "_copy_notices", boom)
-        with pytest.raises(RuntimeError, match="disk full"):
-            database.ensure_tables()
+        database.ensure_tables()  # logs the failure, the plugin still starts
     assert repository.get_meta(MARKER_KEY) is None
     assert repository.list_tablets() == [] and repository.list_timers() == []
     assert repository.load_config_doc() is None
