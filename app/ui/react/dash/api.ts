@@ -1,0 +1,189 @@
+// Typed client for the dashboard host routes (docs/api.md).
+//
+// Same auth approach as lib/api.ts (bearer token from localStorage, in-SPA
+// redirect to /login on 401), but errors carry the stable `code` of the host's
+// `{"error": {"code", "message", …}}` body.
+import type {
+  CardCatalogEntry, CardDataBody, ConnectorInfo, DashboardResponse, DashboardSummary, QueryKind, TimerItem,
+  TimersBody, NoticesBody,
+} from './types'
+
+export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
+export const API_BASE = `/api/plugins/${PLUGIN_ID}`
+// Same key the shell and lib/api.ts use.
+const TOKEN_KEY = 'lyndrix_token'
+const REQUEST_TIMEOUT_MS = 15000
+
+export class DashApiError extends Error {
+  /** HTTP status; 0 when no answer came (network, timeout) */
+  status: number
+  /** stable code from the body, or one derived from the status (`network`, `timeout`, `unauthorized`) */
+  code: string
+  /** the host's `detail` (free-form), when it sent one */
+  detail?: unknown
+  /** validation problems, when the host listed them */
+  issues?: unknown[]
+  constructor(status: number, code: string, message: string, detail?: unknown, issues?: unknown[]) {
+    super(message)
+    this.name = 'DashApiError'
+    this.status = status
+    this.code = code
+    this.detail = detail
+    this.issues = issues
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Turn a failed response into a DashApiError. Reads the body, so call it once. */
+export async function errorFromResponse(res: Response): Promise<DashApiError> {
+  const fallback = res.status === 401 ? 'unauthorized' : res.status === 403 ? 'forbidden' : res.status === 404 ? 'not_found' : 'http_error'
+  let code = fallback
+  let message = `HTTP ${res.status}`
+  let detail: unknown
+  let issues: unknown[] | undefined
+  try {
+    const body: unknown = await res.json()
+    if (isRecord(body) && isRecord(body.error)) {
+      if (typeof body.error.code === 'string') code = body.error.code
+      if (typeof body.error.message === 'string') message = body.error.message
+      detail = body.error.detail
+      if (Array.isArray(body.error.issues)) issues = body.error.issues
+    } else if (isRecord(body) && typeof body.detail === 'string') {
+      // The core's own guard (missing permission) answers {"detail": "…"}.
+      message = body.detail
+    }
+  } catch { /* not JSON */ }
+  return new DashApiError(res.status, code, message, detail, issues)
+}
+
+function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem(TOKEN_KEY)
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+// In-SPA redirect the shell's router picks up, as lib/api.ts does it.
+function spaRedirect(path: string) {
+  window.history.pushState({}, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+
+/** fetch with auth, a timeout and DashApiError for everything that is not 2xx (and 304 when allowed). */
+async function request(path: string, init: RequestInit = {}, allow304 = false): Promise<Response> {
+  const controller = new AbortController()
+  const outer = init.signal
+  const onOuterAbort = () => controller.abort()
+  outer?.addEventListener('abort', onOuterAbort)
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) },
+      signal: controller.signal,
+    })
+  } catch (err) {
+    if (outer?.aborted) throw err
+    if (err instanceof DOMException && err.name === 'AbortError') throw new DashApiError(0, 'timeout', 'timeout')
+    throw new DashApiError(0, 'network', 'network')
+  } finally {
+    window.clearTimeout(timer)
+    outer?.removeEventListener('abort', onOuterAbort)
+  }
+  if (res.status === 401) {
+    localStorage.removeItem(TOKEN_KEY)
+    spaRedirect('/login')
+    throw new DashApiError(401, 'unauthorized', 'Unauthorized')
+  }
+  if (res.status === 304 && allow304) return res
+  if (!res.ok) throw await errorFromResponse(res)
+  return res
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+const enc = encodeURIComponent
+
+export type DashboardFetch =
+  | { status: 'ok'; data: DashboardResponse; httpEtag: string | null }
+  | { status: 'not_modified' }
+
+export const dashApi = {
+  list: async (): Promise<DashboardSummary[]> =>
+    ((await (await request('/dashboards')).json()) as { dashboards: DashboardSummary[] }).dashboards,
+
+  /** Sends `If-None-Match` when `httpEtag` is given; a 304 answers `not_modified`. */
+  dashboard: async (id: string, httpEtag?: string | null): Promise<DashboardFetch> => {
+    const res = await request(`/dashboards/${enc(id)}`, { headers: httpEtag ? { 'If-None-Match': httpEtag } : {} }, true)
+    if (res.status === 304) return { status: 'not_modified' }
+    return { status: 'ok', data: (await res.json()) as DashboardResponse, httpEtag: res.headers.get('ETag') }
+  },
+
+  ticket: async (id: string, view?: string | null, signal?: AbortSignal): Promise<{ ticket: string; expires_in: number; view: string }> =>
+    (await request(`/dashboards/${enc(id)}/stream/ticket${view ? `?view=${enc(view)}` : ''}`, { method: 'POST', signal })).json(),
+
+  action: async (
+    id: string, entity: string, action: string, data: Record<string, unknown> = {}, confirmed = false,
+  ): Promise<void> => {
+    await request(`/dashboards/${enc(id)}/action`, json({ entity, action, data, confirmed }))
+  },
+
+  /** JSON kinds answer `result`; use `queryImage` for `image`. */
+  query: async <T = unknown>(id: string, kind: Exclude<QueryKind, 'image'>, params: Record<string, unknown> = {}): Promise<T> =>
+    ((await (await request(`/dashboards/${enc(id)}/query`, json({ kind, params }))).json()) as { result: T }).result,
+
+  queryImage: async (id: string, params: Record<string, unknown>): Promise<Blob> =>
+    (await request(`/dashboards/${enc(id)}/query`, json({ kind: 'image', params }))).blob(),
+
+  away: async (id: string): Promise<{ ok: boolean; steps: { entity: string; action: string; name?: string; ok: boolean }[] }> =>
+    (await request(`/dashboards/${enc(id)}/away`, { method: 'POST' })).json(),
+
+  connectors: async (): Promise<ConnectorInfo[]> => {
+    const body = (await (await request('/connectors')).json()) as { connectors?: ConnectorInfo[] }
+    return body.connectors ?? []
+  },
+
+  cards: async (): Promise<{ cards: CardCatalogEntry[]; features: unknown[] }> =>
+    (await request('/cards')).json(),
+
+  /**
+   * Server-side data of one card. Backends that do not have the route yet
+   * answer 404 or 405: that is `null` here, "not available yet", not an error.
+   */
+  cardData: async <T = unknown>(id: string, cardId: string, view: string, signal?: AbortSignal): Promise<CardDataBody<T> | null> => {
+    try {
+      const res = await request(`/dashboards/${enc(id)}/cards/${enc(cardId)}/data?view=${enc(view)}`, { signal })
+      return (await res.json()) as CardDataBody<T>
+    } catch (err) {
+      if (err instanceof DashApiError && (err.status === 404 || err.status === 405) ) return null
+      throw err
+    }
+  },
+
+  /** Is the old wall configured (`GET /config` answers 200)? Never throws. */
+  legacyConfigured: async (): Promise<boolean> => {
+    try {
+      await request('/config')
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  // The unchanged routes behind the timer and notice cards.
+  timers: async (): Promise<TimersBody> => (await request('/timers')).json(),
+  notices: async (): Promise<NoticesBody> => (await request('/notices')).json(),
+  createTimer: async (label: string, seconds: number, clientId: string | null, room: string | null): Promise<{ timer: TimerItem }> =>
+    (await request('/timers', json({ label, seconds, client_id: clientId, room }))).json(),
+  deleteTimer: async (id: number): Promise<void> => {
+    await request(`/timers/${enc(String(id))}`, { method: 'DELETE' })
+  },
+  dismissNotice: async (id: number): Promise<void> => {
+    await request(`/notices/${enc(String(id))}`, { method: 'DELETE' })
+  },
+}
