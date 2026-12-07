@@ -156,3 +156,16 @@ def test_undeclared_permissions_are_warnings_with_positions():
     assert "dashboard 't'" in warnings[0].message
     assert undeclared_permissions([dashboard], ["dash.t.view", "dash.t.control", "dash.t.admin"]) == []
     assert undeclared_permissions([], []) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "permissions: 5\n",
+        "roles: x\n",
+        "roles:\n  - {id: r, label: R, permissions: [], auto_map_groups: 3}\n",
+    ],
+)
+def test_wrong_types_are_errors_not_crashes(text):
+    result = validate_access_text(text)
+    assert result.model is None and result.errors

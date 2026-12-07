@@ -114,18 +114,20 @@ def validate_access_data(data: Any, positions: Positions | None = None) -> Valid
     validate_against_schema(_SCHEMA, data, issues)
 
     permissions: list[PermissionDecl] = []
-    for index, entry in enumerate(data.get("permissions") or []):
+    # The schema check above reports wrong types; the loops below must still
+    # never iterate over them (``permissions: 5`` would raise).
+    for index, entry in enumerate(_list(data.get("permissions"))):
         if isinstance(entry, dict) and isinstance(entry.get("id"), str) and isinstance(entry.get("label"), str):
             permissions.append(PermissionDecl(entry["id"], entry["label"], entry.get("description")))
             _unique(issues, [p.id for p in permissions[:-1]], entry["id"], ("permissions", index, "id"), "permission")
     declared = {p.id for p in permissions}
 
     roles: list[RoleDecl] = []
-    for index, entry in enumerate(data.get("roles") or []):
+    for index, entry in enumerate(_list(data.get("roles"))):
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             continue
         listed = entry.get("permissions")
-        groups = entry.get("auto_map_groups") or []
+        groups = _list(entry.get("auto_map_groups"))
         if not isinstance(listed, list) or not isinstance(entry.get("label"), str):
             continue
         _unique(issues, [r.id for r in roles], entry["id"], ("roles", index, "id"), "role")
@@ -147,6 +149,10 @@ def validate_access_data(data: Any, positions: Positions | None = None) -> Valid
         )
     errors = issues.result()
     return ValidationResult(errors=errors, model=None if errors else AccessModel(tuple(permissions), tuple(roles)))
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
 
 
 def _unique(issues: Issues, earlier: list[str], new: str, path: Path, what: str) -> None:
