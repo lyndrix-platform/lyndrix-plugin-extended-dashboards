@@ -7,8 +7,8 @@ Instanz. Diese Seite beschreibt, was der Host erwartet und was er prüft. Die Ge
 `app/logic/connectors/`; ein vollständiges Beispiel ist der eingebaute Demo-Konnektor
 (`app/logic/connectors/demo.py`), der nur über den Bus mit dem Host spricht.
 
-> Stand: Die Laufzeit ist gebaut und getestet, aber noch nicht an Stream, Aktionen und Oberfläche
-> angeschlossen (folgt im nächsten Paket). Das Format unten ist das, gegen das ihr heute testen könnt.
+> Stand: Die Laufzeit ist an Stream, Aktionen und Abfragen des Hosts angeschlossen (`docs/api.md`); die
+> Oberfläche folgt. Das Format unten ist das, gegen das ihr heute testen könnt.
 
 ## Überblick
 
@@ -17,14 +17,19 @@ Host                                   Konnektor
  │── dash:discover {} ───────────────────▶│
  │◀────────────────────────── dash:hello ──│  Name, Domains, Fähigkeiten, Aktionen, account_schema
  │◀─────────────────────── dash:accounts ──│  Zugänge (nur Metadaten)
- │── dash:want {account, entities} ──────▶│  erst jetzt verbinden
+ │── dash:want {account, entities} ──────▶│  Bedarf: jetzt verbinden
  │◀──────────────────────── dash:status ───│  connecting → connected
  │◀───────────── dash:state (full: true) ──│  danach nur Änderungen, höchstens alle 100 ms
- │── dash:call / dash:query ─────────────▶│
+ │── dash:call / dash:query ─────────────▶│  auch ohne dash:want: ebenfalls Bedarf
  │◀─────────── dash:call_result / …_result │  request_id zurückgeben
- │── dash:want {entities: []} ───────────▶│  60 s später trennen
+ │── dash:want {entities: []} ───────────▶│  60 s nach leerer Menge und letztem Aufruf trennen
  │◀─────────────────────────── dash:bye ───│  beim Entladen
 ```
+
+**Bedarf** hat ein Zugang, solange `dash:want` für ihn eine nicht leere Menge nennt **oder** ein Aufruf
+(`dash:call`, `dash:query`) für ihn läuft. Hinter einem Lastverteiler ohne Sitzungsbindung landen der Stream
+eines Browsers und seine Aktionen auf verschiedenen Core-Instanzen; jede Instanz hat ihren eigenen Host und ihren
+eigenen Konnektor. Eine Aktion darf deshalb nie voraussetzen, dass auf derselben Instanz ein Stream offen ist.
 
 Alle Themen trägt der Konnektor in sein Manifest ein: `permissions.subscribe` = `dash:discover`, `dash:want`,
 `dash:call`, `dash:query`; `permissions.emit` = `dash:hello`, `dash:accounts`, `dash:bye`, `dash:status`,
@@ -130,10 +135,11 @@ Liste, wählt der Host für alle offenen Dashboards neu. Der Browser erfährt ni
 {"connector": "beispiel", "account": "haus", "entities": ["light.kueche", "sensor.leistung"]}
 ```
 
-Immer die vollständige Menge, die diese Instanz für den Zugang braucht. Erst bei einer nicht leeren Menge
-verbinden; bei einer leeren Menge 60 s warten und dann trennen. Höchstens 20 gleichzeitige Verbindungen je
-Instanz, darüber `phase: error`. Ein persönlicher Zugang steht nur in `dash:want`, solange sein Besitzer ein
-Dashboard offen hat.
+Immer die vollständige Menge, die diese Instanz für den Zugang braucht. Bei einer nicht leeren Menge verbinden
+(falls nicht schon verbunden) und `full` senden. Bei einer leeren Menge die Verbindung **60 s** halten
+(Nachlauf) und dann trennen – aber erst, wenn auch kein Aufruf für den Zugang mehr läuft; der Nachlauf zählt ab
+dem späteren der beiden Zeitpunkte. Höchstens 20 gleichzeitige Verbindungen je Instanz, darüber `phase: error`.
+Ein persönlicher Zugang steht nur in `dash:want`, solange sein Besitzer ein Dashboard offen hat.
 
 ### `dash:status`
 
@@ -159,7 +165,9 @@ Zeichen) und **geht bis in den Browser** – keine Adressen, Tokens oder interne
   Danach `full: false` mit Änderungen; `null` = Entity entfernt.
 - Je Entity: `s` (String, ≤ 255), `a` (Attribute, Objekt), `lc`, optional `lu` (Epoch-Sekunden), optional
   `registry_id`. Andere Felder machen den Zustand ungültig.
-- Nur Entities aus dem letzten `dash:want` senden; alles andere verwirft der Host.
+- Nur Entities aus dem letzten `dash:want` senden; alles andere verwirft der Host. Ein Zugang, der nur für einen
+  Aufruf verbunden ist (leere Menge), bekommt **keinen** `dash:state` – auch nicht für die geschaltete Entity.
+  Kommt danach ein `dash:want`, folgt `full: true` wie nach einem Verbindungsaufbau.
 - Höchstens alle 100 ms eine Nachricht je Konnektor, gebündelt.
 
 ### `dash:call` und `dash:query`
@@ -176,14 +184,54 @@ Der Host fragt mit `ctx.request(...)`; die Antwort geht an `dash:call_result` bz
 ```
 
 Bevor der Host eine Anfrage sendet, hat er geprüft: Zugang aufgelöst, Entity im Dashboard und schaltbar, Aktion
-für die Domain erklärt, Parameter passend, Zugang verbunden. `data` enthält nur geprüfte Werte. **Der Konnektor
-prüft trotzdem selbst noch einmal**, mindestens:
+für die Domain erklärt, Parameter passend. `data` enthält nur geprüfte Werte. Der Host verlangt **nicht**, dass
+der Zugang verbunden ist oder die Entity in `dash:want` steht: Ein Aufruf ist selbst Bedarf.
 
-- der Zugang existiert,
-- bei einem persönlichen Zugang ist `owner` gleich `user` – sonst ablehnen,
-- die Aktion ist erklärt und die Parameter passen zur eigenen Erklärung.
+**Der Konnektor prüft trotzdem selbst noch einmal**, und zwar **bevor** er verbindet:
 
-`error.code`: `^[a-z0-9_]{1,40}$` (sonst macht der Host `error` daraus), `message` höchstens 200 Zeichen.
+- der Zugang existiert (sonst z. B. `unknown_account`),
+- bei einem persönlichen Zugang ist `owner` gleich `user` – sonst ablehnen (z. B. `forbidden`), ohne zu verbinden,
+- die Entity-ID ist gültig, die Aktion ist erklärt und die Parameter passen zur eigenen Erklärung.
+
+Danach:
+
+1. Ist der Zugang nicht verbunden, verbinden (derselbe Weg wie bei `dash:want`, mit `dash:status`
+   `connecting` → `connected`). Gelingt das nicht binnen **15 s**, ist die Verbindungsgrenze erreicht oder sind
+   die Zugangsdaten abgelehnt worden, antworten mit `error.code` **`not_connected`** (und den Zustand mit
+   `dash:status` melden: `error` bzw. `auth_failed`).
+2. Den Aufruf ausführen und antworten. Die Entity muss **nicht** in `dash:want` stehen. Eine Entity, die der Dienst
+   nicht kennt, darf der Konnektor mit einem eigenen Code ablehnen.
+3. Ist die Menge aus `dash:want` leer und läuft kein weiterer Aufruf, beginnt der Nachlauf von 60 s.
+
+Ablauf ohne Stream auf dieser Instanz:
+
+```
+Host (Instanz B, kein Stream)            Konnektor (Instanz B)
+ │── dash:call {account: haus, …} ──────▶│  Prüfen; nicht verbunden → verbinden
+ │◀──────────────────────── dash:status ───│  connecting → connected
+ │◀──────────────────── dash:call_result ──│  ok (kein dash:state: niemand will die Entity hier)
+ │                                          │  60 s Nachlauf, kein Aufruf mehr
+ │◀──────────────────────── dash:status ───│  idle
+```
+
+`error.code`: `^[a-z0-9_]{1,40}$` (sonst macht der Host `error` daraus), `message` höchstens 200 Zeichen. Der Host
+gibt `not_connected` als `503 not_connected` an den Browser weiter; jeder andere Code wird zu `502 rejected` mit
+dem Code im Feld `detail` (der Host hat vorher geprüft, eine Ablehnung danach ist eine Unstimmigkeit).
+
+**Was der Host aus dem zuletzt gemeldeten `phase` macht** (je Instanz, je Zugang):
+
+| `phase` | Host |
+|---|---|
+| `connected` | sendet, wartet 10 s |
+| keiner, `idle`, `connecting`, `error` | sendet, wartet 25 s (15 s Verbindungsaufbau + 10 s Aufruf) |
+| `auth_failed`, jünger als 60 s | sendet **nicht**, antwortet `503 not_connected` (`detail: auth_failed`) |
+| `auth_failed`, älter als 60 s | sendet wie bei `idle` – ein neuer Versuch |
+
+So werden abgelehnte Zugangsdaten höchstens einmal je Minute und Instanz probiert (Dienste wie Home Assistant
+sperren nach wiederholten Fehlanmeldungen die Adresse). Ein erneut gemeldetes `auth_failed` startet die Minute
+neu. Sofort vergessen wird `auth_failed`, wenn der Konnektor für den Zugang ein anderes `phase` meldet, wenn er
+neu startet (`hello`), wenn der Zugang aus `dash:accounts` verschwindet oder nach `dash:bye`. **Nach neuen
+Zugangsdaten** meldet ein Konnektor deshalb `phase: idle` für den Zugang.
 
 `dash:query` kennt genau diese `kind`-Werte, jeweils nur mit der passenden Fähigkeit:
 
@@ -230,7 +278,8 @@ das ganze `hello` ungültig. Ein Aufruf mit unbekanntem Parameter wird abgelehnt
 | Änderungen je `dash:state` | 2000 |
 | Entities je Zugang (`dash:want`) | 2000 |
 | Antwort auf `call`/`query` | Tiefe ≤ 8, ≤ 20 000 Werte, ≤ 512 KiB Text (Bilder: 2 MiB) |
-| Zeit für eine Antwort | 10 s |
+| Zeit für eine Antwort | 10 s bei verbundenem Zugang, sonst 25 s (davon 15 s für den Verbindungsaufbau) |
+| Nachlauf nach leerer `dash:want`-Menge und letztem Aufruf | 60 s |
 
 Was eine Grenze überschreitet, wird verworfen (der Host schreibt eine Zeile ins Log, höchstens eine pro Minute
 und Art), nie gekürzt weitergegeben.
@@ -278,9 +327,22 @@ def test_mein_konnektor_ist_konform():
     asyncio.run(scenario())
 ```
 
-Geprüft wird: `hello` nach `dash:discover`; `accounts` nach `hello`; keine Verbindung und kein Zustand vor dem
-ersten `dash:want`; danach `phase: connected` und ein `full`-Zustand nur mit angeforderten Entities; `null`,
-wenn eine Entity verschwindet (mit `remove_entity`); Ablehnung einer nicht erklärten Aktion, unbekannter
-Parameter und eines fremden persönlichen Zugangs; `request_id` in jeder Antwort; `dash:bye` beim Stoppen. Was
-sich nicht prüfen lässt (kein persönlicher Zugang, kein Stopp-Hook), steht im Bericht als übersprungen. Die
-HTTP-Routen `/accounts` prüft die Suite noch nicht; sie kommen mit dem Home-Assistant-Konnektor.
+Geprüft wird: `hello` nach `dash:discover`; `accounts` nach `hello`; keine Verbindung und kein Zustand ohne
+Bedarf; ein Aufruf und eine Abfrage **ohne** `dash:want` gelingen, verbinden den Zugang (`phase: connected`) und
+erzeugen keinen `dash:state`; ohne `dash:want` fällt der Zugang nach dem Nachlauf wieder ab (mit `linger`);
+nach `dash:want` `phase: connected` und ein `full`-Zustand nur mit angeforderten Entities; `null`, wenn eine
+Entity verschwindet (mit `remove_entity`); Ablehnung einer nicht erklärten Aktion, unbekannter Parameter und
+eines fremden persönlichen Zugangs (Aufruf und Abfrage), ohne diesen Zugang zu verbinden; `not_connected` bei
+erschöpfter Verbindungsgrenze (mit `connection_cap`); `request_id` in jeder Antwort; `dash:bye` beim Stoppen.
+
+Für den Test den Nachlauf kurz einstellen und der Suite nennen, ebenso eine kleine Verbindungsgrenze mit
+mindestens Grenze + 1 gemeinsamen Zugängen:
+
+```python
+konnektor = MeinKonnektor(ctx, linger_seconds=0.05, max_connections=1)   # Namen frei wählbar
+report = await ConnectorConformance(bus, "beispiel", linger=0.05, connection_cap=1, ...).run()
+```
+
+Was sich nicht prüfen lässt (kein persönlicher Zugang, kein Stopp-Hook, kein `linger`, keine Grenze), steht im
+Bericht als übersprungen. Die HTTP-Routen `/accounts` prüft die Suite noch nicht; sie kommen mit dem
+Home-Assistant-Konnektor.

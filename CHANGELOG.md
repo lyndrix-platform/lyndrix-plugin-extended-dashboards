@@ -39,6 +39,15 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
   Beschreibung: `docs/dashboard-format.md`; Beispiele `examples/dashboard.wall.yaml`, `examples/access.example.yaml`.
 
 ### Geändert
+- Konnektor-Vertrag (H2d): Ein Aufruf oder eine Abfrage ist selbst Bedarf. `POST …/action`, `…/query` und
+  `…/away` brauchen keinen offenen Stream mehr auf derselben Instanz; hinter einem Lastverteiler ohne
+  Sitzungsbindung scheiterte vorher etwa jede zweite Aktion. Der Host sendet unabhängig vom Verbindungszustand
+  und wartet 10 s bei verbundenem, sonst 25 s; ein frisch gemeldetes `auth_failed` (jünger als 60 s) lehnt er ohne
+  Anfrage ab. Ein vom Konnektor gemeldetes `not_connected` kommt als `503 not_connected` an, nicht mehr als
+  `502 rejected`. Der Demo-Konnektor verbindet für einen Aufruf, prüft vorher Zugang, Besitzer, Entity-ID,
+  Aktion und Parameter, sendet ohne `dash:want` keinen Zustand und trennt 60 s nach leerer Menge und letztem
+  Aufruf; die Ablehnung `unknown_entity` („nicht angefordert“) entfällt, eine ungültige Entity-ID heißt
+  `bad_entity`. Die Prüf-Suite prüft das (`linger`, `connection_cap`).
 - `health()`: Ohne Konfiguration oder ohne Home Assistant ist der Zustand `ok` mit `note: not_configured` statt
   `degraded`; der Zustand der Konnektoren steht unter `details.dashboards`.
 
