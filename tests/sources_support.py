@@ -14,7 +14,7 @@ from tests.conftest import FakeCtx
 URL = "https://git.example.invalid/team/dashboards.git"
 SSH_URL = "git@git.example.invalid:team/dashboards.git"
 TOKEN = "tok-0123456789-secret"
-PEM = "-----BEGIN OPENSSH PRIVATE KEY-----\nc3ludGhldGljLWtleQ==\n-----END OPENSSH PRIVATE KEY-----\n"
+PEM = "-----BEGIN OPENSSH PRIVATE KEY-----\nZHVtbXkta2V5\n-----END OPENSSH PRIVATE KEY-----\n"
 
 
 def dashboard(dashboard_id: str = "tech", title: str = "Technik", entity: str = "sensor.power") -> str:
