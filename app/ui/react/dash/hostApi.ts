@@ -12,7 +12,7 @@ import { useCardData } from './cardData'
 import { createTimer, deleteTimer, dismissNotice, useNotices, useTimers } from './feeds'
 import { Icon } from './icons'
 import { navigatePath, navigateSearch } from './location'
-import { getSession } from './session'
+import { canDo, getSession } from './session'
 import { serverNow, useBusy, useConnectors, useEntities, useEntity, useLink, useLinkOpen } from './store'
 import { closeSheet, openSheet, showToast } from './uiState'
 import type { ToastTone } from './uiState'
@@ -74,6 +74,8 @@ export interface HostApi {
   /** server time in ms (corrected by the host's clock) */
   serverNow: typeof serverNow
   call: typeof call
+  /** may this action be offered for the entity (card schema, read-only, allowed actions)? */
+  canDo: typeof canDo
   query: typeof query
   openMore: typeof openMore
   /** open a popup in the shared frame; one at a time, closed on view change and unmount */
@@ -92,7 +94,7 @@ export interface WindowHostApi extends HostApi {
 
 export const hostApi: HostApi = {
   useEntity, useEntities, useBusy, useLinkOpen, useLink, useConnectors, useTimers, useNotices, useCardData,
-  createTimer, deleteTimer, dismissNotice, serverNow, call, query, openMore, openSheet, closeSheet, navigate, toast,
+  createTimer, deleteTimer, dismissNotice, serverNow, call, canDo, query, openMore, openSheet, closeSheet, navigate, toast,
   Icon, t,
 }
 
@@ -102,6 +104,6 @@ export function installHostApi(registerCard: WindowHostApi['registerCard']): voi
 }
 
 export {
-  call, closeSheet, createTimer, deleteTimer, dismissNotice, Icon, openSheet, serverNow, useBusy, useCardData,
+  call, canDo, closeSheet, createTimer, deleteTimer, dismissNotice, Icon, openSheet, serverNow, useBusy, useCardData,
   useConnectors, useEntities, useEntity, useLink, useLinkOpen, useNotices, useTimers,
 }

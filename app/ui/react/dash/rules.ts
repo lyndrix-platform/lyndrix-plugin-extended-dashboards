@@ -20,10 +20,13 @@ export function buildRules(
       if (!ref.controllable) continue
       const old = rules.get(ref.id)
       const readonly = card.readonly || !canControl
+      // Like the host: the actions are the intersection over every switching place.
+      const actions = !old ? ref.actions : old.actions === null ? ref.actions : ref.actions === null ? old.actions : old.actions.filter((a) => ref.actions!.includes(a))
       rules.set(ref.id, {
         controllable: true,
         readonly: (old?.readonly ?? false) || readonly,
         confirm: (old?.confirm ?? false) || card.confirm,
+        actions,
       })
     }
   }

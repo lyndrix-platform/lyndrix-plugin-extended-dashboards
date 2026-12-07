@@ -79,6 +79,7 @@ createTimer(label, seconds, room?); deleteTimer(id); dismissNotice(id); serverNo
 useCardData(cardId, refreshMs = 60000): { data, fetchedAt, loading, available, error, reload }
 call(entity, action, data?): Promise<boolean>     // refuses locally while the link is down,
                                                   // handles confirmation, toasts every error
+canDo(entity, action): boolean                    // offer this control? (schema, read-only, allowed actions)
 query(kind, params)                               // `image` returns a Blob
 openMore(entityId, title?)                        // generic more-info popup
 openSheet(node | () => node); closeSheet()
