@@ -797,6 +797,11 @@
                 },
                 "maxItems": 8,
                 "description": "Extra attributes to forward besides the card's own."
+              },
+              "device_class": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "description": "Display only: shown as this device class instead of the entity's own (for example problem or connectivity for a binary sensor without one)."
               }
             },
             "additionalProperties": false,

@@ -238,6 +238,7 @@ Zusätzliche Attribute für den Browser: keine.
 | `entities[].icon` | Text |  | höchstens 48 Zeichen |
 | `entities[].actions` | Liste (Text) |  | höchstens 16 Einträge |
 | `entities[].attributes` | Liste (Text) |  | höchstens 8 Einträge |
+| `entities[].device_class` | Text |  | Muster `^[a-z][a-z0-9_]{0,31}$` |
 
 #### Karte `jarvis`
 
