@@ -216,9 +216,8 @@ export interface DocIssue {
   column: number | null
   message: string
   code: string
-  /** not sent today; the editor reads it when a server adds it */
-  severity?: string
-  level?: string
+  /** `error` or `warning`; older servers send none, the code decides then (manage/issues.ts) */
+  level?: 'error' | 'warning'
 }
 
 export type DocKind = 'dashboard' | 'access' | 'legacy'
@@ -265,9 +264,13 @@ export interface DocBody {
   error_at: number | null
   updated_at: number | null
   updated_by: string
-  writable: boolean
+  /** `false`: read-only; `null`: never checked, the save attempt decides (older servers send a boolean only) */
+  writable: boolean | null
   editable: boolean
   has_history: boolean
+  /** the latest text the source delivered and the host refused; `null`/absent: not available (older servers) */
+  rejected_content?: string | null
+  rejected_hash?: string | null
 }
 
 /** Answer of a successful save, delete or restore. */
@@ -277,6 +280,8 @@ export interface SaveBody {
   message: string
   revision?: number
   content_hash?: string
+  /** notes about a document that was saved anyway */
+  warnings?: DocIssue[]
 }
 
 export interface ValidateBody {

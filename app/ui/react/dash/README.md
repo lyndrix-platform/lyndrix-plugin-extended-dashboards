@@ -16,6 +16,9 @@ global is patched.
 | `actions.ts`, `cardData.ts` | `call()` and card data |
 | `contract.ts`, `registry.ts`, `CardHost.tsx`, `ElementCard.tsx` | card contract, registry, host frame, custom-element adapter |
 | `hostApi.ts` | the host API (module exports and `window.__lyndrix_dashboard`) |
+| `entry/` | the main bundle's side of the management UI: `loader.tsx` (loads `ui_manage.js`), `chunkUrl.ts`, `expose.ts`, `probe.ts`, `EditButton.tsx`, `entry.css` |
+| `manage/` | the management UI itself (documents, editor, sources, access); built as the second file `ui_manage.js`, see below |
+| `manage-shims/` | chunk-side stand-ins for the runtime modules `manage/` imports; they read what `entry/expose.ts` publishes |
 | `layout/` | `place.ts` (pure), `Grid.tsx`, `Stage.tsx` |
 | `pages/` | `Overview`, `DashboardPage` |
 | `ui/` | `Sheet`, `MoreInfo`, overlays, `useDialog` |
@@ -111,9 +114,36 @@ Everything is prefixed `ed-` and lives under `.ed-root`. Skin classes
 `ed-clip`, `ed-num`, `ed-tap`, `ed-tone--*`. Grid widths are container queries
 on `.ed-page--grid`.
 
+## Management UI as a second file
+
+`?manage=1` (documents, YAML editor, sources, access) lives in `manage/` and is built separately as
+`app/ui/static/ui_manage.js` (`vite.manage.config.ts`, same externals, globals and target as the main build;
+`npm run build` runs both and neither empties the output folder). The wall tablets never open it, so they never
+download or parse it. Measured: `ui_bundle.js` 374 KiB raw / 101 KiB gzip, `ui_manage.js` 119 KiB raw / 30 KiB gzip
+(`npm run size` checks both budgets).
+
+- **Loading.** `index.tsx` renders `entry/loader.tsx` for a `?manage=1` address. It shows a loading state, adds a
+  `<script>` for the chunk (once per page; a failed tag is removed, "Erneut versuchen" adds a new one) and renders
+  the chunk's root component, which the chunk registers on `window.__lyndrix_edash_manage`. "Verwalten" and
+  "Bearbeiten" start the load on hover, focus and click so it is usually done when the page opens.
+- **Where the chunk finds its URL.** The shell loads `.../static/ui_bundle.js?v=<version>`. The loader captures
+  `document.currentScript.src` while the main bundle is evaluated (afterwards it is null) and swaps the file name for
+  `ui_manage.js`, keeping folder and `?v=`. If there is no script address (the bundle was not started from a script
+  tag) it falls back to `/api/plugins/<plugin id>/static/ui_manage.js` without a version. The preview harness loads
+  `/ui_bundle.js?v=preview` the same way, so the chunk comes from `/ui_manage.js?v=preview`.
+- **No second copies.** Singletons (API client and `DashApiError`, the location store with the unsaved-changes guard,
+  the toast/sheet/confirm stores) must be one instance, so the main bundle publishes them on one global
+  (`window.__lyndrix_edash_shared`, `entry/expose.ts`) and `vite.manage.config.ts` aliases the runtime imports of
+  `manage/` (`../api`, `../location`, `../uiState`, `../ui/Sheet`, `../icons` …) to the shims in `manage-shims/`.
+  A module that `manage/` imports from the runtime and is not in that list is bundled into the chunk a second time:
+  add it to `expose.ts`, a shim and the alias list. Copies that are accepted: the lucide icon factory (about 1 KB) and
+  the manage-only icons.
+- **Styles.** `manage/manage.css` is injected by the chunk (`manage/manageStyle.ts`); the few rules the main
+  bundle's own pages need from it are in `entry/entry.css`.
+
 ## Dev preview
 
-`npm run build && npm run preview:build`, then `python dev/serve.py`. See the
+`npm run build && npm run preview:build`, then `python dev/serve.py` (it serves `/ui_manage.js` too; `POST /dev/chunk-fail` makes the next load fail). See the
 header of `dev/serve.py` for the addresses (`?dashboard=demo-haus`,
 `?dashboard=wall`, `&as=viewer`, `&theme=light`, `&demo=element|error`).
 

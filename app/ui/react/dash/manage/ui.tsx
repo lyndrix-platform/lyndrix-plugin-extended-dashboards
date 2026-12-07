@@ -2,7 +2,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DashApiError } from '../api'
-import { errorTextKey } from '../errors'
+import { errorKey } from '../errors'
 import { isPlainClick, manageSearch, navigateSearch } from '../location'
 import type { ManageView } from '../location'
 import { ValueStore } from '../kv'
@@ -69,27 +69,28 @@ export function StateBlock({ icon, title, children, tone, role = 'status' }: { i
   )
 }
 
-/** Text for a failed request: a management code first, then the runtime's own table. */
-const MANAGE_CODES = new Set([
-  'conflict', 'invalid_document', 'read_only', 'write_failed', 'invalid_source', 'invalid_secret', 'invalid_path', 'sync_failed',
-  'no_credential', 'revision_required', 'limit', 'not_found', 'invalid', 'too_large', 'not_ready', 'network', 'timeout', 'forbidden',
-  'invalid_body',
-])
+export { errorKey }
 
-export function errorKey(err: { code: string; status: number }): string {
-  if (MANAGE_CODES.has(err.code)) return `dash.manage.errors.${err.code}`
-  return errorTextKey(err.code, err.status)
+/** The loading placeholder: bars for the eye, one line for a screen reader, and a note while the host is starting. */
+export function Skeleton({ starting, children }: { starting?: boolean; children: React.ReactNode }) {
+  const { t } = useTranslation('extended_dashboards')
+  return (
+    <div className="ed-mg-skel" role="status">
+      <span className="ed-mg-sr">{t('dash.common.loading')}</span>
+      {starting && <p className="ed-mg-quiet ed-mg-startnote">{t('dash.manage.state.starting_note')}</p>}
+      <div className="ed-mg-skel__body" aria-hidden="true">{children}</div>
+    </div>
+  )
 }
 
 /** A failed load: forbidden, starting up, or trouble, with the next step. */
-export function LoadError({ error, starting, onRetry, back }: { error: DashApiError; starting?: boolean; onRetry: () => void; back?: React.ReactNode }) {
+export function LoadError({ error, onRetry, back }: { error: DashApiError; starting?: boolean; onRetry: () => void; back?: React.ReactNode }) {
   const { t } = useTranslation('extended_dashboards')
   if (error.status === 403 || error.status === 401) return <Forbidden />
   const icon = error.status === 0 ? 'wifi_off' : 'error'
   return (
-    <StateBlock icon={icon} title={t(error.code === 'not_ready' ? 'dash.manage.state.starting_title' : 'dash.manage.state.error_title')} tone="error" role="alert">
-      <p>{t(errorKey(error))}</p>
-      {starting && <p>{t('dash.manage.state.starting_body')}</p>}
+    <StateBlock icon={icon} title={t(error.code === 'not_ready' ? 'dash.manage.state.starting_title' : error.code === 'source_busy' ? 'dash.manage.state.busy_title' : 'dash.manage.state.error_title')} tone="error" role="alert">
+      <p>{t(error.code === 'not_ready' ? 'dash.manage.state.starting_body' : errorKey(error))}</p>
       <div className="ed-mg-actions ed-mg-actions--center">
         <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={onRetry}>{t('dash.common.retry')}</button>
         {back}

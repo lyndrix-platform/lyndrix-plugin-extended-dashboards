@@ -11,10 +11,10 @@ import { useStyle } from '../pages/useStyle'
 import { AccessTab } from './AccessTab'
 import { DocumentsTab } from './DocumentsTab'
 import { EditorPage } from './EditorPage'
-import { useManageAccess } from './probe'
+import { useManageStyle } from './manageStyle'
 import { NewDocument } from './NewDocument'
 import { SourcesTab } from './SourcesTab'
-import { ConfirmHost, Forbidden, SearchLink, ViewLink, cancelConfirm } from './ui'
+import { ConfirmHost, Forbidden, SearchLink, ViewLink, cancelConfirm, Skeleton } from './ui'
 import { MIcon } from './icons'
 
 const TABS: { id: ManageTab; key: string }[] = [
@@ -77,9 +77,10 @@ function TabsPage({ tab }: { tab: ManageTab }) {
   )
 }
 
-export function ManagePage({ view }: { view: ManageView }) {
+/** `access` is the loader's answer to "may this user manage?" (null while it is asked). */
+export function ManagePage({ view, access }: { view: ManageView; access: 'yes' | 'no' | 'unknown' | null }) {
   useStyle()
-  const access = useManageAccess()
+  useManageStyle()
   React.useEffect(() => () => {
     cancelConfirm()
     resetOverlays()
@@ -88,10 +89,10 @@ export function ManagePage({ view }: { view: ManageView }) {
   let content: React.ReactNode
   if (access === null) {
     content = (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={false}>
         <div className="ed-skel__bar" />
         {[0, 1, 2].map((i) => <div key={i} className="ed-skel__card ed-mg-skel__row" />)}
-      </div>
+      </Skeleton>
     )
   } else if (access === 'no') {
     content = <Forbidden />

@@ -668,7 +668,9 @@
       "state": {
         "error_title": "That did not work",
         "starting_title": "The service is still starting",
-        "starting_body": "It was tried several times. Wait a moment, then try again."
+        "starting_body": "It was tried several times. Wait a moment, then try again.",
+        "busy_title": "The source is busy",
+        "starting_note": "The service is still starting. Trying again …"
       },
       "forbidden": {
         "title": "You may not manage dashboards",
@@ -694,7 +696,8 @@
         "network": "The server cannot be reached. What you entered stays on this page.",
         "timeout": "The server did not answer in time.",
         "forbidden": "You lack the permission to manage dashboards.",
-        "invalid_body": "The request was malformed."
+        "invalid_body": "The request was malformed.",
+        "source_busy": "The source is busy right now. Try again in a moment."
       },
       "form": {
         "optional": "(optional)"
@@ -778,7 +781,9 @@
         "open_dashboard": "Open dashboard",
         "missing_title": "This document does not exist",
         "missing_body": "\"{{path}}\" is not in the source \"{{source}}\". It was deleted or the address is wrong.",
-        "to_documents": "To the document list"
+        "to_documents": "To the document list",
+        "state_rejected": "Rejected version",
+        "label_rejected": "Rejected version of {{path}}"
       },
       "banner": {
         "not_editable_title": "This document is not edited here",
@@ -788,12 +793,14 @@
         "readonly_next": "Check write access under \"Sources\"",
         "rejected_title_one": "The source delivers an invalid version ({{count}} error)",
         "rejected_title_other": "The source delivers an invalid version ({{count}} errors)",
-        "rejected_served": "The last valid revision {{n}} is still shown and served.",
+        "rejected_served": "The last valid revision {{n}} is still served.",
         "rejected_never": "There is no valid revision yet. The document is not served until the source delivers a valid text.",
         "rejected_lines": "The line numbers of these errors belong to the rejected text in the source, not to the one here.",
         "rejected_show": "Show the source's errors",
         "invalid_title": "Not saved",
-        "invalid_body": "The document has errors and the server stored nothing. The errors are listed on the right and marked in the text."
+        "invalid_body": "The document has errors and the server stored nothing. The errors are listed on the right and marked in the text.",
+        "writable_unknown": "Write access has not been checked yet. Whether saving works shows when you try.",
+        "writable_unknown_next": "Check under \"Sources\""
       },
       "issues": {
         "title": "Validation",
@@ -838,7 +845,10 @@
         "blocked_errors_other": "Fix the {{count}} errors first.",
         "blocked_size": "The text is longer than 128 KiB and will not be saved.",
         "blocked_conflict": "Choose above how to go on after the conflict.",
-        "blocked_viewing": "You are looking at an older revision. Go back to your text to save."
+        "blocked_viewing": "You are looking at an older revision. Go back to your text to save.",
+        "warnings_title_one": "Saved, with {{count}} note",
+        "warnings_title_other": "Saved, with {{count}} notes",
+        "warnings_body": "The document is valid and saved. These notes still apply:"
       },
       "failure": {
         "network_title": "Not saved, the server cannot be reached",
@@ -854,7 +864,9 @@
         "write_title": "Not saved, the source did not accept the change",
         "write": "The change could not be written to the source, with git for example it was not pushed. The previous revision stays valid and your text stays in the editor. Check write access under \"Sources\" and save again.",
         "other_title": "Not saved",
-        "other": "The server did not accept the change. Your text stays in the editor."
+        "other": "The server did not accept the change. Your text stays in the editor.",
+        "busy_title": "Not saved, the source is busy",
+        "busy": "Another instance is working on the source right now. Your text and your changes stay in the editor. Try again in a moment."
       },
       "conflict": {
         "title": "The document was changed in the meantime",
@@ -872,7 +884,8 @@
         "discard_body": "Your unsaved changes to \"{{path}}\" are lost. The editor then shows the current state from the server.",
         "discard_yes": "Discard and load",
         "gone_title": "The document was deleted in the meantime",
-        "gone_body": "Your text is still in the editor. If you save, the document is created again."
+        "gone_body": "Your text is still in the editor. If you save, the document is created again.",
+        "known": "Revision {{n}} was saved after you opened the document."
       },
       "revisions": {
         "title": "Revisions",
@@ -1094,6 +1107,52 @@
         "assign_link": "Open user management",
         "others": "If other sources, such as a git repository, carry their own access.yaml, you find it on the tab",
         "others_link": "Documents"
+      },
+      "issue": {
+        "yaml_syntax": "Not valid YAML. Check the indentation, colons and quotes at this spot.",
+        "unsupported": "This YAML feature is not allowed (anchors, aliases, tags). Write the value out.",
+        "duplicate_key": "This key appears twice in the same block. Remove one of them.",
+        "too_large": "The document is too large (128 KiB at most). Shorten it.",
+        "empty": "The document is empty. Write its content.",
+        "type": "The value has the wrong type, for example text instead of a number or a list instead of a single value.",
+        "required": "A required field is missing. Add it here.",
+        "unknown_key": "The document does not know this key here. A typo, perhaps?",
+        "unknown_type": "There is no such card type. Check the spelling.",
+        "unknown_feature": "There is no such feature. Check the spelling.",
+        "enum": "This value is not allowed here. Use one of the allowed values.",
+        "const": "Only one fixed value is allowed here.",
+        "range": "The number is outside the allowed range.",
+        "length": "The text is too short or too long.",
+        "pattern": "The text does not have the expected form, for example it contains characters that are not allowed.",
+        "min_items": "The list has too few entries.",
+        "max_items": "The list has too many entries.",
+        "one_of": "The value matches none of the allowed forms, or more than one.",
+        "entity": "This entity is invalid. Check the spelling of the id.",
+        "duplicate": "This id or entry appears more than once. Give every id only once.",
+        "reference": "The reference points to something that does not exist in the document. Check the id.",
+        "forbidden": "This is not allowed here. Remove the entry.",
+        "too_many_errors": "There are more errors that are not listed here. Fix the ones shown first.",
+        "permission_undeclared": "No access.yaml declares this permission. This is a note, not an error: the plugin creates the permission automatically with a generated name."
+      },
+      "rejected": {
+        "marker": "Rejected version from the source",
+        "marker_note": "This text is invalid and is not served. The reported errors and the marks in the margin belong to exactly this text.",
+        "unavailable": "Text not available",
+        "unavailable_body": "The rejected text is no longer there, only the error messages are stored.",
+        "refetch": "Fetch the source again",
+        "refetching": "Fetching …",
+        "refetched": "Source fetched.",
+        "refetched_dirty": "Source fetched. Your changes stay in the editor.",
+        "switch_valid": "Show valid revision {{n}}",
+        "switch_rejected": "Show the rejected version",
+        "switch_title": "Discard changes?",
+        "switch_body": "Your unsaved changes to \"{{path}}\" are lost when you switch the version.",
+        "switch_yes": "Discard and switch"
+      },
+      "loader": {
+        "loading": "Loading management …",
+        "error_title": "Management could not be loaded",
+        "error_body": "Part of the page did not arrive. Check the connection and try again. Your dashboards are not affected."
       }
     }
   }

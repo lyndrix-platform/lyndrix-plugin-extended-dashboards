@@ -10,7 +10,7 @@ import { useRemote } from './hooks'
 import { MIcon } from './icons'
 import { ACCESS_FILE } from './names'
 import { buildTemplate } from './templates'
-import { LoadError, ViewLink, useNumber } from './ui'
+import { LoadError, ViewLink, useNumber, Skeleton } from './ui'
 
 const KNOWN_PROBLEMS = new Set([
   'source_without_model', 'invalid_id', 'reserved_permission', 'permission_conflict', 'invalid_label', 'invalid_description',
@@ -175,12 +175,12 @@ export function AccessTab() {
   if (!stored) {
     if (remote.error) return <LoadError error={remote.error} starting={remote.starting} onRetry={remote.reload} />
     return (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={remote.starting}>
         <div className="ed-mg-edgrid">
           <div className="ed-skel__card ed-mg-skel__editor" />
           <div className="ed-skel__card ed-mg-skel__side" />
         </div>
-      </div>
+      </Skeleton>
     )
   }
   const empty = stored.revision === 0 && !stored.content

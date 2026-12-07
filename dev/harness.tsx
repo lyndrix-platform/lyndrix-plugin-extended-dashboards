@@ -55,7 +55,8 @@ async function boot() {
 
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = '/ui_bundle.js'
+    // The version query is kept on purpose: the bundle derives the management chunk's address from this one.
+    script.src = '/ui_bundle.js?v=preview'
     script.onload = () => resolve()
     script.onerror = () => reject(new Error('ui_bundle.js not found — run `npm run build`'))
     document.head.appendChild(script)

@@ -283,7 +283,7 @@ entrypoint.py            Manifest, setup(), teardown(), health()
 app/model/               catalog.py (Positivlisten), config.py (YAML → Pydantic), models.py, database.py
 app/logic/               ha_client.py, state.py, stream.py, tickets.py, actions.py, repository.py, demo.py, service.py
 app/api/router.py        alle Routen, je Route eine Berechtigung
-app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js
+app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js und ui_manage.js (Verwaltung, wird bei Bedarf geladen)
 locales/                 extended_dashboards.en.json (Quelle), extended_dashboards.de.json
 examples/                dashboard.example.yaml (erfunden)
 dev/                     lokale Vorschau ohne Core und ohne Home Assistant
@@ -355,7 +355,15 @@ Die Zielgeräte sind zwei ältere 10-Zoll-Tablets. Daraus folgen Regeln, die bei
   der Shell über einen kleinen Ersatz für `react/jsx-runtime` (`lib/jsx-runtime.ts`), es kommt keine zweite
   React-Kopie ins Bundle.
 - Feste Bühne von 1280 × 800, die als Ganzes skaliert wird; lange Texte werden mit „…“ gekürzt, nichts bricht um.
-- **Bundle-Budget: 120 KB gzip.** Aktuell rund 98 KB. `npm run size` bricht ab, wenn das Budget überschritten ist.
+- **Die Verwaltung ist eine zweite Datei.** `ui_manage.js` (Dokumente, Editor, Quellen, Rechte) wird erst geladen,
+  wenn `?manage=1` geöffnet wird; die Wandtablets laden und parsen sie nie. Der Loader im Hauptbündel
+  (`dash/entry/loader.tsx`) leitet die Adresse aus der eigenen Script-Adresse ab (`document.currentScript.src`,
+  beim Auswerten festgehalten, `?v=` bleibt erhalten) und lädt die Datei einmal je Seite; schlägt das fehl, gibt es
+  einen Fehlerzustand mit „Erneut versuchen“. API-Client, Stores, Sheet und Icons kommen aus dem Hauptbündel
+  (ein globales Objekt, `dash/entry/expose.ts`), nicht doppelt.
+- **Bundle-Budgets:** `ui_bundle.js` 120 KB gzip (aktuell rund 101 KB), `ui_manage.js` 40 KB gzip (aktuell rund 30 KB).
+  `npm run size` bricht ab, wenn eines überschritten ist. `npm run build` baut beide Dateien; beide sind
+  eingecheckte Build-Ausgaben.
 
 Zeit bis zur ersten Anzeige, Bildrate beim Öffnen des Popups und CPU-Last von Fully im Leerlauf sind noch am
 Gerät zu messen.
@@ -371,7 +379,7 @@ ruff check . && black --check . && mypy
 # Oberfläche
 npm install
 npm run typecheck
-npm run build               # schreibt app/ui/static/ui_bundle.js (wird mit eingecheckt)
+npm run build               # schreibt app/ui/static/ui_bundle.js und ui_manage.js (werden mit eingecheckt)
 npm run size
 
 # Vorschau ohne Core und ohne Home Assistant (nur auf dem eigenen Rechner erreichbar)

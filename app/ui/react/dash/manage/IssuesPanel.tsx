@@ -4,6 +4,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocIssue, ValidateBody } from '../types'
 import { MIcon } from './icons'
+import { IssueText } from './IssueText'
 import { severityOf, splitIssues } from './issues'
 import { useNumber } from './ui'
 
@@ -33,9 +34,9 @@ function IssueRow({ issue, onJump }: { issue: DocIssue; onJump: (issue: DocIssue
         <MIcon name={severity === 'error' ? 'error_shape' : 'warning_shape'} size={16} />
       </span>
       <span className="ed-mg-issue__text">
-        <span className="ed-mg-issue__msg">
+        <span className="ed-mg-issue__msgwrap">
           <span className="ed-mg-sr">{t(severity === 'error' ? 'dash.manage.issues.error' : 'dash.manage.issues.warning')}: </span>
-          {issue.message}
+          <IssueText issue={issue} />
         </span>
         <span className="ed-mg-issue__meta">
           <span className="ed-num">{place}</span>

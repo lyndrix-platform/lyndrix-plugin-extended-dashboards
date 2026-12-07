@@ -21,6 +21,17 @@ for screenshots — not a way to run the plugin for real.
     add &as=viewer                 browse as a user who may only look (cookie, stays until &as=manager)
     add &theme=light  &lang=en     light tokens, English texts
     POST /dev/host-state/light.kitchen?state=off     change a demo entity of the new runtime
+
+Document API states to look at (the answers are the real backend's):
+    - a git source stays "never checked" (writable null) until "check write access" runs;
+    - kaputt.yaml (git) is refused on sync and delivers its text as rejected_content; after
+      POST /dev/checkout-change/kaputt.yaml the checkout differs from the refused text: no text is available;
+    - POST /dev/git-break/garage.yaml makes the "remote" garage.yaml invalid, POST /dev/git-fix/garage.yaml
+      repairs it; after a sync garage.yaml has a valid revision and a refused text at once;
+    - POST /dev/busy?count=N lets the next N requests to documents/sources answer 503 source_busy (simulated).
+The management UI is a second file, /ui_manage.js, loaded when ?manage=1 opens (like the shell serves
+.../static/ui_manage.js next to ui_bundle.js). POST /dev/chunk-fail?count=N makes the next N requests for it fail,
+to look at the loading error and its retry.
 """
 
 from __future__ import annotations
@@ -28,6 +39,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextvars
+import json
 import logging
 import os
 import shutil
@@ -72,6 +84,8 @@ from tests.host_support import GROUPS, USERS, HostCtx, checker_for, groups_for, 
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 BUNDLE = REPO_ROOT / "app" / "ui" / "static" / "ui_bundle.js"
+# The management UI: a second file the main bundle fetches on demand, from the folder it was loaded from.
+MANAGE_CHUNK = REPO_ROOT / "app" / "ui" / "static" / "ui_manage.js"
 HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
@@ -247,6 +261,7 @@ class PreviewGit:
             "id: kaputt\ntitle: Kaputt\nviews:\n  - id: main\n    title: X\n    cards:\n      - {type: no_such_card}\n",
             encoding="utf-8",
         )
+        (self.remote / "kaputt-notext.yaml").write_text((self.remote / "kaputt.yaml").read_text(encoding="utf-8"), encoding="utf-8")
         for topic in ("git:sync", "git:commit_push", "git:check_write"):
             ctx.subscribe(topic)(lambda payload, topic=topic: self.handle(topic, payload))
 
@@ -290,6 +305,36 @@ class PreviewHostCtx(HostCtx):
         return True
 
 
+GOOD_GARAGE = (
+    "id: garage\ntitle: Garage\ndefaults: {connector: demo}\nviews:\n  - id: main\n    title: Garage\n"
+    "    cards:\n      - {type: light, id: tor, name: Tor, entity: light.garage}\n"
+)
+
+
+class PreviewBusy:
+    """Makes the next N requests to the documents and sources routes answer `503 source_busy`.
+
+    The real backend answers that when another instance holds the source; one preview process never does,
+    so `POST /dev/busy?count=N` stands in for it. Everything else of the document API (writable null,
+    rejected_content, level, warnings, error.current) is the real backend's answer.
+    """
+
+    def __init__(self, app, busy: dict[str, int]) -> None:
+        self.app, self.busy = app, busy
+
+    async def __call__(self, scope, receive, send) -> None:
+        path = scope.get("path", "")
+        base = f"/api/plugins/{PLUGIN_ID}"
+        routed = scope["type"] == "http" and any(path.startswith(f"{base}/{r}") for r in ("documents", "sources"))
+        if routed and self.busy["count"] > 0 and not path.endswith("/documents/validate"):
+            self.busy["count"] -= 1
+            payload = json.dumps({"error": {"code": "source_busy", "message": "another instance is working on the source"}}).encode()
+            await send({"type": "http.response.start", "status": 503, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]})
+            await send({"type": "http.response.body", "body": payload})
+            return
+        await self.app(scope, receive, send)
+
+
 PREVIEW_NOTIFY_TOKEN = "preview-notify-token-not-real"  # noqa: S105 — local preview only, not a secret
 
 
@@ -312,7 +357,8 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     # The new runtime: sources, the dashboard host and the built-in demo connector.
     git_base = Path(os.environ.setdefault("GIT_STORAGE_DIR", tempfile.mkdtemp(prefix="edash-preview-git-")))
     ctx = PreviewHostCtx(MemoryBus(), {"demo_connector": "true"})
-    PreviewGit(ctx, git_base)
+    git = PreviewGit(ctx, git_base)
+    busy = {"count": 0}
     sources = SourcesService(Catalog(CardRegistry.builtin()))
     sources.set_context(ctx)
     router_module.sources_service = sources
@@ -357,6 +403,7 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     app = FastAPI(lifespan=lifespan)
     app.state = PreviewState()  # type: ignore[assignment]
     app.add_middleware(UserFromCookie, default=ROLE_USER[role])
+    app.add_middleware(PreviewBusy, busy=busy)
     app.include_router(build_plugin_router(service, host), prefix=f"/api/plugins/{PLUGIN_ID}")
     if jarvis is not None:
         app.include_router(jarvis.router())
@@ -379,6 +426,40 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         attrs = {"brightness": brightness} if brightness is not None else {}
         demo.change("default", entity_id, state, **attrs)
         return {"entity_id": entity_id, "state": state}
+
+    @app.post("/dev/busy")
+    async def set_busy(count: int = 1) -> dict:
+        """The next `count` requests to the documents and sources routes answer 503 source_busy."""
+        busy["count"] = max(0, count)
+        return busy
+
+    @app.post("/dev/git-break/{name}")
+    async def git_break(name: str) -> dict:
+        """Make a file of the simulated remote invalid (the next sync refuses it)."""
+        file = git.remote / name
+        if not file.is_file():
+            raise HTTPException(status_code=404)
+        file.write_text(file.read_text(encoding="utf-8").replace("type: light", "type: no_such_card") + "unknown_top: [\n", encoding="utf-8")
+        return {"broken": name}
+
+    @app.post("/dev/checkout-change/{name}")
+    async def checkout_change(name: str) -> dict:
+        """Change a file in the checkouts after the last sync: a refused document then has no readable text
+        (rejected_hash set, rejected_content null) until the source is fetched again."""
+        changed = []
+        for file in git.base.glob(f"*/{name}"):
+            file.write_text(file.read_text(encoding="utf-8") + "# changed after the sync\n", encoding="utf-8")
+            changed.append(str(file.parent.name))
+        if not changed:
+            raise HTTPException(status_code=404)
+        return {"changed": changed}
+
+    @app.post("/dev/git-fix/{name}")
+    async def git_fix(name: str) -> dict:
+        if name != "garage.yaml":
+            raise HTTPException(status_code=404)
+        (git.remote / name).write_text(GOOD_GARAGE, encoding="utf-8")
+        return {"fixed": name}
 
     @app.get("/", response_class=HTMLResponse)
     async def page(request: Request) -> HTMLResponse:
@@ -404,6 +485,23 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         if not BUNDLE.exists():
             raise HTTPException(status_code=404, detail="Run `npm run build` first.")
         return FileResponse(BUNDLE, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    chunk_fail = {"count": 0}
+
+    @app.post("/dev/chunk-fail")
+    async def set_chunk_fail(count: int = 1) -> dict:
+        """The next `count` requests for ui_manage.js answer 503."""
+        chunk_fail["count"] = max(0, count)
+        return chunk_fail
+
+    @app.get("/ui_manage.js")
+    async def manage_chunk() -> FileResponse:
+        if chunk_fail["count"] > 0:
+            chunk_fail["count"] -= 1
+            raise HTTPException(status_code=503, detail="simulated failure")
+        if not MANAGE_CHUNK.exists():
+            raise HTTPException(status_code=404, detail="Run `npm run build` first.")
+        return FileResponse(MANAGE_CHUNK, media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
     @app.get("/locales/{locale}.json")
     async def locale(locale: str) -> FileResponse:

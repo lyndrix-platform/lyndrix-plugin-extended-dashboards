@@ -47,3 +47,11 @@ test('German keeps real umlauts and avoids the banned phrasing', () => {
   assert.ok(!/erfolgreich/i.test(text))
   assert.ok(!/!/.test(text))
 })
+
+test('German addresses the user with "du": no Sie/Ihr/Ihnen anywhere', () => {
+  const walk = (v: unknown, path: string) => {
+    if (typeof v === 'string') assert.ok(!/\b(Sie|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres|Ihnen)\b/.test(v), `${path} uses the formal address: ${v}`)
+    else if (v && typeof v === 'object') for (const [k, c] of Object.entries(v)) walk(c, `${path}.${k}`)
+  }
+  walk(load('de'), 'de')
+})
