@@ -619,6 +619,15 @@
       "forbidden_title": "No access to dashboards",
       "forbidden_body": "You lack the read permission for this plugin. Ask an administrator to grant it.",
       "error_title": "The dashboards could not be loaded"
+    },
+    "house": {
+      "quick": {
+        "title": "Quick access"
+      },
+      "away": {
+        "step_ok": "done",
+        "step_failed": "failed"
+      }
     }
   }
 }

@@ -7,14 +7,28 @@
 // A type missing here (and in a loaded card bundle) shows the "not available
 // yet" placeholder.
 import type { CardDefinition } from '../contract'
+import { allLights } from './all-lights'
 import { clock } from './clock'
+import { covers } from './covers'
+import { devices } from './devices'
+import { energy } from './energy'
 import { entities } from './entities'
 import { light } from './light'
+import { media } from './media'
+import { quick } from './quick'
 import { sensor } from './sensor'
+import { vacuum } from './vacuum'
 
 export const builtinCards: Record<string, CardDefinition> = {
+  'all-lights': allLights,
   clock,
+  covers,
+  devices,
+  energy,
   entities,
   light,
+  media,
+  quick,
   sensor,
+  vacuum,
 }

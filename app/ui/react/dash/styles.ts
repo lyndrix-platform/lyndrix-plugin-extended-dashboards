@@ -2,5 +2,6 @@
 // injected once (pages/useStyle.ts). One line per file: a card group adds its
 // own `cards/<group>.css` here instead of growing dash.css.
 import base from './dash.css?inline'
+import house from './cards/house.css?inline'
 
-export const styles: string = [base].join('\n')
+export const styles: string = [base, house].join('\n')
