@@ -515,6 +515,20 @@ def test_away_with_the_connector_gone_counts_everything_unknown(api):
     assert len(body["openings"]) == 2 and {s["error"]["code"] for s in body["steps"]} == {"connector_unavailable"}
 
 
+def test_away_with_a_broken_check_asks_instead_of_failing(api, monkeypatch):
+    with_openings(api)
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("dummy defect")
+
+    monkeypatch.setattr(api.host.runtime, "states", broken)
+    response = away(api)
+    assert response.status_code == 409
+    assert {o["state"] for o in error_of(response)["openings"]} == {"unknown"}
+    assert api.bus.topics("dash:call") == []
+    assert away(api, confirmed=True).status_code == 200
+
+
 def test_away_without_the_state_capability_counts_everything_unknown(api):
     class Stateless(DemoConnector):
         def hello_payload(self):

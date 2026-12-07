@@ -95,7 +95,7 @@ async def check_openings(
     runtime: ConnectorRuntime, scope: AccessScope, openings: list[Opening]
 ) -> list[dict[str, Any]]:
     """``[{entity, name?, state: open|unknown}]`` in configured order; closed
-    contacts are left out. Never raises ``ConnectorError``."""
+    contacts are left out. Never raises: whatever goes wrong counts as unknown."""
     batches: list[tuple[str, list[str]]] = []
     grouped: dict[str, list[str]] = {}
     for opening in openings:
@@ -111,6 +111,9 @@ async def check_openings(
             states = await runtime.states(scope, connector, ids)
         except ConnectorError as exc:
             log.info(f"Extended Dashboards: window check on '{connector}' failed ({exc.code}) - counted as unknown")
+            return {}
+        except Exception as exc:  # a defect here must force the confirmation, not block leaving
+            log.warning(f"Extended Dashboards: window check on '{connector}' broke ({type(exc).__name__})")
             return {}
         return {f"{connector}/{entity_id}": state for entity_id, state in states.items()}
 
