@@ -669,7 +669,8 @@
         "error_title": "Das hat nicht geklappt",
         "starting_title": "Der Dienst startet noch",
         "starting_body": "Es wurde mehrfach versucht. Warte einen Moment und versuche es dann erneut.",
-        "busy_title": "Die Quelle ist beschäftigt"
+        "busy_title": "Die Quelle ist beschäftigt",
+        "starting_note": "Der Dienst startet noch. Neuer Versuch …"
       },
       "forbidden": {
         "title": "Du darfst Dashboards nicht verwalten",

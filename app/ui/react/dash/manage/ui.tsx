@@ -71,15 +71,26 @@ export function StateBlock({ icon, title, children, tone, role = 'status' }: { i
 
 export { errorKey }
 
+/** The loading placeholder: bars for the eye, one line for a screen reader, and a note while the host is starting. */
+export function Skeleton({ starting, children }: { starting?: boolean; children: React.ReactNode }) {
+  const { t } = useTranslation('extended_dashboards')
+  return (
+    <div className="ed-mg-skel" role="status">
+      <span className="ed-mg-sr">{t('dash.common.loading')}</span>
+      {starting && <p className="ed-mg-quiet ed-mg-startnote">{t('dash.manage.state.starting_note')}</p>}
+      <div className="ed-mg-skel__body" aria-hidden="true">{children}</div>
+    </div>
+  )
+}
+
 /** A failed load: forbidden, starting up, or trouble, with the next step. */
-export function LoadError({ error, starting, onRetry, back }: { error: DashApiError; starting?: boolean; onRetry: () => void; back?: React.ReactNode }) {
+export function LoadError({ error, onRetry, back }: { error: DashApiError; starting?: boolean; onRetry: () => void; back?: React.ReactNode }) {
   const { t } = useTranslation('extended_dashboards')
   if (error.status === 403 || error.status === 401) return <Forbidden />
   const icon = error.status === 0 ? 'wifi_off' : 'error'
   return (
     <StateBlock icon={icon} title={t(error.code === 'not_ready' ? 'dash.manage.state.starting_title' : error.code === 'source_busy' ? 'dash.manage.state.busy_title' : 'dash.manage.state.error_title')} tone="error" role="alert">
-      <p>{t(errorKey(error))}</p>
-      {starting && <p>{t('dash.manage.state.starting_body')}</p>}
+      <p>{t(error.code === 'not_ready' ? 'dash.manage.state.starting_body' : errorKey(error))}</p>
       <div className="ed-mg-actions ed-mg-actions--center">
         <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={onRetry}>{t('dash.common.retry')}</button>
         {back}

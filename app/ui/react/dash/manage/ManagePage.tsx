@@ -14,7 +14,7 @@ import { EditorPage } from './EditorPage'
 import { useManageStyle } from './manageStyle'
 import { NewDocument } from './NewDocument'
 import { SourcesTab } from './SourcesTab'
-import { ConfirmHost, Forbidden, SearchLink, ViewLink, cancelConfirm } from './ui'
+import { ConfirmHost, Forbidden, SearchLink, ViewLink, cancelConfirm, Skeleton } from './ui'
 import { MIcon } from './icons'
 
 const TABS: { id: ManageTab; key: string }[] = [
@@ -89,10 +89,10 @@ export function ManagePage({ view, access }: { view: ManageView; access: 'yes' |
   let content: React.ReactNode
   if (access === null) {
     content = (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={false}>
         <div className="ed-skel__bar" />
         {[0, 1, 2].map((i) => <div key={i} className="ed-skel__card ed-mg-skel__row" />)}
-      </div>
+      </Skeleton>
     )
   } else if (access === 'no') {
     content = <Forbidden />

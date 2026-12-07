@@ -669,7 +669,8 @@
         "error_title": "That did not work",
         "starting_title": "The service is still starting",
         "starting_body": "It was tried several times. Wait a moment, then try again.",
-        "busy_title": "The source is busy"
+        "busy_title": "The source is busy",
+        "starting_note": "The service is still starting. Trying again …"
       },
       "forbidden": {
         "title": "You may not manage dashboards",

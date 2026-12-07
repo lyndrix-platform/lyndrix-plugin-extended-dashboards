@@ -127,7 +127,8 @@
   gap: 8px;
   color: var(--ed-muted);
 }
-.ed-root .ed-mg-skel {
+.ed-root .ed-mg-skel,
+.ed-root .ed-mg-skel__body {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -473,16 +474,30 @@
   justify-content: flex-start;
   gap: 6px;
 }
-@container (min-width: 980px) {
+/* Middle widths: name, source and change time on one line, the state and the actions on the next. */
+@container (min-width: 640px) {
+  .ed-root .ed-mg-row {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ed-root .ed-mg-row .ed-mg-state-cell {
+    grid-column: 1;
+  }
   .ed-root .ed-mg-row__actions {
+    grid-column: 2 / 4;
     justify-content: flex-end;
-    flex-wrap: nowrap;
   }
 }
-@container (min-width: 980px) {
+@container (min-width: 1100px) {
   .ed-root .ed-mg-row {
-    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) 390px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) 280px;
     align-items: center;
+  }
+  .ed-root .ed-mg-row .ed-mg-state-cell {
+    grid-column: auto;
+  }
+  .ed-root .ed-mg-row__actions {
+    grid-column: auto;
+    flex-wrap: nowrap;
   }
 }
 

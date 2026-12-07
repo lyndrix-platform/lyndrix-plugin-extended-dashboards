@@ -17,7 +17,7 @@ import { countErrors, readIssues } from './issues'
 import { MIcon } from './icons'
 import { formatBytes } from './relTime'
 import { RevisionsPanel } from './RevisionsPanel'
-import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey } from './ui'
+import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, Skeleton } from './ui'
 import { YamlEditor } from './YamlEditor'
 import type { YamlEditorHandle } from './YamlEditor'
 
@@ -121,20 +121,20 @@ export function DocumentEditor(props: DocumentEditorProps) {
         />
       )
     }
-    return <EditorSkeleton />
+    return <EditorSkeleton starting={remote.starting} />
   }
   return <Session key={`${key}#${adopted?.epoch ?? 0}`} {...props} initial={doc} epochDoc={doc} adopt={(next) => setAdopted({ doc: next, epoch: (adopted?.epoch ?? 0) + 1 })} />
 }
 
-function EditorSkeleton() {
+function EditorSkeleton({ starting }: { starting: boolean }) {
   return (
-    <div className="ed-mg-skel" aria-hidden="true">
+    <Skeleton starting={starting}>
       <div className="ed-skel__bar" />
       <div className="ed-mg-edgrid">
         <div className="ed-skel__card ed-mg-skel__editor" />
         <div className="ed-skel__card ed-mg-skel__side" />
       </div>
-    </div>
+    </Skeleton>
   )
 }
 

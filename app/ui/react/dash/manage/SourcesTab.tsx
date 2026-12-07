@@ -10,7 +10,7 @@ import { IssueText } from './IssueText'
 import { MIcon } from './icons'
 import { countErrors, severityOf } from './issues'
 import { SourceSheet } from './SourceSheet'
-import { BusyButton, LoadError, Time, ViewLink, confirmAction, errorKey, useNumber } from './ui'
+import { BusyButton, LoadError, Time, ViewLink, confirmAction, errorKey, useNumber, Skeleton } from './ui'
 
 const RESTRICTED = 'the remote reported an error (details are shown to administrators)'
 
@@ -231,9 +231,9 @@ export function SourcesTab() {
   if (!sources) {
     if (remote.error) return <LoadError error={remote.error} starting={remote.starting} onRetry={remote.reload} />
     return (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={remote.starting}>
         {[0, 1].map((i) => <div key={i} className="ed-skel__card ed-mg-skel__source" />)}
-      </div>
+      </Skeleton>
     )
   }
 

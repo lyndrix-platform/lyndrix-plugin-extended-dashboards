@@ -12,7 +12,7 @@ import { ACCESS_FILE, checkDocumentName, suggestName } from './names'
 import type { NameProblem } from './names'
 import { buildTemplate, idFromFileName } from './templates'
 import type { TemplateId } from './templates'
-import { Field, LoadError, ViewLink } from './ui'
+import { Field, LoadError, ViewLink, Skeleton } from './ui'
 
 interface Loaded { sources: SourceItem[]; documents: DocListItem[] }
 
@@ -73,10 +73,10 @@ export function NewDocument() {
   if (!data) {
     if (remote.error) return <LoadError error={remote.error} starting={remote.starting} onRetry={remote.reload} back={back} />
     return (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={remote.starting}>
         <div className="ed-skel__bar" />
         <div className="ed-skel__card ed-mg-skel__form" />
-      </div>
+      </Skeleton>
     )
   }
 

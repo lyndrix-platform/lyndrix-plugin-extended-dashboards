@@ -8,7 +8,7 @@ import type { DashboardSummary, DocListItem, DocProblem, SourceItem } from '../t
 import { toApiError, useRemote } from './hooks'
 import { MIcon } from './icons'
 import { countErrors } from './issues'
-import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, useNumber } from './ui'
+import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, useNumber, Skeleton } from './ui'
 
 interface Loaded {
   documents: DocListItem[]
@@ -112,10 +112,10 @@ export function DocumentsTab() {
   if (!data) {
     if (remote.error) return <LoadError error={remote.error} starting={remote.starting} onRetry={remote.reload} />
     return (
-      <div className="ed-mg-skel" aria-hidden="true">
+      <Skeleton starting={remote.starting}>
         <div className="ed-mg-skel__filters"><div className="ed-skel__bar" /><div className="ed-skel__bar" /></div>
         {[0, 1, 2, 3].map((i) => <div key={i} className="ed-skel__card ed-mg-skel__row" />)}
-      </div>
+      </Skeleton>
     )
   }
 
