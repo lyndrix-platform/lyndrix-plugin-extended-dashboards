@@ -3,5 +3,6 @@
 // own `cards/<group>.css` here instead of growing dash.css.
 import base from './dash.css?inline'
 import header from './cards/header.css?inline'
+import room from './cards/room.css?inline'
 
-export const styles: string = [base, header].join('\n')
+export const styles: string = [base, header, room].join('\n')

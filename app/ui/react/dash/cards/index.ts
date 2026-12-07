@@ -13,6 +13,7 @@ import { light } from './light'
 import { modeSelect } from './mode-select'
 import { notices } from './notices'
 import { people } from './people'
+import { room } from './room'
 import { sensor } from './sensor'
 import { weather } from './weather'
 
@@ -23,6 +24,7 @@ export const builtinCards: Record<string, CardDefinition> = {
   'mode-select': modeSelect,
   notices,
   people,
+  room,
   sensor,
   weather,
 }
