@@ -132,7 +132,7 @@ test('relative time reads naturally in German and English', () => {
 test('older than 30 days the date is shown', () => {
   const now = 1_800_000_000
   const text = relativeTime(now - 40 * 86400, now, 'de')
-  assert.match(text, /\d{4}/)
+  assert.ok(/\d{4}/.test(text))
 })
 
 test('file sizes', () => {
@@ -140,4 +140,15 @@ test('file sizes', () => {
   assert.equal(formatBytes(2048, 'en'), '2 KiB')
   assert.equal(formatBytes(131072, 'de'), '128 KiB')
   assert.equal(formatBytes(1536, 'de'), '1,5 KiB')
+})
+
+// ─── comparison ──
+import { changedBlock } from '../app/ui/react/dash/manage/diff'
+
+test('changedBlock finds the differing lines by trimming start and end', () => {
+  assert.equal(changedBlock('a\nb', 'a\nb'), null)
+  assert.deepEqual(changedBlock('a\nb\nc\nd', 'a\nX\nY\nd'), { a: { from: 2, to: 3 }, b: { from: 2, to: 3 } })
+  assert.deepEqual(changedBlock('a\nb\nc', 'a\nc'), { a: { from: 2, to: 2 }, b: null })
+  assert.deepEqual(changedBlock('a\nc', 'a\nb\nc'), { a: null, b: { from: 2, to: 2 } })
+  assert.deepEqual(changedBlock('', 'a'), { a: { from: 1, to: 1 }, b: { from: 1, to: 1 } })
 })
