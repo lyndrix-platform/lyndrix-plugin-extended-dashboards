@@ -119,3 +119,12 @@ test('a broken entity id (bad_entity) is not retried; everything else keeps the 
   assert.equal(isPermanent(failureOf([bad, bad], 'm')), true)
   assert.equal(isPermanent(failureOf([bad, down], 'm')), false)
 })
+
+test('scroll edges: which side of a list hides more', async () => {
+  const { edgesOf } = await import('../app/ui/react/dash/cards/side/scrollEdges')
+  assert.equal(edgesOf(0, 85, 85), 'none')
+  assert.equal(edgesOf(0, 85, 198), 'below')
+  assert.equal(edgesOf(40, 85, 198), 'both')
+  assert.equal(edgesOf(113, 85, 198), 'above')
+  assert.equal(edgesOf(0, 85, 86), 'none')
+})

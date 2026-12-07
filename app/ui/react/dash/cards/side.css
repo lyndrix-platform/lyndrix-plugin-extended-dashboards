@@ -241,10 +241,34 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* In a cell that is too small for the list and the presets (grid, 4 x 2) the list's edge fades instead of cutting a row. */
+/* A grid cell too small for the list and the presets (4 x 3 with two timers): the list scrolls and a soft fade
+   marks the edge that hides more (set from the scroll position, so a list that fits has no fade at all). */
+.ed-root.ed-root--grid .ed-tm__list[data-edges='below'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+.ed-root.ed-root--grid .ed-tm__list[data-edges='above'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px);
+}
+.ed-root.ed-root--grid .ed-tm__list[data-edges='both'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+}
+/* Grid cells are short (4 x 3): tighter rows, so two timers fit without scrolling. The close button keeps its 44 px hit area. */
+.ed-root.ed-root--grid .ed-tm__row {
+  padding: 4px 0;
+}
+.ed-root.ed-root--grid .ed-tm__x {
+  margin-top: -7px;
+  margin-bottom: -7px;
+}
+/* the button's overhang below the last row would count as scrollable overflow */
 .ed-root.ed-root--grid .ed-tm__list {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  padding-bottom: 4px;
+}
+.ed-root.ed-root--grid .ed-tm__list:empty {
+  padding: 0;
 }
 .ed-root .ed-tm__row {
   display: flex;
