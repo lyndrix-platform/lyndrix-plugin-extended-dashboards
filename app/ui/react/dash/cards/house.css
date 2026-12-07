@@ -648,6 +648,22 @@
   max-height: calc(100% - 24px);
   overflow-y: auto;
 }
+.ed-root .ed-away__warn {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--ed-warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ed-warn) 35%, transparent);
+}
+.ed-root .ed-away__warn svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ed-warn-text, var(--ed-warn));
+}
 .ed-root .ed-away__steps {
   margin: 8px 0 0;
   padding-left: 20px;

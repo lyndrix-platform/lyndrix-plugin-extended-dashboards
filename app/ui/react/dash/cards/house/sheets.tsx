@@ -6,6 +6,8 @@ import { toastError } from '../../actions'
 import { dashApi } from '../../api'
 import { isUnavailable, nameOf } from '../../format'
 import { call, canDo, closeSheet, Icon, openSheet, query, toast, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { useOpenings, useSafety } from '../../features/safety'
+import { entityStore } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
 import { useDialog } from '../../ui/useDialog'
 import { useWords } from '../../useWords'
@@ -173,13 +175,25 @@ export const openGuests = (dashboard: DashboardApi): void => openSheet(() => <Gu
 
 // ─── Everybody out ───────────────────────────────────────────────────────────
 
+/** `features.away.check_openings` (default true). */
+const checkOpenings = (away: unknown): boolean =>
+  !(typeof away === 'object' && away !== null && (away as { check_openings?: unknown }).check_openings === false)
+
 function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
   const { t } = useWords()
   const linkOpen = useLinkOpen()
   const dialog = React.useRef<HTMLDivElement>(null)
   useDialog(dialog, closeSheet)
   const steps = awayStepsOf(dashboard.features.away)
-  // SAFETY-OPENINGS: warn about open windows before leaving
+  // Names of the windows and doors open right now, read once when the dialog opens
+  // (a list that changes under the finger is worse), unless the away block opts out.
+  const safety = useSafety(dashboard.features)
+  const openNow = useOpenings(dashboard.features)
+  const [open] = React.useState(() =>
+    checkOpenings(dashboard.features.away)
+      ? openNow.map((id) => safety?.openings.find((o) => o.entity === id)?.name ?? nameOf(id, entityStore.get(id)))
+      : [],
+  )
   const [running, setRunning] = React.useState(false)
   const [results, setResults] = React.useState<AwayStepResult[] | null>(null)
 
@@ -210,6 +224,12 @@ function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
       <div className="ed-scrim" onClick={closeSheet} />
       <div ref={dialog} className="ed-dialog ed-away" role="alertdialog" aria-modal="true" aria-labelledby="ed-away-title" tabIndex={-1}>
         <h3 id="ed-away-title">{t('away.title')}</h3>
+        {!results && open.length > 0 && (
+          <div className="ed-away__warn" role="status">
+            <Icon name="warning" size={20} />
+            <span>{t('away.open', { names: open.join(', '), count: open.length })}</span>
+          </div>
+        )}
         <p>{results ? t('away.partly', { count: results.filter((step) => !step.ok).length }) : t('away.body')}</p>
         <ul className={`ed-away__steps${results ? ' is-result' : ''}`}>
           {(results ?? steps).map((step) => {
