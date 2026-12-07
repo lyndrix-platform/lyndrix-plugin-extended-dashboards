@@ -655,6 +655,13 @@
   border-radius: var(--ed-radius);
   background: color-mix(in srgb, var(--ed-acc) 8%, transparent);
 }
+.ed-root .ed-mg-viewing--rejected {
+  border-color: color-mix(in srgb, var(--ed-warn) 50%, transparent);
+  background: color-mix(in srgb, var(--ed-warn) 9%, transparent);
+}
+.ed-root .ed-mg-viewing--rejected > svg {
+  color: var(--ed-mg-warn-text);
+}
 .ed-root .ed-mg-viewing > span {
   flex: 1 1 200px;
 }
@@ -890,6 +897,35 @@
 }
 .ed-root .ed-mg-issue__msg {
   overflow-wrap: anywhere;
+}
+.ed-root .ed-mg-issue__msgwrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ed-root .ed-mg-issue__detail {
+  color: var(--ed-muted);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-mg-plain .ed-mg-issue__detail {
+  display: block;
+}
+.ed-root .ed-mg-issue__headline {
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-mg-writehint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--ed-muted);
+  font-size: 0.92em;
+}
+.ed-root .ed-mg-writehint > svg {
+  margin-top: 3px;
+  flex: none;
 }
 .ed-root .ed-mg-issue__meta {
   display: flex;

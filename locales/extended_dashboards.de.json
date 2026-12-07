@@ -668,7 +668,8 @@
       "state": {
         "error_title": "Das hat nicht geklappt",
         "starting_title": "Der Dienst startet noch",
-        "starting_body": "Es wurde mehrfach versucht. Warte einen Moment und versuche es dann erneut."
+        "starting_body": "Es wurde mehrfach versucht. Warte einen Moment und versuche es dann erneut.",
+        "busy_title": "Die Quelle ist beschäftigt"
       },
       "forbidden": {
         "title": "Du darfst Dashboards nicht verwalten",
@@ -694,7 +695,8 @@
         "network": "Der Server ist nicht erreichbar. Deine Eingaben bleiben auf dieser Seite erhalten.",
         "timeout": "Der Server hat nicht rechtzeitig geantwortet.",
         "forbidden": "Dafür fehlt dir das Recht, Dashboards zu verwalten.",
-        "invalid_body": "Die Anfrage war fehlerhaft."
+        "invalid_body": "Die Anfrage war fehlerhaft.",
+        "source_busy": "Die Quelle ist gerade beschäftigt. Gleich noch einmal versuchen."
       },
       "form": {
         "optional": "(optional)"
@@ -778,7 +780,9 @@
         "open_dashboard": "Dashboard öffnen",
         "missing_title": "Dieses Dokument gibt es nicht",
         "missing_body": "„{{path}}“ ist in der Quelle „{{source}}“ nicht vorhanden. Es wurde gelöscht oder die Adresse ist falsch.",
-        "to_documents": "Zur Dokumentenliste"
+        "to_documents": "Zur Dokumentenliste",
+        "state_rejected": "Abgelehnte Fassung",
+        "label_rejected": "Abgelehnte Fassung von {{path}}"
       },
       "banner": {
         "not_editable_title": "Dieses Dokument wird hier nicht bearbeitet",
@@ -788,12 +792,14 @@
         "readonly_next": "Schreibzugriff unter „Quellen“ prüfen",
         "rejected_title_one": "Die Quelle liefert eine ungültige Fassung ({{count}} Fehler)",
         "rejected_title_other": "Die Quelle liefert eine ungültige Fassung ({{count}} Fehler)",
-        "rejected_served": "Gezeigt und ausgeliefert wird weiter die letzte gültige Revision {{n}}.",
+        "rejected_served": "Ausgeliefert wird weiter die letzte gültige Revision {{n}}.",
         "rejected_never": "Es gibt noch keine gültige Revision. Das Dokument wird nicht ausgeliefert, bis die Quelle einen gültigen Text liefert.",
         "rejected_lines": "Die Zeilennummern der Fehler gehören zum abgelehnten Text in der Quelle, nicht zu dem hier.",
         "rejected_show": "Fehler der Quelle anzeigen",
         "invalid_title": "Nicht gespeichert",
-        "invalid_body": "Das Dokument hat Fehler, der Server hat nichts gespeichert. Die Fehler stehen rechts und sind im Text markiert."
+        "invalid_body": "Das Dokument hat Fehler, der Server hat nichts gespeichert. Die Fehler stehen rechts und sind im Text markiert.",
+        "writable_unknown": "Schreibzugriff noch nicht geprüft. Ob das Speichern klappt, zeigt sich beim Versuch.",
+        "writable_unknown_next": "Unter „Quellen“ prüfen"
       },
       "issues": {
         "title": "Prüfung",
@@ -838,7 +844,10 @@
         "blocked_errors_other": "Behebe zuerst die {{count}} Fehler.",
         "blocked_size": "Der Text ist länger als 128 KiB und wird nicht gespeichert.",
         "blocked_conflict": "Wähle oben, wie es nach dem Konflikt weitergeht.",
-        "blocked_viewing": "Du siehst gerade eine ältere Revision. Kehre zu deinem Text zurück, um zu speichern."
+        "blocked_viewing": "Du siehst gerade eine ältere Revision. Kehre zu deinem Text zurück, um zu speichern.",
+        "warnings_title_one": "Gespeichert, mit {{count}} Hinweis",
+        "warnings_title_other": "Gespeichert, mit {{count}} Hinweisen",
+        "warnings_body": "Das Dokument ist gültig und gespeichert. Diese Hinweise gelten trotzdem:"
       },
       "failure": {
         "network_title": "Nicht gespeichert, der Server ist nicht erreichbar",
@@ -854,7 +863,9 @@
         "write_title": "Nicht gespeichert, die Quelle hat die Änderung nicht angenommen",
         "write": "Die Änderung konnte nicht in die Quelle geschrieben werden, bei Git zum Beispiel nicht gepusht. Die bisherige Revision bleibt gültig, dein Text bleibt im Editor. Prüfe unter „Quellen“ den Schreibzugriff und speichere erneut.",
         "other_title": "Nicht gespeichert",
-        "other": "Der Server hat die Änderung nicht angenommen. Dein Text bleibt im Editor."
+        "other": "Der Server hat die Änderung nicht angenommen. Dein Text bleibt im Editor.",
+        "busy_title": "Nicht gespeichert, die Quelle ist beschäftigt",
+        "busy": "Eine andere Instanz arbeitet gerade an der Quelle. Dein Text und deine Änderungen bleiben im Editor. Gleich noch einmal versuchen."
       },
       "conflict": {
         "title": "Das Dokument wurde inzwischen geändert",
@@ -872,7 +883,8 @@
         "discard_body": "Deine ungespeicherten Änderungen an „{{path}}“ gehen verloren. Der Editor zeigt danach den aktuellen Stand vom Server.",
         "discard_yes": "Verwerfen und laden",
         "gone_title": "Das Dokument wurde inzwischen gelöscht",
-        "gone_body": "Dein Text steht noch im Editor. Beim Speichern entsteht das Dokument neu."
+        "gone_body": "Dein Text steht noch im Editor. Beim Speichern entsteht das Dokument neu.",
+        "known": "Revision {{n}} wurde gespeichert, nachdem du das Dokument geöffnet hast."
       },
       "revisions": {
         "title": "Revisionen",
@@ -1094,6 +1106,47 @@
         "assign_link": "Benutzerverwaltung öffnen",
         "others": "Haben andere Quellen, etwa ein Git-Repository, eine eigene access.yaml, findest du sie im Reiter",
         "others_link": "Dokumente"
+      },
+      "issue": {
+        "yaml_syntax": "Kein gültiges YAML. Prüfe an dieser Stelle Einrückung, Doppelpunkte und Anführungszeichen.",
+        "unsupported": "Diese YAML-Funktion ist nicht erlaubt (Anker, Aliase, Tags). Schreibe den Wert aus.",
+        "duplicate_key": "Dieser Schlüssel kommt im selben Block zweimal vor. Entferne einen von beiden.",
+        "too_large": "Das Dokument ist zu groß (höchstens 128 KiB). Kürze es.",
+        "empty": "Das Dokument ist leer. Schreibe den Inhalt hinein.",
+        "type": "Der Wert hat den falschen Typ, zum Beispiel Text statt Zahl oder Liste statt Einzelwert.",
+        "required": "Ein Pflichtfeld fehlt. Ergänze es an dieser Stelle.",
+        "unknown_key": "Diesen Schlüssel kennt das Dokument an dieser Stelle nicht. Vielleicht ein Tippfehler?",
+        "unknown_type": "Diesen Kartentyp gibt es nicht. Prüfe die Schreibweise.",
+        "unknown_feature": "Diese Funktion („feature“) gibt es nicht. Prüfe die Schreibweise.",
+        "enum": "Der Wert ist hier nicht erlaubt. Nimm einen der erlaubten Werte.",
+        "const": "An dieser Stelle ist nur ein fester Wert erlaubt.",
+        "range": "Die Zahl liegt außerhalb des erlaubten Bereichs.",
+        "length": "Der Text ist zu kurz oder zu lang.",
+        "pattern": "Der Text hat nicht die erwartete Form, zum Beispiel enthält er nicht erlaubte Zeichen.",
+        "min_items": "Die Liste hat zu wenige Einträge.",
+        "max_items": "Die Liste hat zu viele Einträge.",
+        "one_of": "Der Wert passt zu keiner der erlaubten Formen oder zu mehreren zugleich.",
+        "entity": "Diese Entität ist ungültig. Prüfe die Schreibweise der Kennung.",
+        "duplicate": "Diese Kennung oder dieser Eintrag kommt mehrfach vor. Vergib jede Kennung nur einmal.",
+        "reference": "Der Verweis zeigt auf etwas, das es im Dokument nicht gibt. Prüfe die Kennung.",
+        "forbidden": "Das ist hier nicht erlaubt. Entferne den Eintrag.",
+        "too_many_errors": "Es gibt noch weitere Fehler, die hier nicht aufgelistet sind. Behebe zuerst die gezeigten.",
+        "permission_undeclared": "Keine access.yaml erklärt dieses Recht. Es funktioniert trotzdem, der Name wird erzeugt."
+      },
+      "rejected": {
+        "marker": "Abgelehnte Fassung aus der Quelle",
+        "marker_note": "Dieser Text ist ungültig und wird nicht ausgeliefert. Die Fehler rechts und in der Randspalte gehören zu genau diesem Text.",
+        "unavailable": "Text nicht verfügbar",
+        "unavailable_body": "Der abgelehnte Text liegt nicht mehr vor, nur die Fehlermeldungen sind gespeichert.",
+        "refetch": "Quelle neu abrufen",
+        "refetching": "Wird abgerufen …",
+        "refetched": "Quelle abgerufen.",
+        "refetched_dirty": "Quelle abgerufen. Deine Änderungen bleiben im Editor.",
+        "switch_valid": "Gültige Revision {{n}} zeigen",
+        "switch_rejected": "Abgelehnte Fassung zeigen",
+        "switch_title": "Änderungen verwerfen?",
+        "switch_body": "Deine ungespeicherten Änderungen an „{{path}}“ gehen verloren, wenn du die Fassung wechselst.",
+        "switch_yes": "Verwerfen und wechseln"
       }
     }
   }

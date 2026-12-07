@@ -21,7 +21,7 @@ async function loadBoth(signal: AbortSignal): Promise<Loaded> {
   return { sources: sources.sources, documents: documents.documents }
 }
 
-const isWritable = (s: SourceItem): boolean => s.type === 'db' || s.writable === true
+const isWritable = (s: SourceItem): boolean => s.type === 'db' || s.writable !== false
 
 export function NewDocument() {
   const { t } = useTranslation('extended_dashboards')

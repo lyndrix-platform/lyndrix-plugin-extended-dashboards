@@ -5,17 +5,23 @@ import type { DocIssue } from '../types'
 export type Severity = 'error' | 'warning'
 
 /**
- * Codes that are warnings, not errors. The validation route answers one list
- * without a severity today, so the code decides; a `severity` or `level` field,
- * if the server adds one, wins.
+ * Codes that are warnings, not errors. Servers that do not send `level` yet
+ * answer one list without it, so the code decides then; a `level`, when
+ * present, wins.
  */
 export const WARNING_CODES: ReadonlySet<string> = new Set(['permission_undeclared'])
 
-export function severityOf(issue: DocIssue): Severity {
-  const explicit = issue.severity ?? issue.level
-  if (explicit === 'warning' || explicit === 'error') return explicit
+export function severityOf(issue: Pick<DocIssue, 'code' | 'level'>): Severity {
+  if (issue.level === 'warning' || issue.level === 'error') return issue.level
   return WARNING_CODES.has(issue.code) ? 'warning' : 'error'
 }
+
+/** The locale key (inside the namespace) of the German/English text of an issue code. */
+export const issueTextKey = (code: string): string => `dash.manage.issue.${code}`
+
+/** How many errors a list holds; a list of warnings only counts as it is (callers use it for "n errors"). */
+export const countErrors = (issues: readonly DocIssue[] | null | undefined): number =>
+  (issues ?? []).filter((i) => severityOf(i) === 'error').length
 
 /** Errors first, then warnings; inside a group by position (issues without a line last), stable otherwise. */
 export function sortIssues(issues: readonly DocIssue[]): DocIssue[] {
@@ -75,8 +81,7 @@ export function readIssues(raw: unknown): DocIssue[] {
       column: typeof r.column === 'number' ? r.column : null,
       message: r.message,
       code: typeof r.code === 'string' ? r.code : '',
-      ...(typeof r.severity === 'string' ? { severity: r.severity } : {}),
-      ...(typeof r.level === 'string' ? { level: r.level } : {}),
+      ...(r.level === 'error' || r.level === 'warning' ? { level: r.level } : {}),
     })
   }
   return out

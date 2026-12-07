@@ -6,7 +6,9 @@ import { dashApi } from '../api'
 import type { CheckWriteBody, SourceItem, SyncReport } from '../types'
 import { openSheet, showToast } from '../uiState'
 import { toApiError, useRemote } from './hooks'
+import { IssueText } from './IssueText'
 import { MIcon } from './icons'
+import { countErrors, severityOf } from './issues'
 import { SourceSheet } from './SourceSheet'
 import { BusyButton, LoadError, Time, ViewLink, confirmAction, errorKey, useNumber } from './ui'
 
@@ -32,7 +34,7 @@ function ServerText({ text }: { text: string }) {
   return <p className="ed-mg-quiet ed-mg-reason"><span className="ed-mg-sr">{t('dash.manage.source.server_says')} </span>{text}</p>
 }
 
-function ResultPanel({ source, result, onClose }: { source: SourceItem; result: Result; onClose: () => void }) {
+function ResultPanel({ source, result, onClose, onRetry }: { source: SourceItem; result: Result; onClose: () => void; onRetry: () => void }) {
   const { t } = useTranslation('extended_dashboards')
   let body: React.ReactNode
   let tone: 'ok' | 'bad' | 'info' = 'info'
@@ -62,7 +64,11 @@ function ResultPanel({ source, result, onClose }: { source: SourceItem; result: 
                 <li key={path}>
                   <ViewLink view={{ page: 'editor', source: source.name, path }} className="ed-mg-link"><code>{path}</code></ViewLink>
                   {' '}
-                  <span className="ed-mg-quiet">{t('dash.manage.source.rejected_issues', { count: issues.length })}{issues[0] ? `: ${issues[0].message}` : ''}</span>
+                  <span className="ed-mg-quiet">{t('dash.manage.source.rejected_issues', { count: countErrors(issues) || issues.length })}</span>
+                  {(() => {
+                    const first = issues.find((i) => severityOf(i) === 'error') ?? issues[0]
+                    return first ? <span className="ed-mg-quiet">: <IssueText issue={first} className="ed-mg-issue__headline" /></span> : null
+                  })()}
                 </li>
               ))}
             </ul>
@@ -78,7 +84,9 @@ function ResultPanel({ source, result, onClose }: { source: SourceItem; result: 
         <strong>{t('dash.manage.source.sync_failed')}</strong>
         <p>{t(errorKey({ code: result.code, status: 502 }))}</p>
         <ServerText text={result.message} />
-        <p className="ed-mg-quiet">{t('dash.manage.source.sync_failed_next')}</p>
+        {result.code === 'source_busy' ? (
+          <p><button type="button" className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" onClick={onRetry}>{t('dash.common.retry')}</button></p>
+        ) : <p className="ed-mg-quiet">{t('dash.manage.source.sync_failed_next')}</p>}
       </>
     )
   } else if (result.kind === 'check') {
@@ -98,7 +106,12 @@ function ResultPanel({ source, result, onClose }: { source: SourceItem; result: 
     body = (
       <>
         <strong>{t('dash.manage.source.check_failed')}</strong>
-        <ServerText text={result.message} />
+        {result.code === 'source_busy' ? (
+          <>
+            <p>{t(errorKey({ code: result.code, status: 502 }))}</p>
+            <p><button type="button" className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" onClick={onRetry}>{t('dash.common.retry')}</button></p>
+          </>
+        ) : <ServerText text={result.message} />}
       </>
     )
   }
@@ -201,7 +214,7 @@ function SourceCard({ source, busy, result, onSync, onCheck, onEdit, onDelete, o
           </p>
         )}
       </div>
-      {result && <ResultPanel source={source} result={result} onClose={onCloseResult} />}
+      {result && <ResultPanel source={source} result={result} onClose={onCloseResult} onRetry={result.kind === 'check_error' ? onCheck : onSync} />}
     </li>
   )
 }

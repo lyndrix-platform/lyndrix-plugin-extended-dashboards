@@ -13,7 +13,7 @@ test('permission_undeclared is a warning, everything else an error, an explicit 
   assert.equal(severityOf(issue(1, 'permission_undeclared')), 'warning')
   assert.equal(severityOf(issue(1, 'entity')), 'error')
   assert.equal(severityOf({ ...issue(1, 'entity'), level: 'warning' }), 'warning')
-  assert.equal(severityOf({ ...issue(1, 'permission_undeclared'), severity: 'error' }), 'error')
+  assert.equal(severityOf({ ...issue(1, 'permission_undeclared'), level: 'error' }), 'error')
 })
 
 test('issues are sorted errors first, then by line and column, lineless last', () => {

@@ -9,8 +9,11 @@ import type { DocBody, DocIssue, SaveBody, SourceItem, ValidateBody } from '../t
 import { showToast } from '../uiState'
 import { changedBlock } from './diff'
 import { toApiError, useNow, useRemote } from './hooks'
+import { conflictCurrent, isReadOnly, rejectedState, writeState } from './docState'
+import type { ConflictCurrent } from './docState'
+import { IssueText } from './IssueText'
 import { IssuesPanel } from './IssuesPanel'
-import { readIssues, severityOf } from './issues'
+import { countErrors, readIssues } from './issues'
 import { MIcon } from './icons'
 import { formatBytes } from './relTime'
 import { RevisionsPanel } from './RevisionsPanel'
@@ -35,11 +38,14 @@ type SaveFailure =
   | { kind: 'forbidden' }
   | { kind: 'network' }
   | { kind: 'starting' }
+  | { kind: 'busy' }
   | { kind: 'gone' }
   | { kind: 'write'; message: string; detail?: string }
   | { kind: 'other'; message: string; code: string }
 
 interface Conflict {
+  /** the server's revision as the 409 named it, before the document was read again */
+  current: ConflictCurrent | null
   loading: boolean
   /** the server's current document; null when it could not be read or is gone */
   server: DocBody | null
@@ -53,6 +59,8 @@ interface Check {
   issues: DocIssue[]
   summary: ValidateBody['summary']
 }
+
+const storedOf = (doc: DocBody) => ({ issues: doc.error && doc.error.length > 0 ? readIssues(doc.error) : [], text: typeof doc.rejected_content === 'string' ? doc.rejected_content : null })
 
 const baseOf = (doc: DocBody): Base => ({ text: doc.content, revision: doc.revision, hash: doc.content_hash, updatedAt: doc.updated_at, updatedBy: doc.updated_by })
 
@@ -145,9 +153,17 @@ function Session(props: SessionProps) {
   const { source, path, kind, load, save, isDraft, initial, adopt, aside, onSaved, onDeleted, onCreated, back, compactTitle } = props
   useNow()
 
-  const [text, setText] = React.useState(initial.content)
+  // A document whose latest text was refused opens on that text (the stored issues
+  // belong to it); `origin` says which text the editor was filled from.
+  const startRejected = rejectedState(initial) === 'text'
+  const [origin, setOrigin] = React.useState<'valid' | 'rejected'>(startRejected ? 'rejected' : 'valid')
+  const [text, setText] = React.useState(startRejected ? (initial.rejected_content as string) : initial.content)
   const [base, setBase] = React.useState<Base>(() => baseOf(initial))
+  // What the source refused last: its text (when the server has it) and the issues stored with it.
+  const [stored, setStored] = React.useState(() => storedOf(initial))
   const [meta, setMeta] = React.useState({ writable: initial.writable, editable: initial.editable, hasHistory: initial.has_history, dashboardId: initial.dashboard_id })
+  const [savedWarnings, setSavedWarnings] = React.useState<DocIssue[]>([])
+  const [refetching, setRefetching] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [failure, setFailure] = React.useState<SaveFailure | null>(null)
   const [refused, setRefused] = React.useState<{ forText: string; issues: DocIssue[] } | null>(null)
@@ -160,10 +176,14 @@ function Session(props: SessionProps) {
   const mounted = React.useRef(true)
   React.useEffect(() => () => { mounted.current = false }, [])
 
-  const dirty = text !== base.text
+  // Unchanged rejected text is not "unsaved": what it is compared with is the text it came from.
+  const reference = origin === 'rejected' && stored.text !== null ? stored.text : base.text
+  const dirty = text !== reference
   const dirtyRef = React.useRef(dirty)
   dirtyRef.current = dirty
-  const locked = !meta.writable || !meta.editable
+  const locked = isReadOnly(meta.writable) || !meta.editable
+  const onRejected = origin === 'rejected' && stored.text !== null
+  const rejectedUnchanged = onRejected && text === stored.text
 
   // ── The source (type, why it is read-only): optional, never blocks ──
   const sources = useRemote<SourceItem[]>(async (signal) => (await dashApi.sources(signal)).sources, 'sources')
@@ -208,8 +228,12 @@ function Session(props: SessionProps) {
   }, [text, path, source, meta.editable, recheck])
 
   const currentCheck = check?.forText === text
-  const shownIssues: DocIssue[] = currentCheck ? check.issues : refused && refused.forText === text ? refused.issues : check?.issues ?? refused?.issues ?? []
-  const errorCount = currentCheck ? check.issues.filter((i) => severityOf(i) === 'error').length : 0
+  // Until the check of the rejected text is back, the stored issues are the right ones for it.
+  const shownIssues: DocIssue[] = currentCheck ? check.issues
+    : refused && refused.forText === text ? refused.issues
+    : rejectedUnchanged && stored.issues.length > 0 ? stored.issues
+    : check?.issues ?? refused?.issues ?? []
+  const errorCount = currentCheck ? countErrors(check.issues) : 0
   const phase: 'idle' | 'pending' | 'done' | 'unreachable' = unreachable && !currentCheck ? 'unreachable' : checking || !currentCheck ? 'pending' : 'done'
 
   // ── Leaving with unsaved changes ──
@@ -263,27 +287,29 @@ function Session(props: SessionProps) {
       if (!mounted.current) return
       setBase({ text: keepText, revision: fresh.revision, hash: fresh.content_hash, updatedAt: fresh.updated_at, updatedBy: fresh.updated_by })
       setMeta((m) => ({ ...m, dashboardId: fresh.dashboard_id }))
+      setStored(storedOf(fresh))
     } catch { /* the save went through; the numbers catch up with the next load */ }
   }, [load])
 
   // ── Conflict ──
-  const enterConflict = React.useCallback(async () => {
-    setConflict({ loading: true, server: null, gone: false, compare: false })
+  // The 409 already names the server's revision; the document is read for the comparison text.
+  const enterConflict = React.useCallback(async (current: ConflictCurrent | null) => {
+    setConflict({ current, loading: true, server: null, gone: false, compare: false })
     try {
       if (!load) throw new Error('no loader')
       const server = await load()
-      if (mounted.current) setConflict({ loading: false, server, gone: false, compare: false })
+      if (mounted.current) setConflict({ current: { revision: server.revision, contentHash: server.content_hash }, loading: false, server, gone: false, compare: false })
       revisions.reload()
     } catch (err) {
       const e = toApiError(err)
-      if (mounted.current) setConflict({ loading: false, server: null, gone: e.status === 404, compare: false })
+      if (mounted.current) setConflict({ current, loading: false, server: null, gone: e.status === 404, compare: false })
     }
   }, [load, revisions.reload])
 
   const failWith = React.useCallback((err: unknown, savedText: string) => {
     const e = toApiError(err)
     if (e.code === 'conflict' || e.status === 409) {
-      void enterConflict()
+      void enterConflict(conflictCurrent(e))
       return
     }
     if (e.code === 'invalid_document') {
@@ -295,6 +321,7 @@ function Session(props: SessionProps) {
     } else if (e.status === 403) setFailure({ kind: 'forbidden' })
     else if (e.status === 0) setFailure({ kind: 'network' })
     else if (e.code === 'not_ready') setFailure({ kind: 'starting' })
+    else if (e.code === 'source_busy') setFailure({ kind: 'busy' })
     else if (e.status === 404) setFailure({ kind: 'gone' })
     else if (e.code === 'write_failed') setFailure({ kind: 'write', message: e.message, detail: typeof e.detail === 'string' ? e.detail : undefined })
     else setFailure({ kind: 'other', message: e.message, code: e.code })
@@ -305,7 +332,7 @@ function Session(props: SessionProps) {
   const size = React.useMemo(() => utf8Length(text), [text])
   const tooBig = size > MAX_BYTES
   const needsConflictChoice = conflict !== null && !conflict.compare && !conflict.gone
-  const canSave = !locked && !saving && !restoring && !deleting && (isDraft || dirty || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
+  const canSave = !locked && !saving && !restoring && !deleting && (isDraft || dirty || onRejected || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
 
   const doSave = React.useCallback(async () => {
     if (saving) return
@@ -322,11 +349,16 @@ function Session(props: SessionProps) {
     const expected = conflict?.gone ? 0 : base.revision
     setSaving(true)
     setFailure(null)
+    setSavedWarnings([])
     try {
       const res = await save(savedText, expected)
       if (!mounted.current) return
       setRefused(null)
       setConflict(null)
+      setOrigin('valid')
+      setStored({ issues: [], text: null })
+      setMeta((m) => ({ ...m, writable: true }))
+      setSavedWarnings(readIssues(res.warnings))
       showToast({ tone: 'ok', text: res.status === 'unchanged' ? t('dash.manage.save.unchanged') : t('dash.manage.save.saved', { path }) })
       setBase((b) => ({ ...b, text: savedText, revision: res.revision ?? b.revision, hash: res.content_hash ?? b.hash }))
       void refreshMeta(savedText)
@@ -440,6 +472,45 @@ function Session(props: SessionProps) {
     }
   }
 
+  // Switch between the valid revision and the refused text the source delivered.
+  const switchTo = async (target: 'valid' | 'rejected') => {
+    if (target === origin) return
+    if (dirty && !(await confirmAction({
+      title: t('dash.manage.rejected.switch_title'),
+      body: <p>{t('dash.manage.rejected.switch_body', { path })}</p>,
+      confirm: t('dash.manage.rejected.switch_yes'),
+      danger: true,
+    }))) return
+    setText(target === 'rejected' && stored.text !== null ? stored.text : base.text)
+    setOrigin(target)
+    setFailure(null)
+    setRefused(null)
+    setSavedWarnings([])
+  }
+
+  // The refused text is gone (or the server never sent it): read the source again.
+  const refetch = async () => {
+    setRefetching(true)
+    try {
+      await dashApi.syncSource(source)
+      if (!mounted.current || !load) return
+      const fresh = await load()
+      if (!mounted.current) return
+      if (dirty) {
+        setStored(storedOf(fresh))
+        showToast({ tone: 'ok', text: t('dash.manage.rejected.refetched_dirty') })
+        return
+      }
+      showToast({ tone: 'ok', text: t('dash.manage.rejected.refetched') })
+      dirtyRef.current = false
+      adopt(fresh)
+    } catch (err) {
+      showToast({ tone: 'error', key: errorKey(toApiError(err)) })
+    } finally {
+      if (mounted.current) setRefetching(false)
+    }
+  }
+
   const jump = (issue: DocIssue) => {
     if (viewing) setViewing(null)
     // After the view switched back the editor is mounted again.
@@ -447,13 +518,15 @@ function Session(props: SessionProps) {
   }
 
   // ── Derived display ──
-  const sourceError = initial.error && initial.error.length > 0 ? readIssues(initial.error) : []
+  const canRefetch = sourceInfo ? sourceInfo.type !== 'db' : source !== 'local'
   const diff = conflict?.compare && conflict.server ? changedBlock(text, conflict.server.content) : null
   const showCompare = !!(conflict?.compare && conflict.server)
   const stateBadge = isDraft ? (
     <span className="ed-mg-badge ed-mg-badge--new">{t('dash.manage.editor.state_new')}</span>
   ) : dirty ? (
     <span className="ed-mg-badge ed-mg-badge--dirty"><span className="ed-mg-dot" aria-hidden="true" />{t('dash.manage.editor.state_dirty')}</span>
+  ) : onRejected ? (
+    <span className="ed-mg-badge ed-mg-badge--bad"><MIcon name="warning_shape" size={13} />{t('dash.manage.editor.state_rejected')}</span>
   ) : base.revision > 0 ? (
     <span className="ed-mg-badge ed-mg-badge--ok"><MIcon name="check" size={13} />{t('dash.manage.editor.state_saved', { n: base.revision })}</span>
   ) : null
@@ -465,7 +538,7 @@ function Session(props: SessionProps) {
     : tooBig ? t('dash.manage.save.blocked_size')
     : needsConflictChoice ? t('dash.manage.save.blocked_conflict')
     : viewing ? t('dash.manage.save.blocked_viewing')
-    : !isDraft && !dirty ? t('dash.manage.save.blocked_clean')
+    : !isDraft && !dirty && !onRejected ? t('dash.manage.save.blocked_clean')
     : null
 
   return (
@@ -498,22 +571,55 @@ function Session(props: SessionProps) {
         {!meta.editable && (
           <Banner tone="info" icon="lock" title={t('dash.manage.banner.not_editable_title')}>{t('dash.manage.banner.not_editable')}</Banner>
         )}
-        {meta.editable && !meta.writable && (
+        {meta.editable && isReadOnly(meta.writable) && (
           <Banner tone="info" icon="lock" title={t('dash.manage.banner.readonly_title')}>
             <p>{t('dash.manage.banner.readonly', { source })}</p>
             {sourceInfo?.last_error?.startsWith('write check:') && <p className="ed-mg-quiet ed-mg-reason">{sourceInfo.last_error.replace(/^write check:\s*/, '')}</p>}
             <p><ViewLink view={{ page: 'tab', tab: 'sources' }} className="ed-mg-link">{t('dash.manage.banner.readonly_next')}</ViewLink></p>
           </Banner>
         )}
-        {sourceError.length > 0 && (
-          <Banner tone="warn" icon="warning" title={t('dash.manage.banner.rejected_title', { count: sourceError.length })}>
-            <p>{initial.revision > 0 ? t('dash.manage.banner.rejected_served', { n: initial.revision }) : t('dash.manage.banner.rejected_never')}</p>
-            <p className="ed-mg-quiet">{t('dash.manage.banner.rejected_lines')}</p>
+        {meta.editable && !isDraft && writeState(meta.writable) === 'unknown' && (
+          <p className="ed-mg-writehint">
+            <MIcon name="info" size={14} />
+            <span>
+              {t('dash.manage.banner.writable_unknown')}{' '}
+              <ViewLink view={{ page: 'tab', tab: 'sources' }} className="ed-mg-link">{t('dash.manage.banner.writable_unknown_next')}</ViewLink>
+            </span>
+          </p>
+        )}
+        {stored.issues.length > 0 && (
+          <Banner tone="warn" icon="warning" title={t('dash.manage.banner.rejected_title', { count: countErrors(stored.issues) || stored.issues.length })}>
+            <p>{base.revision > 0 ? t('dash.manage.banner.rejected_served', { n: base.revision }) : t('dash.manage.banner.rejected_never')}</p>
+            {stored.text !== null ? (
+              !onRejected && <p className="ed-mg-quiet">{t('dash.manage.banner.rejected_lines')}</p>
+            ) : (
+              <>
+                <p><strong>{t('dash.manage.rejected.unavailable')}.</strong> {t('dash.manage.rejected.unavailable_body')}</p>
+                <p className="ed-mg-quiet">{t('dash.manage.banner.rejected_lines')}</p>
+              </>
+            )}
+            {((stored.text !== null && base.revision > 0 && !conflict) || (stored.text === null && canRefetch)) && (
+              <div className="ed-mg-banner__actions">
+                {stored.text !== null && base.revision > 0 && !conflict && (
+                  <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={() => void switchTo(origin === 'rejected' ? 'valid' : 'rejected')}>
+                    {origin === 'rejected' ? t('dash.manage.rejected.switch_valid', { n: base.revision }) : t('dash.manage.rejected.switch_rejected')}
+                  </button>
+                )}
+                {stored.text === null && canRefetch && (
+                  <BusyButton className="lx-btn lx-btn--secondary ed-btn" icon="sync" busy={refetching} onClick={() => void refetch()}>
+                    {refetching ? t('dash.manage.rejected.refetching') : t('dash.manage.rejected.refetch')}
+                  </BusyButton>
+                )}
+              </div>
+            )}
             <details className="ed-mg-details">
               <summary>{t('dash.manage.banner.rejected_show')}</summary>
               <ul className="ed-mg-plain">
-                {sourceError.slice(0, 20).map((issue, i) => (
-                  <li key={i}>{issue.line != null ? `${issue.line}:${issue.column ?? 1} ` : ''}{issue.message}</li>
+                {stored.issues.slice(0, 20).map((issue, i) => (
+                  <li key={i}>
+                    {issue.line != null && <span className="ed-num">{issue.line}:{issue.column ?? 1} </span>}
+                    <IssueText issue={issue} className="ed-mg-issue__headline" />
+                  </li>
                 ))}
               </ul>
             </details>
@@ -522,6 +628,19 @@ function Session(props: SessionProps) {
         {conflict && <ConflictBanner conflict={conflict} onLoad={() => void loadCurrent()} onKeep={keepMine} />}
         {failure && failure.kind !== 'invalid' && (
           <FailureBanner failure={failure} onRetry={() => void saveRef.current()} onDismiss={() => setFailure(null)} />
+        )}
+        {savedWarnings.length > 0 && (
+          <Banner tone="warn" icon="warning" title={t('dash.manage.save.warnings_title', { count: savedWarnings.length })}>
+            <p>{t('dash.manage.save.warnings_body')}</p>
+            <ul className="ed-mg-plain">
+              {savedWarnings.slice(0, 20).map((issue, i) => (
+                <li key={i}>
+                  {issue.line != null && <span className="ed-num">{issue.line}:{issue.column ?? 1} </span>}
+                  <IssueText issue={issue} className="ed-mg-issue__headline" />
+                </li>
+              ))}
+            </ul>
+          </Banner>
         )}
         {failure?.kind === 'invalid' && (
           <Banner tone="error" icon="error" title={t('dash.manage.banner.invalid_title')}>
@@ -544,6 +663,12 @@ function Session(props: SessionProps) {
               )}
             </div>
           )}
+          {onRejected && !viewing && (
+            <div className="ed-mg-viewing ed-mg-viewing--rejected" role="status">
+              <MIcon name="warning_shape" size={16} />
+              <span><strong>{t('dash.manage.rejected.marker')}.</strong> {t('dash.manage.rejected.marker_note')}</span>
+            </div>
+          )}
           <div className={`ed-mg-panes${showCompare ? ' ed-mg-panes--two' : ''}`}>
             <div className="ed-mg-pane">
               {showCompare && <h2 className="ed-mg-pane__h">{t('dash.manage.conflict.mine')}</h2>}
@@ -556,9 +681,10 @@ function Session(props: SessionProps) {
                   onChange={(next) => {
                     setText(next)
                     if (failure?.kind === 'invalid') setFailure(null)
+                    if (savedWarnings.length) setSavedWarnings([])
                   }}
                   readOnly={locked || saving}
-                  label={t('dash.manage.editor.label', { path })}
+                  label={onRejected ? t('dash.manage.editor.label_rejected', { path }) : t('dash.manage.editor.label', { path })}
                   issues={shownIssues}
                   bands={diff?.a ? [diff.a] : []}
                   revealLine={diff?.a?.from ?? null}
@@ -661,6 +787,7 @@ function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLo
   if (conflict.loading) {
     return (
       <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
+        {conflict.current && <p>{t('dash.manage.conflict.known', { n: conflict.current.revision })}</p>}
         <p>{t('dash.manage.conflict.loading')}</p>
       </Banner>
     )
@@ -676,6 +803,7 @@ function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLo
   if (!server) {
     return (
       <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
+        {conflict.current && <p>{t('dash.manage.conflict.known', { n: conflict.current.revision })}</p>}
         <p>{t('dash.manage.conflict.unreadable')}</p>
       </Banner>
     )
@@ -704,6 +832,8 @@ function FailureBanner({ failure, onRetry, onDismiss }: { failure: Exclude<SaveF
       return <Banner tone="error" icon="wifi_off" title={t('dash.manage.failure.network_title')}><p>{t('dash.manage.failure.network')}</p><div className="ed-mg-banner__actions">{retry}</div></Banner>
     case 'starting':
       return <Banner tone="error" icon="error" title={t('dash.manage.failure.starting_title')}><p>{t('dash.manage.failure.starting')}</p><div className="ed-mg-banner__actions">{retry}</div></Banner>
+    case 'busy':
+      return <Banner tone="error" icon="warning" title={t('dash.manage.failure.busy_title')}><p>{t('dash.manage.failure.busy')}</p><div className="ed-mg-banner__actions">{retry}</div></Banner>
     case 'readonly':
       return <Banner tone="error" icon="lock" title={t('dash.manage.failure.readonly_title')}><p>{t('dash.manage.failure.readonly')}</p><p><ViewLink view={{ page: 'tab', tab: 'sources' }} className="ed-mg-link">{t('dash.manage.banner.readonly_next')}</ViewLink></p></Banner>
     case 'forbidden':

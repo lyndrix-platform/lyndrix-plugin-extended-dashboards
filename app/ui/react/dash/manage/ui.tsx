@@ -73,7 +73,7 @@ export function StateBlock({ icon, title, children, tone, role = 'status' }: { i
 const MANAGE_CODES = new Set([
   'conflict', 'invalid_document', 'read_only', 'write_failed', 'invalid_source', 'invalid_secret', 'invalid_path', 'sync_failed',
   'no_credential', 'revision_required', 'limit', 'not_found', 'invalid', 'too_large', 'not_ready', 'network', 'timeout', 'forbidden',
-  'invalid_body',
+  'invalid_body', 'source_busy',
 ])
 
 export function errorKey(err: { code: string; status: number }): string {
@@ -87,7 +87,7 @@ export function LoadError({ error, starting, onRetry, back }: { error: DashApiEr
   if (error.status === 403 || error.status === 401) return <Forbidden />
   const icon = error.status === 0 ? 'wifi_off' : 'error'
   return (
-    <StateBlock icon={icon} title={t(error.code === 'not_ready' ? 'dash.manage.state.starting_title' : 'dash.manage.state.error_title')} tone="error" role="alert">
+    <StateBlock icon={icon} title={t(error.code === 'not_ready' ? 'dash.manage.state.starting_title' : error.code === 'source_busy' ? 'dash.manage.state.busy_title' : 'dash.manage.state.error_title')} tone="error" role="alert">
       <p>{t(errorKey(error))}</p>
       {starting && <p>{t('dash.manage.state.starting_body')}</p>}
       <div className="ed-mg-actions ed-mg-actions--center">

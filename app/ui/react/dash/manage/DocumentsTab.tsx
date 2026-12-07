@@ -7,6 +7,7 @@ import { showToast } from '../uiState'
 import type { DashboardSummary, DocListItem, DocProblem, SourceItem } from '../types'
 import { toApiError, useRemote } from './hooks'
 import { MIcon } from './icons'
+import { countErrors } from './issues'
 import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, useNumber } from './ui'
 
 interface Loaded {
@@ -43,7 +44,8 @@ function rowOf(doc: DocListItem, titles: Map<string, string>): Row {
   else if (problem?.kind === 'invalid') state = 'invalid'
   else if (doc.error && doc.error.length > 0) state = doc.revision > 0 ? 'rejected' : 'never'
   else if (problem) state = 'problem'
-  const issueCount = problem?.issues?.length || doc.error?.length || 0
+  const issues = problem?.issues?.length ? problem.issues : doc.error ?? []
+  const issueCount = countErrors(issues) || issues.length
   const since = problem?.since ?? doc.error_at
   return { doc, state, problem, issueCount, since, title: doc.dashboard_id ? titles.get(doc.dashboard_id) ?? null : null }
 }
