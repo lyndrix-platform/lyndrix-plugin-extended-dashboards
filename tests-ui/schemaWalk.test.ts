@@ -81,8 +81,8 @@ test('rules: controllable from the schema, readonly and confirm from the cards, 
     { type: 'sensor', id: 's', readonly: false, confirm: false, entity: 'demo/sensor.x' },
   ]
   const rules = buildRules(view, (t) => cards[t]?.schema, true)
-  assert.deepEqual(rules.get('demo/light.a'), { controllable: true, readonly: false, confirm: true })
-  assert.deepEqual(rules.get('demo/light.b'), { controllable: true, readonly: true, confirm: false })
+  assert.deepEqual(rules.get('demo/light.a'), { controllable: true, readonly: false, confirm: true, actions: null })
+  assert.deepEqual(rules.get('demo/light.b'), { controllable: true, readonly: true, confirm: false, actions: null })
   assert.equal(rules.has('demo/sensor.x'), false)
   assert.equal(buildRules(view, (t) => cards[t]?.schema, false).get('demo/light.a')?.readonly, true)
 })
