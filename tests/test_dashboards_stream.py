@@ -184,10 +184,13 @@ def test_a_resync_queued_before_the_end_sends_no_empty_snapshot(api):
         reader = await connect(api, value)
         await reader.until("snapshot")
         stream = api.host.book.all()[0]
-        stream.resync()  # queued, not yet read by the generator
-        api.users["controller"].discard(perm("api:write"))
-        assert await api.host.recheck() == 1
-        return await reader.next()
+        waiting = asyncio.ensure_future(reader.next())
+        for _ in range(5):
+            await asyncio.sleep(0)  # the generator now waits on its queue
+        stream.resync()  # the event the generator wakes up with ...
+        stream.end("access_changed")  # ... but the stream ended before it ran
+        api.host.release(stream)
+        return await waiting
 
     assert api.run(run) == ("reload", {"reason": "access_changed"})
     assert_released(api)
