@@ -404,6 +404,7 @@ def setup(ctx):
     async def _init(reason):
         await svc.init_db(reason)
         if svc.is_ready:
+            await host.load_card_memory()  # before the first catalog build: package types are "missing", not "unknown"
             await sources_service.start(reason)
 
     if db_instance.is_connected:

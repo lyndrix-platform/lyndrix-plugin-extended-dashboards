@@ -479,7 +479,8 @@ def test_bye_keeps_the_types_for_the_grace_period_then_drops_them_and_remembers_
     assert host_book.sweep() == (False, []) and "thermostat" in host_book.registry.cards
     world.clock.now += 2
     changed, ask = host_book.sweep()
-    assert changed and ask == [] and host_book.view() == []
+    assert changed and ask == []
+    assert [(p["state"], p["types"], p["version"]) for p in host_book.view()] == [("missing", ["thermostat"], None)]
     assert "thermostat" not in host_book.registry.cards
     assert host_book.registry.missing == {"thermostat": THERMO}, "remembered: package missing, not a typo"
 
@@ -520,7 +521,7 @@ def test_a_plugin_that_vanished_without_bye_starts_leaving_and_comes_back_if_it_
     world.active.discard(THERMO)
     host_book.sweep()
     world.clock.now += 61
-    assert host_book.sweep()[0] is True and host_book.view() == []
+    assert host_book.sweep()[0] is True and [p["state"] for p in host_book.view()] == ["missing"]
 
 
 def test_a_bye_for_a_plugin_that_is_still_active_is_reconfirmed_once():
@@ -534,7 +535,7 @@ def test_a_bye_for_a_plugin_that_is_still_active_is_reconfirmed_once():
     world.clock.now += 9
     assert host_book.sweep() == (False, [])
     world.clock.now += 2
-    assert host_book.sweep()[0] is True and host_book.view() == []
+    assert host_book.sweep()[0] is True and [p["state"] for p in host_book.view()] == ["missing"]
     # ... and an answer to the question keeps it
     host_book.announce(message())
     host_book.bye(THERMO)
@@ -607,7 +608,7 @@ def test_the_runtime_asks_on_start_and_takes_announcements_from_the_bus():
     assert catalog.registry.cards["thermostat"].plugin == THERMO and len(catalog.pushed) == 1
     bus.emit(CARDS, message())  # identical: no new registry, no revalidation of every dashboard
     assert len(catalog.pushed) == 1
-    assert runtime.summary() == {"active": 1, "leaving": 0, "refused": 0, "types": 1}
+    assert runtime.summary() == {"active": 1, "leaving": 0, "missing": 0, "refused": 0, "types": 1}
     assert bus.errors == []
 
 
@@ -747,6 +748,7 @@ def test_the_host_asks_on_start_and_after_every_reload_and_a_stop_clears():
         assert host.status_view(manage=False)["dashboards_host"]["card_packs"] == {
             "active": 1,
             "leaving": 0,
+            "missing": 0,
             "refused": 0,
             "types": 1,
         }
@@ -755,6 +757,7 @@ def test_the_host_asks_on_start_and_after_every_reload_and_a_stop_clears():
         assert host.status_view(manage=False)["dashboards_host"]["card_packs"] == {
             "active": 0,
             "leaving": 0,
+            "missing": 0,
             "refused": 0,
             "types": 0,
         }

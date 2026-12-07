@@ -41,6 +41,7 @@ from ..access import (
 )
 from ..card_data import CheckTarget, PipelineProject, empty_checks, run_checks, run_pipeline
 from ..cardpacks import CardPackRuntime
+from ..cardpacks.limits import MEMORY_KEY as CARD_MEMORY_KEY
 from ..catalog import Catalog, DashboardEntry, Snapshot
 from ..connectors import ConnectorRuntime, Session, user_groups
 from ..connectors.demo import DemoConnector
@@ -64,7 +65,7 @@ PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 RECHECK_SECONDS = 60.0
 #: Card types whose data the host fetches itself, with the cache lifetime.
 CARD_DATA_TTL = {"checks": ADMIN_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
-EMPTY_CARD_PACKS = {"active": 0, "leaving": 0, "refused": 0, "types": 0}
+EMPTY_CARD_PACKS = {"active": 0, "leaving": 0, "missing": 0, "refused": 0, "types": 0}
 DASHBOARD_ROUTE = "/apps/lyndrix-plugin-extended_dashboards/dashboards"
 
 
@@ -242,11 +243,15 @@ class DashboardHost:
             return
         self.runtime = ConnectorRuntime(self.ctx, log=logging.getLogger("Plugin:ExtendedDashboards:connectors"))
         self.runtime.start()
-        self.cardpacks = CardPackRuntime(
-            self.ctx,
-            self.catalog,
-            log=logging.getLogger("Plugin:ExtendedDashboards:cardpacks"),
+        options: dict[str, Any] = {
+            # The memory of card types lives in the plugin's key/value table, shared by every instance.
+            "memory_load": lambda: repository.get_meta(CARD_MEMORY_KEY),
+            "memory_save": lambda text: repository.set_meta(CARD_MEMORY_KEY, text),
+            "spawn": lambda coro: self._spawn(coro, "extended_dashboards:card_memory"),
             **self._cardpack_options,
+        }
+        self.cardpacks = CardPackRuntime(
+            self.ctx, self.catalog, log=logging.getLogger("Plugin:ExtendedDashboards:cardpacks"), **options
         )
         self.cardpacks.start()  # asks the card packages to announce (dash:cards_discover)
         self._started = True
@@ -568,6 +573,12 @@ class DashboardHost:
             return "ok", {"connectors": "not started"}
         status, details = self.runtime.health()
         return status, {"connectors": details, "streams": len(self.book)}
+
+    async def load_card_memory(self) -> bool:
+        """Read the remembered card types now (the database is ready): call it before the first
+        catalog build, so a package type that nobody has announced yet is already "missing" and
+        not "unknown". A no-op when it was read; ``False`` while the host or the database is not up."""
+        return False if self.cardpacks is None else await self.cardpacks.load_memory()
 
     def card_packs(self) -> list[dict[str, Any]]:
         """Registered card packages and refused announcements (``GET /cards`` → ``packs``)."""

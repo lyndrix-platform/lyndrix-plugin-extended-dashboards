@@ -326,6 +326,7 @@ def test_status_has_a_small_card_packs_summary(api):
     assert api.login("viewer").get("/status").json()["dashboards_host"]["card_packs"] == {
         "active": 0,
         "leaving": 0,
+        "missing": 0,
         "refused": 0,
         "types": 0,
     }
@@ -335,6 +336,7 @@ def test_status_has_a_small_card_packs_summary(api):
     assert api.login("viewer").get("/status").json()["dashboards_host"]["card_packs"] == {
         "active": 0,
         "leaving": 1,
+        "missing": 0,
         "refused": 0,
         "types": 2,
     }
@@ -363,7 +365,9 @@ def test_the_grace_period_keeps_dashboards_whole_then_the_card_goes_and_the_rest
     assert documents["never.yaml"]["problems"][0]["issues"][0]["code"] == "unknown_type"
     # the type is gone from /cards, the pack with it
     body = api.login("viewer").get("/cards").json()
-    assert "thermostat" not in {c["type"] for c in body["cards"]} and body["packs"] == []
+    assert "thermostat" not in {c["type"] for c in body["cards"]} and [
+        (p["state"], p["types"]) for p in body["packs"]
+    ] == [("missing", ["gauge", "thermostat"])]
     # the package comes back (an upgrade, a re-enable): everything is whole again
     api.world.active.add(THERMO)
     api.announce(announcement("1.1.0"))

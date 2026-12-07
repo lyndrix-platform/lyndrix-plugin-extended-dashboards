@@ -19,7 +19,14 @@ MAX_PACKS = 20
 MAX_MESSAGE_BYTES = 256 * 1024  # the serialized announcement
 MAX_NESTING = 24  # a schema is at most 16 deep; plus payload → cards → type → schema
 MAX_NODES = 60_000
-KEEP_TYPES_IN_MEMORY = 2000  # types of packages seen in this process (for "missing")
+# The memory of types packages brought (``missing``), kept in the database as one small value:
+# 1000 types of at most 40 characters plus 40 plugin ids stay far below a MariaDB TEXT (64 KB).
+KEEP_TYPES_IN_MEMORY = MAX_PACKS * MAX_CARDS_PER_PACK
+KEEP_PLUGINS_IN_MEMORY = 2 * MAX_PACKS
+MEMORY_KEY = "card_pack_types"  # row in the plugin's key/value table (``extended_dashboards_meta``)
+MEMORY_VERSION = 1
+MEMORY_RETRY_SECONDS = (2.0, 5.0, 15.0, 60.0)  # reading the memory failed (database not ready): the last one repeats
+MEMORY_WRITE_RETRY_SECONDS = 30.0
 
 # ── Reporting ────────────────────────────────────────────────────────────────
 

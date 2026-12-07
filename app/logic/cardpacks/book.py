@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...model.card_schema import CardRegistry, CardType
+from ...model.ids import TYPE_NAME_RE
 from . import limits
 from .protocol import Announcement, PackRefused, PluginCheck, parse_announcement, safe_check
 
@@ -104,9 +105,16 @@ class CardPackBook:
         for name in sorted(pack.cards):
             self._seen.pop(name, None)
             self._seen[name] = pack.plugin
-        while len(self._seen) > limits.KEEP_TYPES_IN_MEMORY:
-            del self._seen[next(iter(self._seen))]
+        self._trim_seen()
         return self._rebuild(before)
+
+    def _trim_seen(self) -> None:
+        """Bound the memory: types and distinct plugins; the oldest go first."""
+        while (
+            len(self._seen) > limits.KEEP_TYPES_IN_MEMORY
+            or len(set(self._seen.values())) > limits.KEEP_PLUGINS_IN_MEMORY
+        ):
+            del self._seen[next(iter(self._seen))]
 
     def _admit(self, announcement: Announcement) -> None:
         """Raise ``PackRefused`` when the announcement may not be taken (first wins)."""
@@ -181,6 +189,46 @@ class CardPackBook:
                     self._problems.pop(plugin, None)
         return self._rebuild(before), ask
 
+    # ── The memory (persisted by the runtime) ────────────────────────────────
+
+    def memory(self) -> dict[str, list[str]]:
+        """``{plugin: [types]}`` of every type a package brought and that is not a built-in name:
+        what is worth remembering across a restart. Only names, never a schema."""
+        out: dict[str, list[str]] = {}
+        for name, plugin in sorted(self._seen.items()):
+            if name not in self._builtin.cards:
+                out.setdefault(plugin, []).append(name)
+        return dict(sorted(out.items()))
+
+    def remember(self, stored: Any) -> bool:
+        """Take in the memory read from the database. It is only a memory: it never makes a card
+        valid or controllable (no schema), a built-in name or a type that a package provides or
+        announced in this process is not touched, and anything malformed or over the bounds is
+        skipped. Returns True when the effective registry changed."""
+        before = self._registry
+        packs = stored.get("packs") if isinstance(stored, dict) and stored.get("v") == limits.MEMORY_VERSION else None
+        if not isinstance(packs, dict):
+            return False
+        taken = 0
+        older: dict[str, str] = {}
+        for plugin in sorted(k for k in packs if isinstance(k, str))[: limits.KEEP_PLUGINS_IN_MEMORY]:
+            types = packs[plugin]
+            if not (isinstance(plugin, str) and limits.PLUGIN_RE.fullmatch(plugin) and isinstance(types, list)):
+                continue
+            for name in types[: limits.MAX_CARDS_PER_PACK]:
+                if taken >= limits.KEEP_TYPES_IN_MEMORY:
+                    break
+                if isinstance(name, str) and TYPE_NAME_RE.fullmatch(name) and name not in self._builtin.cards:
+                    older[name] = plugin
+                    taken += 1
+        # What this process has seen is newer than the database: it comes last and wins.
+        for name, plugin in list(self._seen.items()):
+            older.pop(name, None)
+            older[name] = plugin
+        self._seen = older
+        self._trim_seen()
+        return self._rebuild(before)
+
     def clear(self) -> None:
         self._packs.clear()
         self._problems.clear()
@@ -220,23 +268,36 @@ class CardPackBook:
                     "problems": [p.as_dict() for p in problems],
                 }
             )
-        for plugin in sorted((k for k in self._problems if k not in self._packs), key=lambda k: (k is None, k or "")):
+        absent = self._absent()
+        others = {k for k in self._problems if k not in self._packs} | set(absent)
+        for plugin in sorted(others, key=lambda k: (k is None, k or "")):
             out.append(
                 {
                     "plugin": plugin,
                     "version": None,
-                    "types": [],
-                    "state": "refused",
-                    "problems": [p.as_dict() for p in self._problems[plugin]],
+                    "types": absent.get(plugin, []),
+                    # remembered from an earlier run or an earlier announcement, but not provided now
+                    "state": "missing" if plugin in absent else "refused",
+                    "problems": [p.as_dict() for p in self._problems.get(plugin, [])],
                 }
             )
         return out
 
+    def _absent(self) -> dict[str | None, list[str]]:
+        """Remembered types of plugins that have no registered package now: ``{plugin: [types]}``."""
+        out: dict[str | None, list[str]] = {}
+        for name, plugin in sorted(self._registry.missing.items()):
+            if plugin not in self._packs:
+                out.setdefault(plugin, []).append(name)
+        return out
+
     def summary(self) -> dict[str, int]:
         states = [p.state for p in self._packs.values()]
+        absent = self._absent()
         return {
             "active": states.count("active"),
             "leaving": states.count("leaving"),
-            "refused": sum(1 for k in self._problems if k not in self._packs),
+            "missing": len(absent),
+            "refused": sum(1 for k in self._problems if k not in self._packs and k not in absent),
             "types": sum(len(p.cards) for p in self._packs.values()),
         }

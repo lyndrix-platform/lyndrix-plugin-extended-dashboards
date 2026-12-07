@@ -220,17 +220,48 @@ dort unter `plugin: null`. Der Host führt höchstens 20 solche Einträge.
 - **Ein `dash:cards_bye` gilt nur, wenn das Plugin wirklich weg ist.** Der Bus sagt nicht, wer eine Nachricht
   sendet; ist das Plugin nach Ablauf der Frist noch ein aktives Karten-Plugin, fragt der Host einmal nach
   (`dash:cards_discover`) und wartet weitere 10 Sekunden auf die Antwort, bevor er die Typen entfernt.
-- **Nach der Frist** sind die Typen weg. Ein Dashboard, das einen solchen Typ benutzt, bleibt **als Ganzes
-  gültig**: die Karte wird weggelassen und beim Dokument steht die Warnung `card_pack_missing` (`GET /documents`,
-  Problem `card_pack_missing`); der Rest wird ausgeliefert. Der Browser bekommt die Karte nicht und kein
-  Platzhalter-Eintrag.
+- **Nach der Frist** sind die Typen des Pakets weg, ihre **Namen** bleiben als Erinnerung (siehe unten). Ein
+  Dashboard, das einen solchen Typ benutzt, bleibt **als Ganzes gültig**: die Karte wird weggelassen und beim
+  Dokument steht die Warnung `card_pack_missing` (`GET /documents`, Problem `card_pack_missing`); der Rest wird
+  ausgeliefert. Der Browser bekommt die Karte nicht und keinen Platzhalter-Eintrag.
 - **Ein Typ, den es nie gab**, bleibt der Fehler `unknown_type`: Das Dokument ist dann ungültig und das Dashboard
   wird nicht ausgeliefert.
-- **Nach einem Neustart des Cores** (genauer: des Host-Plugins) weiß der Host nichts mehr von früheren Paketen. Fehlt
-  ein Paket zu diesem Zeitpunkt, kennt niemand seine Typen: Dashboards mit Karten dieses Pakets sind dann
-  `unknown_type`-ungültig und werden nicht ausgeliefert, bis das Paket sich meldet. Das merkt sich der Host nur im
-  Speicher dieses Prozesses. Beim Start sind außerdem alle Pakete für einen Moment unbekannt; sobald sie antworten
-  (meist innerhalb von Millisekunden), prüft der Host die Dashboards neu.
+
+### Die Erinnerung über einen Neustart
+
+Damit ein Neustart des Cores (in einem Cluster nacheinander auf jeder Instanz) keine Dashboards wegnimmt, merkt
+sich der Host, welche Typen ein Paket je gebracht hat – **nur die Namen**, nicht die Schemas:
+
+- **Wo:** in der gemeinsamen Datenbank, in der Schlüssel-Wert-Tabelle des Plugins (`extended_dashboards_meta`),
+  Schlüssel `card_pack_types`, Wert `{"v": 1, "packs": {"<plugin>": ["<typ>", …]}}`. Höchstens 1000 Typen und 40
+  Plugins (die ältesten fallen zuerst heraus); der Wert bleibt weit unter 64 KB.
+- **Geschrieben** wird nach einer angenommenen Anmeldung, wenn sich die Erinnerung geändert hat, abseits der
+  Ereignisschleife und wiederholbar; schlägt es fehl, versucht der Host es nach 30 Sekunden erneut. Vor dem ersten
+  erfolgreichen Lesen schreibt der Host nie. Gleichzeitige Schreiber verschiedener Instanzen sind kein Problem: Wer
+  zuletzt schreibt, gewinnt, und gleiche Plugins ergeben dieselbe Erinnerung.
+- **Gelesen** wird beim Start, bevor der Katalog das erste Mal aufgebaut wird. Ist die Datenbank noch nicht bereit
+  oder schlägt das Lesen fehl, steht eine Zeile im Log, der Start geht weiter (dann gilt das Verhalten ohne
+  Erinnerung) und der Host liest später erneut (2, 5, 15, dann alle 60 Sekunden, und sobald die Datenbank
+  meldet, dass sie bereit ist); danach wird der Katalog neu aufgebaut. Ein unlesbarer Wert zählt als leer und wird
+  beim nächsten Schreiben ersetzt.
+- **Nur eine Erinnerung:** Sie macht nie eine Karte gültig oder schaltbar (es gibt kein Schema), sie verwandelt nur
+  `unknown_type` in `card_pack_missing`, genau für diesen Typnamen. Eine Anmeldung ersetzt sie sofort durch die
+  echte Karte; was dieser Prozess gehört hat, gilt vor der Datenbank. Der Name einer eingebauten Karte wird nie
+  überdeckt. Übernimmt ein anderes Paket einen Typnamen, verschwindet er aus der Erinnerung des alten Pakets.
+- **Aufräumen:** Einträge werden **nicht** automatisch gelöscht, auch nicht für Plugins, die nicht mehr installiert
+  sind: Ob ein Plugin „nicht mehr installiert“ oder nur gerade nicht geladen ist, kann der Host über das
+  Modul-Register nicht verlässlich sagen. Ein deinstalliertes Paket bleibt deshalb als `state: "missing"` in
+  `packs` sichtbar, und seine Karten bleiben Warnungen, bis die Dashboards sie nicht mehr nennen und die Erinnerung
+  durch die Grenzen verdrängt wird, oder der Schlüssel in der Tabelle gelöscht wird.
+
+Was ein Typ je nach Zustand bewirkt:
+
+| Zustand des Typs | Karte im Dashboard | Dokument |
+|---|---|---|
+| nie gesehen | – | `unknown_type`, ungültig, nicht ausgeliefert |
+| erinnert, Paket fehlt (`missing`) | weggelassen | gültig, Warnung `card_pack_missing` |
+| Paket verlässt (`leaving`, Frist läuft) | vollständig | gültig |
+| Paket angemeldet (`active`) | vollständig | gültig |
 
 ## Vertrauen
 

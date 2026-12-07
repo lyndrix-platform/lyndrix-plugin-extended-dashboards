@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 - Fällt ein Paket weg, bleiben seine Typen 60 Sekunden (Neuladen/Upgrade); danach lassen Dashboards die Karte weg
   und melden die Warnung `card_pack_missing` – das Dashboard bleibt gültig. Ein Typ, den es nie gab, bleibt
   `unknown_type`.
+- Die Typnamen, die Karten-Pakete je brachten, werden in der gemeinsamen Datenbank gemerkt
+  (`extended_dashboards_meta`, Schlüssel `card_pack_types`; nur Namen, keine Schemas). Nach einem Neustart wird aus
+  `unknown_type` sofort `card_pack_missing` (Karte weggelassen, Dashboard ausgeliefert), bis das Paket sich meldet.
+  `GET /cards` → `packs` zeigt solche Pakete als `state: "missing"`, `/status` zählt sie (`missing`).
 - `GET /cards`: je Typ `plugin` und `control`, dazu `packs`; `GET /status`: `dashboards_host.card_packs`.
 - `app/testing/card_pack.py`: `check_cards_file` und `CardPackHarness` für die Tests eines Pakets.
 
