@@ -3,8 +3,8 @@
 // any source, for a new document (a draft) and for the access.yaml.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { dashApi } from '../api'
-import { navigateSearch, setNavigationGuard } from '../location'
+import { TOKEN_KEY, dashApi, setUnauthorizedHandler } from '../api'
+import { navigatePath, navigateSearch, setNavigationGuard } from '../location'
 import type { DocBody, DocIssue, SaveBody, SourceItem, ValidateBody } from '../types'
 import { showToast } from '../uiState'
 import { changedBlock } from './diff'
@@ -17,6 +17,7 @@ import { IssuesPanel } from './IssuesPanel'
 import { countErrors, readIssues } from './issues'
 import { MIcon } from './icons'
 import { formatBytes } from './relTime'
+import { dropUnsaved, keepUnsaved, readUnsaved } from './unsaved'
 import { RevisionsPanel } from './RevisionsPanel'
 import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, Skeleton } from './ui'
 import { YamlEditor } from './YamlEditor'
@@ -149,6 +150,10 @@ function Session(props: SessionProps) {
   const [loadingView, setLoadingView] = React.useState<number | null>(null)
   const [restoring, setRestoring] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
+  // The session ran out while there was unsaved text: the text stays, nothing redirects.
+  const [expired, setExpired] = React.useState(false)
+  // A copy kept by an earlier expired session of this document, offered once.
+  const [offer, setOffer] = React.useState(() => readUnsaved(source, path))
   const editor = React.useRef<YamlEditorHandle>(null)
   const mounted = React.useRef(true)
   React.useEffect(() => () => { mounted.current = false }, [])
@@ -173,7 +178,7 @@ function Session(props: SessionProps) {
   const [recheck, setRecheck] = React.useState(0)
   const first = React.useRef(true)
   React.useEffect(() => {
-    if (!meta.editable) {
+    if (!meta.editable || expired) {
       setChecking(false)
       return
     }
@@ -202,7 +207,7 @@ function Session(props: SessionProps) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [text, path, source, meta.editable, recheck])
+  }, [text, path, source, meta.editable, recheck, expired])
 
   const currentCheck = check?.forText === text
   // Until the check of the rejected text is back, the stored issues are the right ones for it.
@@ -211,7 +216,7 @@ function Session(props: SessionProps) {
     : rejectedUnchanged && stored.issues.length > 0 ? stored.issues
     : check?.issues ?? refused?.issues ?? []
   const errorCount = currentCheck ? countErrors(check.issues) : 0
-  const phase: 'idle' | 'pending' | 'done' | 'unreachable' = unreachable && !currentCheck ? 'unreachable' : checking || !currentCheck ? 'pending' : 'done'
+  const phase: 'idle' | 'pending' | 'done' | 'unreachable' = (unreachable || expired) && !currentCheck ? 'unreachable' : checking || !currentCheck ? 'pending' : 'done'
 
   // ── Leaving with unsaved changes ──
   const ownSearch = React.useRef(window.location.search)
@@ -251,6 +256,40 @@ function Session(props: SessionProps) {
     }
   }, [path, t])
 
+  // ── Session expiry (a 401 while there is unsaved text) ──
+  React.useEffect(() => setUnauthorizedHandler(() => {
+    if (!dirtyRef.current) return false
+    setExpired(true)
+    return true
+  }), [])
+  React.useEffect(() => {
+    if (expired) keepUnsaved(source, path, { text, revision: base.revision, hash: base.hash, at: Math.floor(Date.now() / 1000) })
+  }, [expired, text, source, path, base.revision, base.hash])
+  // A kept copy that equals what is stored anyway is not worth offering.
+  React.useEffect(() => {
+    if (offer && offer.text === reference) {
+      dropUnsaved(source, path)
+      setOffer(null)
+    }
+  }, [offer, reference, source, path])
+  const retrySession = () => {
+    setExpired(false)
+    setRecheck((n) => n + 1)
+  }
+  const toLogin = () => {
+    localStorage.removeItem(TOKEN_KEY)
+    navigatePath('/login')
+  }
+  const restoreOffer = () => {
+    if (!offer) return
+    flow.restoreText(offer.text, { revision: offer.revision, hash: offer.hash }, initial)
+    setOffer(null)
+  }
+  const discardOffer = () => {
+    dropUnsaved(source, path)
+    setOffer(null)
+  }
+
   // ── Revisions ──
   const revisions = useRemote(
     async (signal) => (meta.hasHistory && !isDraft ? dashApi.revisions(source, path, signal) : []),
@@ -262,7 +301,7 @@ function Session(props: SessionProps) {
   const size = React.useMemo(() => utf8Length(text), [text])
   const tooBig = size > MAX_BYTES
   const needsConflictChoice = conflict !== null && !conflict.compare && !conflict.gone
-  const canSave = !locked && !saving && !restoring && !deleting && (isDraft || dirty || onRejected || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
+  const canSave = !expired && !locked && !saving && !restoring && !deleting && (isDraft || dirty || onRejected || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
 
   // What the editor does after the flow reported an outcome of any call (save, restore, delete).
   const afterOutcome = React.useCallback((o: SaveOutcome) => {
@@ -271,6 +310,7 @@ function Session(props: SessionProps) {
   }, [revisions])
 
   const doSave = React.useCallback(async () => {
+    if (expired) return
     if (conflict?.compare && conflict.server) {
       const ok = await confirmAction({
         title: t('dash.manage.save.overwrite_title', { n: conflict.server.revision }),
@@ -285,6 +325,8 @@ function Session(props: SessionProps) {
     if (!mounted.current) return
     if (outcome.kind === 'saved') {
       const res = outcome.res
+      dropUnsaved(source, path)
+      setExpired(false)
       setOrigin('valid')
       setStored({ issues: [], text: null })
       setMeta((m) => ({ ...m, writable: true }))
@@ -307,7 +349,7 @@ function Session(props: SessionProps) {
       return
     }
     afterOutcome(outcome)
-  }, [conflict, flow, t, path, revisions, onSaved, isDraft, onCreated, afterOutcome])
+  }, [expired, conflict, flow, t, source, path, revisions, onSaved, isDraft, onCreated, afterOutcome])
   const saveRef = React.useRef(doSave)
   saveRef.current = doSave
 
@@ -323,6 +365,7 @@ function Session(props: SessionProps) {
     }))) return
     dirtyRef.current = false
     flow.takeTheirs()
+    dropUnsaved(source, path)
     adopt(server)
   }
 
@@ -401,6 +444,7 @@ function Session(props: SessionProps) {
     try {
       await dashApi.deleteDocument(source, path, base.revision)
       showToast({ tone: 'ok', text: t('dash.manage.delete.done', { path }) })
+      dropUnsaved(source, path)
       dirtyRef.current = false
       onDeleted?.()
     } catch (err) {
@@ -474,6 +518,7 @@ function Session(props: SessionProps) {
     locked ? null
     : blockedByErrors ? t('dash.manage.save.blocked_errors', { count: errorCount })
     : tooBig ? t('dash.manage.save.blocked_size')
+    : expired ? t('dash.manage.session.blocked')
     : needsConflictChoice ? t('dash.manage.save.blocked_conflict')
     : viewing ? t('dash.manage.save.blocked_viewing')
     : !isDraft && !dirty && !onRejected ? t('dash.manage.save.blocked_clean')
@@ -506,6 +551,25 @@ function Session(props: SessionProps) {
       {compactTitle && <div className="ed-mg-edhead__state">{stateBadge}<span className="ed-mg-quiet">{!isDraft && base.updatedAt ? <>{t('dash.manage.editor.changed')} <Time at={base.updatedAt} />{base.updatedBy ? ` · ${base.updatedBy}` : ''}</> : null}</span></div>}
 
       <div className="ed-mg-banners">
+        {expired && (
+          <Banner tone="error" icon="lock" title={t('dash.manage.session.title')}>
+            <p>{t('dash.manage.session.body')}</p>
+            <div className="ed-mg-banner__actions">
+              <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={toLogin}>{t('dash.manage.session.login')}</button>
+              <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={retrySession}>{t('dash.manage.session.retry')}</button>
+              <button type="button" className="lx-btn lx-btn--ghost ed-btn" onClick={() => void copyText()}>{t('dash.manage.copy.button')}</button>
+            </div>
+          </Banner>
+        )}
+        {offer && !expired && (
+          <Banner tone="info" icon="restore" title={t('dash.manage.session.restore_title', { path })}>
+            <p>{t('dash.manage.session.restore_body')} <Time at={offer.at} /></p>
+            <div className="ed-mg-banner__actions">
+              <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={restoreOffer}>{t('dash.manage.session.restore')}</button>
+              <button type="button" className="lx-btn lx-btn--ghost ed-btn" onClick={discardOffer}>{t('dash.manage.session.discard')}</button>
+            </div>
+          </Banner>
+        )}
         {!meta.editable && (
           <Banner tone="info" icon="lock" title={t('dash.manage.banner.not_editable_title')}>{t('dash.manage.banner.not_editable')}</Banner>
         )}
@@ -681,7 +745,7 @@ function Session(props: SessionProps) {
             summary={check?.summary}
             kind={kind}
             onJump={jump}
-            onRetry={() => setRecheck((n) => n + 1)}
+            onRetry={retrySession}
             refused={refused?.forText === text}
           />
           {!isDraft && (

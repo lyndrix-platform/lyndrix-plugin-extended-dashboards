@@ -1165,6 +1165,17 @@
         "button": "Copy my text",
         "done": "Your text was copied.",
         "failed": "Copying did not work. Select the text in the editor and copy it by hand."
+      },
+      "session": {
+        "title": "Your session has expired",
+        "body": "Your text is still here and was kept in this browser tab; nothing was lost. Copy it if you like, then log in again. Nothing is saved until you do.",
+        "login": "Log in again",
+        "retry": "Try again",
+        "blocked": "The session has expired. Log in again to save.",
+        "restore_title": "Unsaved version of \"{{path}}\" found",
+        "restore_body": "A version that was not saved when your session expired is still kept in this tab, from",
+        "restore": "Restore it",
+        "discard": "Discard it"
       }
     }
   }

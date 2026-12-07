@@ -1165,6 +1165,17 @@
         "button": "Meinen Text kopieren",
         "done": "Dein Text wurde kopiert.",
         "failed": "Das Kopieren hat nicht geklappt. Markiere den Text im Editor und kopiere ihn von Hand."
+      },
+      "session": {
+        "title": "Deine Sitzung ist abgelaufen",
+        "body": "Dein Text steht noch hier und wurde in diesem Browser-Tab zwischengespeichert, es ist nichts verloren. Kopiere ihn bei Bedarf und melde dich dann neu an. Bis dahin wird nichts gespeichert.",
+        "login": "Neu anmelden",
+        "retry": "Erneut versuchen",
+        "blocked": "Die Sitzung ist abgelaufen. Melde dich neu an, um zu speichern.",
+        "restore_title": "Ungespeicherte Fassung von „{{path}}“ gefunden",
+        "restore_body": "Eine Fassung, die beim Ablauf deiner Sitzung nicht gespeichert war, liegt noch in diesem Tab, von",
+        "restore": "Wiederherstellen",
+        "discard": "Verwerfen"
       }
     }
   }
