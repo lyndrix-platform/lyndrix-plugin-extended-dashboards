@@ -130,13 +130,26 @@ class ConnectorRuntime:
         self._sent.clear()
         self._running = False
 
+    @property
+    def running(self) -> bool:
+        return self._running
+
     # ── Sessions ─────────────────────────────────────────────────────────────
 
-    def scope(self, user: str, groups: Any, uses: Mapping[str, ConnectorUse], *, manage: bool = False) -> AccessScope:
+    def scope(
+        self,
+        user: str,
+        groups: Any,
+        uses: Mapping[str, ConnectorUse],
+        *,
+        manage: bool = False,
+        personal: bool = True,
+    ) -> AccessScope:
         """An access scope without a stream — for a single action or query.
         ``manage=True`` only for a caller who may edit dashboards (it unlocks
-        the ``registries`` query)."""
-        return make_scope(user, groups, uses, manage=manage)
+        the ``registries`` query); ``personal=False`` for a caller that is no
+        user (never resolves a personal account)."""
+        return make_scope(user, groups, uses, manage=manage, personal=personal)
 
     def open_session(self, scope: AccessScope, sink: SessionSink) -> Session:
         """Register a stream. Afterwards send ``snapshot(session)`` first; the
@@ -176,6 +189,11 @@ class ConnectorRuntime:
     def views(self, session: Session) -> list[dict[str, Any]]:
         return [self._view(connector, session.bindings[connector]) for connector in sorted(session.scope.uses)]
 
+    def access_views(self, scope: AccessScope) -> list[dict[str, Any]]:
+        """What ``views`` says for an open session, for a scope without one
+        (``GET /dashboards/{id}``): per used connector access and phase, no id."""
+        return [self._view(connector, self.resolve(scope, connector)) for connector in sorted(scope.uses)]
+
     def resolve(self, scope: AccessScope, connector: str) -> Resolution:
         use = scope.uses.get(connector)
         return resolve_account(
@@ -184,6 +202,7 @@ class ConnectorRuntime:
             scope.user,
             scope.groups,
             personal_required=bool(use and use.personal_required),
+            personal_allowed=scope.personal,
         )
 
     def _view(self, connector: str, resolution: Resolution) -> dict[str, Any]:

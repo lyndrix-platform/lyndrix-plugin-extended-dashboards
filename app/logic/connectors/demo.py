@@ -154,6 +154,10 @@ class DemoConnector:
 
     # ── Lifecycle ────────────────────────────────────────────────────────────
 
+    @property
+    def running(self) -> bool:
+        return self._running
+
     def start(self) -> None:
         if not self._subscribed:
             self._bus.subscribe(DISCOVER)(self._on_discover)

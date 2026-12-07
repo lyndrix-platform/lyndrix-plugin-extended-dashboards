@@ -89,12 +89,15 @@ class ConnectorUse:
 class AccessScope:
     """``manage`` marks a caller who may edit dashboards. Only such a scope may
     ask a connector for its registries (every area, device and entity of the
-    service — far more than one dashboard shows)."""
+    service — far more than one dashboard shows). ``personal`` false means the
+    caller is no user (the system API key) and never resolves a personal
+    account, whatever ``user`` says."""
 
     user: str
     groups: frozenset[str]
     uses: Mapping[str, ConnectorUse]
     manage: bool = False
+    personal: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.user, str) or not self.user:
@@ -104,9 +107,16 @@ class AccessScope:
 
 
 def make_scope(
-    user: str, groups: Iterable[str], uses: Mapping[str, ConnectorUse] | None = None, *, manage: bool = False
+    user: str,
+    groups: Iterable[str],
+    uses: Mapping[str, ConnectorUse] | None = None,
+    *,
+    manage: bool = False,
+    personal: bool = True,
 ) -> AccessScope:
-    return AccessScope(user=user, groups=frozenset(groups), uses=dict(uses or {}), manage=manage is True)
+    return AccessScope(
+        user=user, groups=frozenset(groups), uses=dict(uses or {}), manage=manage is True, personal=personal is True
+    )
 
 
 class SessionSink(Protocol):

@@ -63,15 +63,23 @@ def resolve_account(
     groups: Iterable[str],
     *,
     personal_required: bool = False,
+    personal_allowed: bool = True,
 ) -> Resolution:
     """Pick the account for ``username`` among ``accounts`` (a validated list,
     see ``protocol.parse_accounts``). Defensive against lists that slipped past
     validation: a personal account is matched on ``owner`` only, and when
-    several candidates tie, the smallest id wins deterministically."""
+    several candidates tie, the smallest id wins deterministically.
+
+    ``personal_allowed=False`` skips step 1 for a caller that is no user (the
+    system API key): its name may equal a real user's, whose account it must
+    never get."""
     if not username:
         return _none(connector, personal_required)
 
-    own = sorted((a for a in accounts if a.scope == "personal" and a.owner == username), key=lambda a: a.id)
+    own = sorted(
+        (a for a in accounts if personal_allowed and a.scope == "personal" and a.owner == username),
+        key=lambda a: a.id,
+    )
     if own:
         return Resolution(connector, ACCESS_OK, own[0].id, "personal")
     if personal_required:
