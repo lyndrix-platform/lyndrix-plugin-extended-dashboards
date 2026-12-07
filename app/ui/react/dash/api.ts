@@ -167,6 +167,13 @@ export const dashApi = {
   /**
    * May this caller open a Jarvis session for `client`? Only a 403 says no; any
    * other failure is left to the satellite client, which reports it itself.
+   *
+   * This is a probe and costs one extra `POST /jarvis/session` before the
+   * satellite makes its own. It stays because lib/jarvis.ts (read-only) throws
+   * the error of its session call away and shows every failure, a 403 included,
+   * as `connecting` / `network` with endless retries, so "forbidden" cannot be
+   * read from the satellite. The route keeps no server state (it returns the
+   * address and the token of the settings), so the probe leaves nothing behind.
    */
   jarvisAllowed: async (client: string): Promise<boolean> => {
     try {

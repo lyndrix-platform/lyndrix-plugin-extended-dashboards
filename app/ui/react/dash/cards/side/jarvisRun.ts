@@ -6,6 +6,12 @@
 // (`POST /jarvis/session`) needs the plugin's write permission; a caller
 // without it gets 403, and then there is nothing to start: the card shows the
 // plain "not available" state, with no retry loop and no error.
+//
+// Why the right is probed first (`dashApi.jarvisAllowed`, one extra POST that
+// the satellite repeats): lib/jarvis.ts cannot say "forbidden". Its session
+// call discards the error and every failure, a 403 too, becomes
+// `connecting` / reason `network` with a retry every few seconds up to 30 s.
+// The session route keeps no state on the server, so the probe is harmless.
 import { dashApi } from '../../api'
 import { jarvisView, startJarvis } from '../../../lib/jarvis'
 import { readClient } from './client'
