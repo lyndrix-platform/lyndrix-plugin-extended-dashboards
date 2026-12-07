@@ -164,12 +164,16 @@ Aktionen), dann im Konnektor-Host (Zugang, erklärte Aktion, Parameter, Bestäti
 | 409 | `confirmation_required` | die Entity verlangt Bestätigung – erneut mit `"confirmed": true` |
 | 422 | `bad_parameter` | Parameter passen nicht zum Schema der Aktion |
 | 429 | `rate_limited` | mehr als `actions_per_minute` Aufrufe je Benutzer |
-| 503 | `not_connected` | der Zugang ist gerade nicht verbunden (es ist kein Stream offen) |
+| 503 | `not_connected` | der Konnektor konnte den Zugang nicht verbinden (Verbindungsgrenze erreicht, Dienst nicht erreichbar, Zugangsdaten abgelehnt – dann `detail: auth_failed`); später erneut versuchen |
 | 503 | `connector_unavailable`, `not_ready` | Konnektor nicht da; Host startet noch |
-| 502/504 | `rejected`, `bad_reply`, `timeout` | der Konnektor hat abgelehnt oder nicht geantwortet |
+| 502 | `rejected` | der Konnektor hat abgelehnt; sein Code steht in `detail` |
+| 502/504 | `bad_reply`, `timeout` | der Konnektor hat unbrauchbar oder nicht rechtzeitig geantwortet |
 
-Ein Konnektor verbindet einen Zugang erst, wenn ein Stream die Entities braucht. Ohne offenen Stream antwortet
-`action` daher mit `503 not_connected`.
+Schalten braucht **keinen** offenen Stream, auch nicht auf derselben Core-Instanz: Hinter einem Lastverteiler
+landen Stream und Aktion oft auf verschiedenen Instanzen. Ist der Zugang dort nicht verbunden, verbindet der
+Konnektor ihn für den Aufruf; die Antwort kann dann bis zu 25 s dauern (bei verbundenem Zugang höchstens 10 s).
+Der neue Zustand erscheint in jedem Stream, der die Entity zeigt – auf jeder Instanz, deren Konnektor den
+Zustand vom Dienst bekommt.
 
 Die Begrenzung zählt **jeden** Aufruf, auch einen abgelehnten: Sie greift vor der Prüfung, ob der Aufrufer das
 Dashboard sehen und die Entity schalten darf. Wer viele unerlaubte Aufrufe schickt, verbraucht also sein eigenes
@@ -192,6 +196,8 @@ Kontingent und bekommt danach `429` statt `403`/`404`. Gezählt wird je Benutzer
   `Content-Security-Policy` mit `sandbox`), alle anderen mit `{"kind", "result"}`.
 - Der Verlauf geht durch denselben Attributfilter wie der Stream.
 - Körper höchstens 8 KiB; eigenes Limit je Benutzer (`429 rate_limited`).
+- Wie beim Schalten ist kein offener Stream nötig; Fehlercodes `not_connected`, `connector_unavailable`,
+  `rejected`, `bad_reply`, `timeout` wie dort.
 
 ## Weg-Modus
 
@@ -204,7 +210,8 @@ Ein fehlschlagender Schritt hält die anderen nicht auf.
 ```
 
 Braucht das Schaltrecht für Features (`403 feature_control_forbidden`); ohne `away` im Dashboard
-`404 feature_not_configured`. Eine Prüfung offener Fenster wie beim Wand-Dashboard gibt es hier noch nicht.
+`404 feature_not_configured`. Kein offener Stream nötig; ein Schritt, dessen Zugang nicht verbunden werden kann,
+steht mit `error.code: not_connected` in `steps`. Eine Prüfung offener Fenster wie beim Wand-Dashboard gibt es hier noch nicht.
 
 ## Kartendaten: `GET /dashboards/{id}/cards/{card_id}/data`
 

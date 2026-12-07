@@ -25,7 +25,7 @@ from core.api import get_logger
 from ..model.access_doc import validate_access_text
 from ..model.card_schema import CardRegistry
 from ..model.dashboard import validate_dashboard_text
-from ..model.issues import Issue
+from ..model.issues import Issue, leveled
 from ..model.migration import LEGACY_KIND, content_hash
 from ..model.sources import document_kind
 from . import repository
@@ -58,7 +58,7 @@ class SyncReport:
             "updated": self.updated,
             "unchanged": len(self.unchanged),
             "removed": self.removed,
-            "rejected": self.rejected,
+            "rejected": {path: leveled(issues) for path, issues in self.rejected.items()},
             "notes": self.notes,
             "changed": self.changed,
         }
@@ -71,6 +71,15 @@ def validate_text(path: str, text: str, registry: CardRegistry) -> tuple[str | N
         return None, list(result.errors), result.model
     outcome = validate_dashboard_text(text, registry)
     return (outcome.model.id if outcome.model else None), list(outcome.errors), outcome.model
+
+
+def validate_full(path: str, text: str, registry: CardRegistry) -> tuple[str | None, list[Issue], list[Issue], Any]:
+    """Like ``validate_text``, plus the validator's warnings: ``(dashboard_id, errors, warnings, model)``."""
+    if document_kind(path) == "access":
+        result = validate_access_text(text)
+        return None, list(result.errors), list(result.warnings), result.model
+    outcome = validate_dashboard_text(text, registry)
+    return (outcome.model.id if outcome.model else None), list(outcome.errors), list(outcome.warnings), outcome.model
 
 
 def issues_json(errors: list[Issue]) -> list[dict[str, Any]]:

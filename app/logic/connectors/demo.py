@@ -9,19 +9,30 @@ and answers every query kind with a small synthetic result.
 What a real connector does, this one does too:
 
 * ``hello`` on start and on ``dash:discover``; ``accounts`` right after,
-* connect an account only when ``dash:want`` names entities for it, at most
-  ``max_connections`` at once, and disconnect ``idle_seconds`` after the last
-  empty want,
+* connect an account when ``dash:want`` names entities for it **or** a
+  ``dash:call`` / ``dash:query`` arrives for it (a call is demand of its own —
+  behind a load balancer the stream and the action land on different
+  instances), at most ``max_connections`` at once; a call that cannot get a
+  connection is answered ``not_connected``,
+* disconnect ``idle_seconds`` (the contract's 60 s linger) after the want is
+  empty and no call is running,
 * ``full`` state after a (re)connect, then changes, batched at most every
-  ``batch_interval`` seconds per connector; ``null`` when an entity vanishes,
-* check every call and query again — account known, the personal account's
-  owner is the calling user, entity wanted, action declared, parameters valid,
+  ``batch_interval`` seconds per connector, only for wanted entities — never a
+  state for an account whose want is empty; ``null`` when an entity vanishes,
+* check every call and query again before connecting — account known, the
+  personal account's owner is the calling user, entity id well-formed, action
+  declared, parameters valid,
 * ``bye`` on stop.
 
 Without ``accounts`` it has no ``account_schema`` and exactly the account
 ``default``. With ``accounts`` (tests, demos of shared/personal access) it
 declares a schema and reports that list; states differ per account (the
 ``friendly_name`` names the account) so isolation is visible.
+
+Not a bug: the demo invents its states per process. Two core instances run
+two demo connectors, so the same entity can show different states on each (a
+switch on instance B is not seen by a stream on instance A). A real connector
+reads its states from the device, which both instances share.
 """
 
 from __future__ import annotations
@@ -97,7 +108,7 @@ class DemoConnector:
         clock: Callable[[], float] = time.time,
         seed: int = 0,
         batch_interval: float = 0.1,
-        idle_seconds: float = 60.0,
+        idle_seconds: float = limits.CONNECTION_LINGER_SECONDS,
         tick: float | None = None,
         max_connections: int = 20,
     ) -> None:
@@ -129,6 +140,7 @@ class DemoConnector:
         self._pending_full: set[str] = set()
         self._flush_handle: asyncio.TimerHandle | None = None
         self._idle: dict[str, asyncio.TimerHandle] = {}
+        self._busy: dict[str, int] = {}  # account → calls/queries running
         self._ticker: asyncio.Task[None] | None = None
 
     # ── Declaration ──────────────────────────────────────────────────────────
@@ -187,7 +199,8 @@ class DemoConnector:
         """Test hook: an admin changed the accounts."""
         self._account_list = [dict(a) for a in accounts]
         known = {a["id"] for a in self._account_list}
-        for account in [a for a in self._wants if a not in known]:
+        for account in [a for a in set(self._wants) | self._connected if a not in known]:
+            self._cancel_idle(account)
             self._disconnect(account)
             self._wants.pop(account, None)
         self._emit_accounts()
@@ -235,24 +248,62 @@ class DemoConnector:
         if not wanted:
             self._schedule_idle(account)
             return
-        idle = self._idle.pop(account, None)
-        if idle is not None:
-            idle.cancel()
-        if account not in self._connected:
-            if len(self._connected) >= self._max_connections:
-                self._status(account, "error", "too many connections")
-                return
-            self._status(account, "connecting")
-            self._connected.add(account)
-            self._status(account, "connected")
+        self._cancel_idle(account)
+        fresh = account not in self._connected
+        if fresh and not self._connect(account):
+            return
+        if fresh or not previous:
+            # New connection, or the first want for one a call opened: full state.
             self._queue(account, {e: self._state(account, e) for e in sorted(wanted)}, full=True)
             return
         added = sorted(wanted - previous)
         if added:
             self._queue(account, {e: self._state(account, e) for e in added})
 
+    def _connect(self, account: str) -> bool:
+        """Open the account's connection (a real connector would log in here).
+        False when the connection cap is reached."""
+        if account in self._connected:
+            return True
+        if len(self._connected) >= self._max_connections:
+            self._status(account, "error", "too many connections")
+            return False
+        self._status(account, "connecting")
+        self._connected.add(account)
+        self._status(account, "connected")
+        return True
+
+    def _begin(self, account: str) -> bool:
+        """A call or query starts: it is demand of its own. Connects on demand;
+        False (→ ``not_connected``) when no connection can be had."""
+        self._cancel_idle(account)
+        if not self._connect(account):
+            return False
+        self._busy[account] = self._busy.get(account, 0) + 1
+        return True
+
+    def _end(self, account: str) -> None:
+        left = self._busy.get(account, 0) - 1
+        if left > 0:
+            self._busy[account] = left
+            return
+        self._busy.pop(account, None)
+        self._schedule_idle(account)
+
+    def _cancel_idle(self, account: str) -> None:
+        idle = self._idle.pop(account, None)
+        if idle is not None:
+            idle.cancel()
+
     def _schedule_idle(self, account: str) -> None:
-        if account in self._connected and account not in self._idle:
+        """Linger: disconnect ``idle_seconds`` after the want is empty and the
+        last call finished (whichever is later)."""
+        if (
+            account in self._connected
+            and account not in self._idle
+            and not self._wants.get(account)
+            and not self._busy.get(account)
+        ):
             loop = asyncio.get_running_loop()
             self._idle[account] = loop.call_later(self._idle_seconds, self._disconnect, account)
 
@@ -350,16 +401,13 @@ class DemoConnector:
             return None
         return request_id, payload.get("account"), payload.get("user")  # type: ignore[return-value]
 
-    def _refuse(self, account: Any, user: Any, entity_id: Any) -> tuple[str, str] | None:
+    def _refuse(self, account: Any, user: Any) -> tuple[str, str] | None:
+        """Account checks — before anything connects."""
         record = self._account(account)
         if record is None:
             return ("unknown_account", "no such account")
         if record["scope"] == "personal" and record.get("owner") != user:
             return ("forbidden", "personal account of another user")
-        if not isinstance(entity_id, str) or entity_id not in self._wants.get(account, ()):
-            return ("unknown_entity", "entity is not available")
-        if account not in self._connected:
-            return ("not_connected", "account is not connected")
         return None
 
     def _on_call(self, payload: Any) -> None:
@@ -368,7 +416,9 @@ class DemoConnector:
             return
         request_id, account, user = checked
         entity_id = payload.get("entity_id")
-        refusal = self._refuse(account, user, entity_id)
+        refusal = self._refuse(account, user)
+        if refusal is None and not limits.valid_entity_id(entity_id):
+            refusal = ("bad_entity", "entity id is malformed")
         if refusal is not None:
             self._reply(CALL_RESULT, request_id, error=refusal)
             return
@@ -382,8 +432,16 @@ class DemoConnector:
         except ParamError as exc:
             self._reply(CALL_RESULT, request_id, error=("bad_parameter", str(exc)))
             return
-        self._apply(account, entity_id, payload["action"], data)
-        self._reply(CALL_RESULT, request_id)
+        # Every check passed: only now is the call demand. The entity need not
+        # be wanted — the demo knows every well-formed entity.
+        if not self._begin(account):
+            self._reply(CALL_RESULT, request_id, error=("not_connected", "account could not be connected"))
+            return
+        try:
+            self._apply(account, entity_id, payload["action"], data)
+            self._reply(CALL_RESULT, request_id)
+        finally:
+            self._end(account)
 
     def _apply(self, account: str, entity_id: str, action: str, data: dict[str, Any]) -> None:
         domain = entity_id.split(".", 1)[0]
@@ -420,48 +478,37 @@ class DemoConnector:
             return
         request_id, account, user = checked
         kind, params = payload.get("kind"), payload.get("params")
-        if not isinstance(params, dict):
-            self._reply(QUERY_RESULT, request_id, error=("bad_parameter", "params must be an object"))
-            return
-        if kind == "registries":
-            record = self._account(account)
-            if record is None or (record["scope"] == "personal" and record.get("owner") != user):
-                self._reply(QUERY_RESULT, request_id, error=("forbidden", "not your account"))
-                return
-            self._reply(QUERY_RESULT, request_id, {"areas": [{"id": "living_room", "name": "Wohnzimmer"}]})
-            return
-        entity_id = params.get("entity_id")
-        refusal = self._refuse(account, user, entity_id)
+        refusal = self._refuse(account, user)
+        if refusal is None and not isinstance(params, dict):
+            refusal = ("bad_parameter", "params must be an object")
+        if refusal is None:
+            refusal = _query_refusal(kind, params)
         if refusal is not None:
             self._reply(QUERY_RESULT, request_id, error=refusal)
             return
+        if not self._begin(account):
+            self._reply(QUERY_RESULT, request_id, error=("not_connected", "account could not be connected"))
+            return
+        try:
+            self._reply(QUERY_RESULT, request_id, self._answer(account, kind, params))
+        finally:
+            self._end(account)
+
+    def _answer(self, account: str, kind: str, params: dict[str, Any]) -> Any:
         now = self._clock()
+        if kind == "registries":
+            return {"areas": [{"id": "living_room", "name": "Wohnzimmer"}]}
         if kind == "history":
-            start, end = params.get("from"), params.get("to")
-            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (start, end)):
-                self._reply(QUERY_RESULT, request_id, error=("bad_parameter", "from/to must be numbers"))
-                return
+            start, end = params["from"], params["to"]
             step = max((end - start) / 4, 1)
-            current = self._state(account, entity_id)["s"]
-            self._reply(QUERY_RESULT, request_id, [{"s": current, "lc": start + i * step} for i in range(4)])
-        elif kind == "calendar":
-            self._reply(
-                QUERY_RESULT,
-                request_id,
-                [{"summary": "Beispieltermin", "start": now + 7200, "end": now + 10800, "all_day": False}],
-            )
-        elif kind == "todo":
+            current = self._state(account, params["entity_id"])["s"]
+            return [{"s": current, "lc": start + i * step} for i in range(4)]
+        if kind == "calendar":
+            return [{"summary": "Beispieltermin", "start": now + 7200, "end": now + 10800, "all_day": False}]
+        if kind == "todo":
             items = ["Beispielaufgabe eins", "Beispielaufgabe zwei"]
-            self._reply(
-                QUERY_RESULT,
-                request_id,
-                [{"summary": s, "uid": f"demo-{i}", "status": "needs_action"} for i, s in enumerate(items)],
-            )
-        elif kind == "image":
-            data = base64.b64encode(PIXEL_PNG).decode("ascii")
-            self._reply(QUERY_RESULT, request_id, {"content_type": "image/png", "data": data})
-        else:
-            self._reply(QUERY_RESULT, request_id, error=("bad_query", "unknown query kind"))
+            return [{"summary": s, "uid": f"demo-{i}", "status": "needs_action"} for i, s in enumerate(items)]
+        return {"content_type": "image/png", "data": base64.b64encode(PIXEL_PNG).decode("ascii")}
 
     async def aclose(self) -> None:
         """Stop and wait for the ticker task (tests)."""
@@ -470,6 +517,21 @@ class DemoConnector:
         if ticker is not None:
             with contextlib.suppress(asyncio.CancelledError):
                 await ticker
+
+
+def _query_refusal(kind: Any, params: dict[str, Any]) -> tuple[str, str] | None:
+    """The connector's own parameter check for a query (the host checked too)."""
+    if kind == "registries":
+        return None if not params else ("bad_parameter", "registries takes no parameters")
+    if kind not in ("history", "calendar", "todo", "image"):
+        return ("bad_query", "unknown query kind")
+    if not limits.valid_entity_id(params.get("entity_id")):
+        return ("bad_entity", "entity id is malformed")
+    if kind in ("history", "calendar"):
+        start, end = params.get("from"), params.get("to")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (start, end)):
+            return ("bad_parameter", "from/to must be numbers")
+    return None
 
 
 def _copy(state: dict[str, Any]) -> dict[str, Any]:

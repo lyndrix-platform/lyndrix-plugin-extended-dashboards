@@ -64,6 +64,7 @@ from core.api import ModuleManifest, PluginHealthStatus, db_instance
 
 from .app.api import build_plugin_router
 from .app.logic import repository
+from .app.logic.access import reserved_from_manifest
 from .app.logic.connectors.protocol import (
     ACCOUNTS,
     BYE,
@@ -323,6 +324,8 @@ manifest = ModuleManifest(
 
 # One per process: connector runtime, rights registration, nav entries, live streams.
 host = DashboardHost(sources_service.catalog, manifest=manifest)
+# The editor's validation decides "declared" like the registration does, so it needs the same reserved ids.
+sources_service.reserved_permissions = reserved_from_manifest(manifest)[0]
 
 
 # ── Health ────────────────────────────────────────────────────────────────────

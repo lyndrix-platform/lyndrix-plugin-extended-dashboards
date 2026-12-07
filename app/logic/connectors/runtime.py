@@ -10,7 +10,8 @@
   as ``dash:want`` (debounced; complete set; empty when the last session goes),
 * fans validated state changes out to exactly the sessions bound to that
   account, filtered to each session's entities,
-* runs calls and queries through ``CallGate``.
+* runs calls and queries through ``CallGate``. A call needs no open session:
+  it is demand of its own and makes the connector connect (CONTRACTS §3).
 
 Concurrency: everything runs on the core's single event loop. Bus handlers are
 synchronous and never await, so each inbound message is applied atomically;
@@ -21,7 +22,8 @@ account resolved when it was sent.
 Invariants (each has a test):
 
 * A session only receives states of the account it resolved to, only for its
-  own entities.
+  own entities. States for an account or entity no session here wants (for
+  example after a call without a stream) are neither stored nor delivered.
 * A personal account is resolved only for its owner, and is part of
   ``dash:want`` only while one of the owner's sessions is open.
 * No account id appears in anything a session sink or ``describe`` returns.
@@ -83,6 +85,8 @@ class ConnectorRuntime:
         log: logging.Logger | None = None,
         want_debounce: float = limits.WANT_DEBOUNCE_SECONDS,
         call_timeout: float = limits.CALL_TIMEOUT_SECONDS,
+        connect_timeout: float = limits.CONNECT_CALL_TIMEOUT_SECONDS,
+        auth_failed_hold: float = limits.AUTH_FAILED_HOLD_SECONDS,
     ) -> None:
         self._bus = bus
         self._log = log or logging.getLogger("Plugin:ExtendedDashboards:connectors")
@@ -97,7 +101,14 @@ class ConnectorRuntime:
         self._flush_handle: asyncio.TimerHandle | None = None
         self._running = False
         self._subscribed = False
-        self._gate = CallGate(bus, self.registry, self.resolve, timeout=call_timeout)
+        self._gate = CallGate(
+            bus,
+            self.registry,
+            self.resolve,
+            timeout=call_timeout,
+            connect_timeout=connect_timeout,
+            auth_failed_hold=auth_failed_hold,
+        )
 
     # ── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -229,7 +240,8 @@ class ConnectorRuntime:
     ) -> Any:
         """Run one action; returns the connector's result. Raises
         ``ConnectorError``. Accepts a bare scope (``POST /action`` without a
-        stream) or an open session; a closed session is refused."""
+        stream on this instance) or an open session; a closed session is
+        refused. The account need not be connected: the call is demand."""
         return await self._gate.call(_scope_of(scope), connector, entity_id, action, data, confirmed=confirmed)
 
     async def query(self, scope: AccessScope | Session, connector: str, kind: Any, params: Any) -> Any:

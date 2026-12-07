@@ -8,11 +8,32 @@ A call is checked in this order, each failure with its own stable code:
 3. the connector is on the bus and has the capability,
 4. the action is declared for the entity's domain,
 5. the parameters match the declaration,
-6. the account is connected,
+6. the account's last known phase does not rule the call out,
 
 then sent with ``ctx.request`` and the reply checked. Queries follow the same
 pattern with the closed list of kinds from CONTRACTS §3. The request carries
 only values rebuilt from validated input.
+
+A call is demand (CONTRACTS §3): the account need not be connected on this
+instance — behind a load balancer the stream that made the connector connect
+may live on another one. The phase only decides how long to wait
+(``_budget``):
+
+==============================  =============================================
+phase on this instance          host
+==============================  =============================================
+``connected``                   send, wait ``timeout`` (the call alone)
+none, ``idle``, ``connecting``  send, wait ``connect_timeout`` (connect + call)
+``error``                       same — transient or a full connection cap;
+                                the connector answers ``not_connected`` itself
+``auth_failed`` (fresh)         refuse ``not_connected`` without a request, so
+                                refused credentials are not hammered
+``auth_failed`` (older than     send as for ``idle`` — one retry; a connector
+``auth_failed_hold``)           that fails again re-reports and renews the hold
+==============================  =============================================
+
+A connector that answers ``not_connected`` (it could not connect in time) is
+reported as ``not_connected`` (503), not as ``rejected``.
 """
 
 from __future__ import annotations
@@ -90,6 +111,12 @@ class Target:
 Resolver = Callable[[AccessScope, str], Resolution]
 
 
+# Connector reply codes that keep their meaning towards the caller. Every other
+# refusal after the host's own checks is a disagreement between host and
+# connector and stays ``rejected`` (502) with the code in ``detail``.
+PASSED_THROUGH = frozenset({"not_connected"})
+
+
 class CallGate:
     def __init__(
         self,
@@ -98,11 +125,15 @@ class CallGate:
         resolve: Resolver,
         *,
         timeout: float = limits.CALL_TIMEOUT_SECONDS,
+        connect_timeout: float = limits.CONNECT_CALL_TIMEOUT_SECONDS,
+        auth_failed_hold: float = limits.AUTH_FAILED_HOLD_SECONDS,
     ) -> None:
         self._bus = bus
         self._registry = registry
         self._resolve = resolve
         self._timeout = timeout
+        self._connect_timeout = max(connect_timeout, timeout)
+        self._auth_hold = auth_failed_hold
 
     # ── Shared checks ────────────────────────────────────────────────────────
 
@@ -130,14 +161,25 @@ class CallGate:
         if capability not in hello.capabilities:
             raise _fail("capability_missing", f"connector does not offer {capability}")
 
-    def _connected(self, target: Target) -> None:
+    def _budget(self, target: Target) -> float:
+        """How long to wait for the reply, from the account's last known phase
+        here (table in the module docstring). Raises for fresh ``auth_failed``."""
         status = self._registry.status(target.connector, target.account)
-        if status is None or status.phase != "connected":
-            raise _fail("not_connected", "connector is not connected for this account")
+        if status is None:
+            return self._connect_timeout
+        if status.phase == "connected":
+            return self._timeout
+        if status.phase == "auth_failed":
+            age = self._registry.status_age(target.connector, target.account)
+            if age is not None and age < self._auth_hold:
+                raise _fail("not_connected", "the service refused this account's credentials", "auth_failed")
+        return self._connect_timeout
 
-    async def _send(self, topic: str, reply_topic: str, payload: dict[str, Any], max_chars: int) -> Reply:
+    async def _send(
+        self, topic: str, reply_topic: str, payload: dict[str, Any], max_chars: int, timeout: float
+    ) -> Reply:
         try:
-            raw = await self._bus.request(topic, payload, reply_topic=reply_topic, timeout=self._timeout)
+            raw = await self._bus.request(topic, payload, reply_topic=reply_topic, timeout=timeout)
         except Exception as exc:  # the bus port raised (permissions, shutdown)
             raise _fail("bus_error", "request could not be sent") from exc
         if raw is None:
@@ -147,6 +189,8 @@ class CallGate:
         except ProtocolError as exc:
             raise _fail("bad_reply", "connector sent a malformed reply") from exc
         if not reply.ok:
+            if reply.error_code in PASSED_THROUGH:
+                raise _fail(reply.error_code, reply.error_message or "connector could not serve the request")
             raise _fail("rejected", reply.error_message or "connector refused the request", reply.error_code)
         return reply
 
@@ -179,7 +223,7 @@ class CallGate:
             clean = validate_call(specs, data)
         except ParamError as exc:
             raise _fail("bad_parameter", str(exc)) from exc
-        self._connected(target)
+        budget = self._budget(target)
         payload = {
             "connector": target.connector,
             "account": target.account,
@@ -188,7 +232,7 @@ class CallGate:
             "data": clean,
             "user": scope.user,
         }
-        reply = await self._send(CALL, CALL_RESULT, payload, limits.MAX_RESULT_CHARS)
+        reply = await self._send(CALL, CALL_RESULT, payload, limits.MAX_RESULT_CHARS, budget)
         return reply.result
 
     # ── Queries ──────────────────────────────────────────────────────────────
@@ -205,7 +249,7 @@ class CallGate:
             raise _fail("bad_parameter", "params must be an object")
         clean = self._query_params(scope, connector, kind, params)
         self._capable(connector, kind)
-        self._connected(target)
+        budget = self._budget(target)
         payload = {
             "connector": target.connector,
             "account": target.account,
@@ -214,7 +258,7 @@ class CallGate:
             "user": scope.user,
         }
         max_chars = limits.MAX_IMAGE_BYTES * 4 // 3 + 1024 if kind == "image" else limits.MAX_RESULT_CHARS
-        reply = await self._send(QUERY, QUERY_RESULT, payload, max_chars)
+        reply = await self._send(QUERY, QUERY_RESULT, payload, max_chars, budget)
         try:
             return check_query_result(kind, reply.result)
         except ProtocolError as exc:
