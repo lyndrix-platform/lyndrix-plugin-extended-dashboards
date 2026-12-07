@@ -22,16 +22,13 @@ for screenshots — not a way to run the plugin for real.
     add &theme=light  &lang=en     light tokens, English texts
     POST /dev/host-state/light.kitchen?state=off     change a demo entity of the new runtime
 
-The backend lead is changing the document API (writable true/false/null, rejected_content, `level` on every
-issue, `warnings` on a save, 503 source_busy). Until that lands, PreviewApiShape below adds those fields to the
-real answers so the management UI can be looked at in every state. `/?api=old` switches the cookie to today's
-answers (no simulation), `/?api=new` back. In the new shape:
-    - the git source stays "never checked" (writable null) until "check write access" runs;
-    - kaputt.yaml (git) is refused and delivers its text as rejected_content, kaputt-notext.yaml without it;
+Document API states to look at (the answers are the real backend's):
+    - a git source stays "never checked" (writable null) until "check write access" runs;
+    - kaputt.yaml (git) is refused on sync and delivers its text as rejected_content; after
+      POST /dev/checkout-change/kaputt.yaml the checkout differs from the refused text: no text is available;
     - POST /dev/git-break/garage.yaml makes the "remote" garage.yaml invalid, POST /dev/git-fix/garage.yaml
       repairs it; after a sync garage.yaml has a valid revision and a refused text at once;
-    - saving or validating a dashboard text with a `view: <permission>` line yields a permission_undeclared warning;
-    - POST /dev/busy?count=N lets the next N requests to documents/sources answer 503 source_busy.
+    - POST /dev/busy?count=N lets the next N requests to documents/sources answer 503 source_busy (simulated).
 The management UI is a second file, /ui_manage.js, loaded when ?manage=1 opens (like the shell serves
 .../static/ui_manage.js next to ui_bundle.js). POST /dev/chunk-fail?count=N makes the next N requests for it fail,
 to look at the loading error and its retry.
@@ -42,11 +39,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextvars
-import hashlib
 import json
 import logging
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -316,120 +311,28 @@ GOOD_GARAGE = (
 )
 
 
-class PreviewApiShape:
-    """Adds the next backend step's fields to the real answers (see the header), plus `source_busy` on demand.
+class PreviewBusy:
+    """Makes the next N requests to the documents and sources routes answer `503 source_busy`.
 
-    Pure ASGI so streams elsewhere (SSE) are untouched; only the documents, sources and access routes are rewritten.
+    The real backend answers that when another instance holds the source; one preview process never does,
+    so `POST /dev/busy?count=N` stands in for it. Everything else of the document API (writable null,
+    rejected_content, level, warnings, error.current) is the real backend's answer.
     """
 
-    def __init__(self, app, git: "PreviewGit", busy: dict[str, int]) -> None:
-        self.app, self.git, self.busy = app, git, busy
-
-    @staticmethod
-    def _cookie(scope, name: str, default: str) -> str:
-        for key, value in scope.get("headers", []):
-            if key == b"cookie":
-                for part in value.decode("latin-1").split(";"):
-                    k, _, v = part.strip().partition("=")
-                    if k == name:
-                        return v
-        return default
-
-    def _warnings(self, text: str) -> list[dict]:
-        out = []
-        for number, line in enumerate(text.splitlines(), 1):
-            match = re.match(r"^(\s*)view:\s*([A-Za-z0-9_.-]+)\s*$", line)
-            if match:
-                out.append({
-                    "path": "access.view", "line": number, "column": len(match.group(1)) + 7, "level": "warning",
-                    "code": "permission_undeclared", "message": f"permission '{match.group(2)}' is not declared by any access.yaml",
-                })
-        return out
-
-    def _levels(self, node):
-        """`level` on everything that looks like an issue."""
-        if isinstance(node, dict):
-            if {"code", "message", "path"} <= node.keys() and "level" not in node:
-                node["level"] = "warning" if node["code"] == "permission_undeclared" else "error"
-            for value in node.values():
-                self._levels(value)
-        elif isinstance(node, list):
-            for value in node:
-                self._levels(value)
-
-    def _rewrite(self, method: str, path: str, request_text: str | None, status: int, body: dict) -> dict:
-        self._levels(body)
-        tail = path.split("/documents/", 1)[1] if "/documents/" in path else ""
-        if method == "GET" and status == 200 and tail and not tail.endswith("/revisions") and "/revisions/" not in tail and tail != "validate":
-            if body.get("error"):
-                file = self.git.remote / str(body.get("path", ""))
-                text = file.read_text(encoding="utf-8") if file.is_file() and "notext" not in file.name else None
-                body["rejected_content"] = text
-                body["rejected_hash"] = hashlib.sha256(text.encode()).hexdigest() if text is not None else None
-            else:
-                body["rejected_content"] = None
-                body["rejected_hash"] = None
-            for row in repository.list_sources():
-                if row["name"] == body.get("source") and row["type"] != "db" and row.get("writable") is None:
-                    body["writable"] = None
-        elif method == "PUT" and status == 200 and request_text is not None and body.get("ok"):
-            warnings = self._warnings(request_text)
-            if warnings:
-                body["warnings"] = warnings
-        elif method == "POST" and path.endswith("/documents/validate") and status == 200 and request_text is not None:
-            body.setdefault("issues", []).extend(self._warnings(request_text))
-        return body
+    def __init__(self, app, busy: dict[str, int]) -> None:
+        self.app, self.busy = app, busy
 
     async def __call__(self, scope, receive, send) -> None:
         path = scope.get("path", "")
         base = f"/api/plugins/{PLUGIN_ID}"
-        routed = scope["type"] == "http" and any(path.startswith(f"{base}/{r}") for r in ("documents", "sources", "access"))
-        if not routed:
-            await self.app(scope, receive, send)
-            return
-        method = scope["method"]
-        if self.busy["count"] > 0 and not path.endswith("/documents/validate") and not path.startswith(f"{base}/access"):
+        routed = scope["type"] == "http" and any(path.startswith(f"{base}/{r}") for r in ("documents", "sources"))
+        if routed and self.busy["count"] > 0 and not path.endswith("/documents/validate"):
             self.busy["count"] -= 1
             payload = json.dumps({"error": {"code": "source_busy", "message": "another instance is working on the source"}}).encode()
             await send({"type": "http.response.start", "status": 503, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]})
             await send({"type": "http.response.body", "body": payload})
             return
-        if self._cookie(scope, "preview_api", "new") == "old":
-            await self.app(scope, receive, send)
-            return
-
-        sent = bytearray()
-
-        async def recv():
-            message = await receive()
-            if message["type"] == "http.request":
-                sent.extend(message.get("body", b""))
-            return message
-
-        start: dict = {}
-        chunks = bytearray()
-
-        async def capture(message) -> None:
-            if message["type"] == "http.response.start":
-                start.update(message)
-            elif message["type"] == "http.response.body":
-                chunks.extend(message.get("body", b""))
-                if message.get("more_body"):
-                    return
-                data = bytes(chunks)
-                headers = dict(start.get("headers", []))
-                if b"application/json" in headers.get(b"content-type", b""):
-                    try:
-                        request_text = json.loads(sent or b"null").get("text") if sent else None
-                        data = json.dumps(self._rewrite(method, path, request_text, start["status"], json.loads(data))).encode()
-                    except (ValueError, AttributeError):
-                        pass
-                out = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]
-                out.append((b"content-length", str(len(data)).encode()))
-                await send({"type": "http.response.start", "status": start["status"], "headers": out})
-                await send({"type": "http.response.body", "body": data})
-
-        await self.app(scope, recv, capture)
+        await self.app(scope, receive, send)
 
 
 PREVIEW_NOTIFY_TOKEN = "preview-notify-token-not-real"  # noqa: S105 — local preview only, not a secret
@@ -500,7 +403,7 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     app = FastAPI(lifespan=lifespan)
     app.state = PreviewState()  # type: ignore[assignment]
     app.add_middleware(UserFromCookie, default=ROLE_USER[role])
-    app.add_middleware(PreviewApiShape, git=git, busy=busy)
+    app.add_middleware(PreviewBusy, busy=busy)
     app.include_router(build_plugin_router(service, host), prefix=f"/api/plugins/{PLUGIN_ID}")
     if jarvis is not None:
         app.include_router(jarvis.router())
@@ -539,6 +442,18 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         file.write_text(file.read_text(encoding="utf-8").replace("type: light", "type: no_such_card") + "unknown_top: [\n", encoding="utf-8")
         return {"broken": name}
 
+    @app.post("/dev/checkout-change/{name}")
+    async def checkout_change(name: str) -> dict:
+        """Change a file in the checkouts after the last sync: a refused document then has no readable text
+        (rejected_hash set, rejected_content null) until the source is fetched again."""
+        changed = []
+        for file in git.base.glob(f"*/{name}"):
+            file.write_text(file.read_text(encoding="utf-8") + "# changed after the sync\n", encoding="utf-8")
+            changed.append(str(file.parent.name))
+        if not changed:
+            raise HTTPException(status_code=404)
+        return {"changed": changed}
+
     @app.post("/dev/git-fix/{name}")
     async def git_fix(name: str) -> dict:
         if name != "garage.yaml":
@@ -553,8 +468,6 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         who = request.query_params.get("as")
         if who in USERS:
             response.set_cookie("preview_user", who, samesite="strict")
-        if request.query_params.get("api") in ("old", "new"):
-            response.set_cookie("preview_api", request.query_params["api"], samesite="strict")
         return response
 
     @app.get("/shell.css")

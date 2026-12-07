@@ -1132,7 +1132,7 @@
         "reference": "Der Verweis zeigt auf etwas, das es im Dokument nicht gibt. Prüfe die Kennung.",
         "forbidden": "Das ist hier nicht erlaubt. Entferne den Eintrag.",
         "too_many_errors": "Es gibt noch weitere Fehler, die hier nicht aufgelistet sind. Behebe zuerst die gezeigten.",
-        "permission_undeclared": "Keine access.yaml erklärt dieses Recht. Es funktioniert trotzdem, der Name wird erzeugt."
+        "permission_undeclared": "Keine access.yaml erklärt dieses Recht. Das ist ein Hinweis, kein Fehler: Das Plugin legt das Recht automatisch mit einem erzeugten Namen an."
       },
       "rejected": {
         "marker": "Abgelehnte Fassung aus der Quelle",

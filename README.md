@@ -283,7 +283,7 @@ entrypoint.py            Manifest, setup(), teardown(), health()
 app/model/               catalog.py (Positivlisten), config.py (YAML → Pydantic), models.py, database.py
 app/logic/               ha_client.py, state.py, stream.py, tickets.py, actions.py, repository.py, demo.py, service.py
 app/api/router.py        alle Routen, je Route eine Berechtigung
-app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js
+app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js und ui_manage.js (Verwaltung, wird bei Bedarf geladen)
 locales/                 extended_dashboards.en.json (Quelle), extended_dashboards.de.json
 examples/                dashboard.example.yaml (erfunden)
 dev/                     lokale Vorschau ohne Core und ohne Home Assistant
@@ -379,7 +379,7 @@ ruff check . && black --check . && mypy
 # Oberfläche
 npm install
 npm run typecheck
-npm run build               # schreibt app/ui/static/ui_bundle.js (wird mit eingecheckt)
+npm run build               # schreibt app/ui/static/ui_bundle.js und ui_manage.js (werden mit eingecheckt)
 npm run size
 
 # Vorschau ohne Core und ohne Home Assistant (nur auf dem eigenen Rechner erreichbar)

@@ -1132,7 +1132,7 @@
         "reference": "The reference points to something that does not exist in the document. Check the id.",
         "forbidden": "This is not allowed here. Remove the entry.",
         "too_many_errors": "There are more errors that are not listed here. Fix the ones shown first.",
-        "permission_undeclared": "No access.yaml declares this permission. It works anyway, the name is generated."
+        "permission_undeclared": "No access.yaml declares this permission. This is a note, not an error: the plugin creates the permission automatically with a generated name."
       },
       "rejected": {
         "marker": "Rejected version from the source",
