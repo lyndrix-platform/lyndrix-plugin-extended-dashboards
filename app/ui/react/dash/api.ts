@@ -12,7 +12,7 @@ import type {
 export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
 export const API_BASE = `/api/plugins/${PLUGIN_ID}`
 // Same key the shell and lib/api.ts use.
-const TOKEN_KEY = 'lyndrix_token'
+export const TOKEN_KEY = 'lyndrix_token'
 const REQUEST_TIMEOUT_MS = 15000
 // `/action`, `/query` and `/away` may wait for the connector to connect first
 // (up to 25 s on the host), so they get more time than everything else.
@@ -78,6 +78,16 @@ function spaRedirect(path: string) {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
+let unauthorizedHandler: (() => boolean) | null = null
+
+/** Let one owner hold back the redirect to /login on a 401 (return true); returns the remover. */
+export function setUnauthorizedHandler(fn: (() => boolean) | null): () => void {
+  unauthorizedHandler = fn
+  return () => {
+    if (unauthorizedHandler === fn) unauthorizedHandler = null
+  }
+}
+
 /** fetch with auth, a timeout and DashApiError for everything that is not 2xx (and 304 when allowed). */
 async function request(path: string, init: RequestInit = {}, allow304 = false, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
@@ -101,6 +111,8 @@ async function request(path: string, init: RequestInit = {}, allow304 = false, t
     outer?.removeEventListener('abort', onOuterAbort)
   }
   if (res.status === 401) {
+    // The editor holding unsaved text claims the 401 (see setUnauthorizedHandler): no redirect, the token stays.
+    if (unauthorizedHandler?.()) throw new DashApiError(401, 'unauthorized', 'Unauthorized')
     localStorage.removeItem(TOKEN_KEY)
     spaRedirect('/login')
     throw new DashApiError(401, 'unauthorized', 'Unauthorized')

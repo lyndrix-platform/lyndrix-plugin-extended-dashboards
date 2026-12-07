@@ -877,7 +877,7 @@
       "conflict": {
         "title": "Das Dokument wurde inzwischen geändert",
         "loading": "Der aktuelle Stand wird geladen …",
-        "unreadable": "Der aktuelle Stand konnte nicht geladen werden. Dein Text ist unverändert. Lade die Seite neu und kopiere deine Änderungen vorher heraus.",
+        "unreadable": "Der aktuelle Stand konnte nicht geladen werden, deshalb gibt es noch nichts zum Vergleichen. Dein Text ist unverändert, und Speichern bleibt gesperrt, bis du den aktuellen Stand gesehen hast.",
         "body": "Revision {{n}} von {{by}} wurde gespeichert, nachdem du das Dokument geöffnet hast:",
         "safe": "Dein Text wurde nicht überschrieben.",
         "comparing": "Rechts steht der aktuelle Stand, Abweichungen sind getönt. Speichern ersetzt ihn durch deine Fassung.",
@@ -891,7 +891,8 @@
         "discard_yes": "Verwerfen und laden",
         "gone_title": "Das Dokument wurde inzwischen gelöscht",
         "gone_body": "Dein Text steht noch im Editor. Beim Speichern entsteht das Dokument neu.",
-        "known": "Revision {{n}} wurde gespeichert, nachdem du das Dokument geöffnet hast."
+        "known": "Revision {{n}} wurde gespeichert, nachdem du das Dokument geöffnet hast.",
+        "retry": "Erneut versuchen"
       },
       "revisions": {
         "title": "Revisionen",
@@ -1159,6 +1160,22 @@
         "loading": "Verwaltung wird geladen …",
         "error_title": "Die Verwaltung konnte nicht geladen werden",
         "error_body": "Ein Teil der Seite wurde nicht übertragen. Prüfe die Verbindung und versuche es noch einmal. Deine Dashboards sind davon nicht betroffen."
+      },
+      "copy": {
+        "button": "Meinen Text kopieren",
+        "done": "Dein Text wurde kopiert.",
+        "failed": "Das Kopieren hat nicht geklappt. Markiere den Text im Editor und kopiere ihn von Hand."
+      },
+      "session": {
+        "title": "Deine Sitzung ist abgelaufen",
+        "body": "Dein Text steht noch hier und wurde in diesem Browser-Tab zwischengespeichert, es ist nichts verloren. Kopiere ihn bei Bedarf und melde dich dann neu an. Bis dahin wird nichts gespeichert.",
+        "login": "Neu anmelden",
+        "retry": "Erneut versuchen",
+        "blocked": "Die Sitzung ist abgelaufen. Melde dich neu an, um zu speichern.",
+        "restore_title": "Ungespeicherte Fassung von „{{path}}“ gefunden",
+        "restore_body": "Eine Fassung, die beim Ablauf deiner Sitzung nicht gespeichert war, liegt noch in diesem Tab, von",
+        "restore": "Wiederherstellen",
+        "discard": "Verwerfen"
       }
     }
   }

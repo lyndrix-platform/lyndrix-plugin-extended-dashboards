@@ -877,7 +877,7 @@
       "conflict": {
         "title": "The document was changed in the meantime",
         "loading": "Loading the current state …",
-        "unreadable": "The current state could not be loaded. Your text is unchanged. Reload the page, but copy your changes out first.",
+        "unreadable": "The current state could not be loaded, so there is nothing to compare with yet. Your text is unchanged and saving stays blocked until you have seen the current state.",
         "body": "Revision {{n}} by {{by}} was saved after you opened the document:",
         "safe": "Your text was not overwritten.",
         "comparing": "The current state is on the right, differences are tinted. Saving replaces it with your version.",
@@ -891,7 +891,8 @@
         "discard_yes": "Discard and load",
         "gone_title": "The document was deleted in the meantime",
         "gone_body": "Your text is still in the editor. If you save, the document is created again.",
-        "known": "Revision {{n}} was saved after you opened the document."
+        "known": "Revision {{n}} was saved after you opened the document.",
+        "retry": "Try again"
       },
       "revisions": {
         "title": "Revisions",
@@ -1159,6 +1160,22 @@
         "loading": "Loading management …",
         "error_title": "Management could not be loaded",
         "error_body": "Part of the page did not arrive. Check the connection and try again. Your dashboards are not affected."
+      },
+      "copy": {
+        "button": "Copy my text",
+        "done": "Your text was copied.",
+        "failed": "Copying did not work. Select the text in the editor and copy it by hand."
+      },
+      "session": {
+        "title": "Your session has expired",
+        "body": "Your text is still here and was kept in this browser tab; nothing was lost. Copy it if you like, then log in again. Nothing is saved until you do.",
+        "login": "Log in again",
+        "retry": "Try again",
+        "blocked": "The session has expired. Log in again to save.",
+        "restore_title": "Unsaved version of \"{{path}}\" found",
+        "restore_body": "A version that was not saved when your session expired is still kept in this tab, from",
+        "restore": "Restore it",
+        "discard": "Discard it"
       }
     }
   }
