@@ -250,8 +250,12 @@ class DashboardHost:
             self.release(stream)
         if self.runtime is not None:
             self.runtime.stop()  # empty wants while the connectors still listen
-        if self.demo is not None and self.demo.running:
-            self.demo.stop()
+        if self.demo is not None:
+            if self.demo.running:
+                self.demo.stop()
+            # Its bus subscriptions belong to this ctx and die with it when the
+            # plugin unloads; the next start builds a new one on the new ctx.
+            self.demo = None
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None

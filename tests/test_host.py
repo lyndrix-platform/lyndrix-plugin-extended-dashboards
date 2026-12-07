@@ -376,3 +376,33 @@ def test_user_checker_fails_closed(monkeypatch):
 
     monkeypatch.setattr(core_api, "user_permission_checker", broken, raising=False)
     assert load_user_checker("ada")("plugin:x:one") is False
+
+
+def test_the_demo_connector_listens_again_after_the_plugin_is_reloaded(db, tmp_path, monkeypatch):
+    """Disable and enable: the core drops the old ctx's subscriptions, so the
+    host must build a new demo connector on the new ctx, not restart the old one."""
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+
+    async def scenario():
+        bus = MemoryBus()
+        old = HostCtx(bus, {"demo_connector": "true"})
+        sources, host = make_host(old)
+        await sources.start("test")
+        await host.start()
+        await settle_host(host)
+        await host.stop()
+        old.close()  # what the core does on unload
+
+        new = HostCtx(bus, {"demo_connector": "true"})
+        host.set_context(new)
+        await host.start()
+        await settle_host(host)
+        new.events.clear()
+        bus.emit("dash:want", {"connector": "demo", "account": "default", "entities": ["light.example_test"]})
+        for _ in range(5):
+            await asyncio.sleep(0)
+        phases = [p.get("phase") for topic, p, _c in new.events if topic == "dash:status"]
+        await host.stop()
+        return phases
+
+    assert "connected" in run(scenario())
