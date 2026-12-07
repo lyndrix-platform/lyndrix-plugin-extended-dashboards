@@ -53,3 +53,16 @@ export function nightActive(config: NightConfig, input: NightInputs): boolean {
   if (input.houseMode !== undefined && config.systemModes.includes(input.houseMode)) return true
   return inTimeWindow(config.start, config.end, input.now)
 }
+
+// Jarvis keeps listening behind the night view; the footer says whether it does.
+const LISTENING = new Set(['idle', 'listening', 'recording', 'thinking', 'speaking'])
+
+export interface JarvisLineInput { phase: string; muted: boolean; followup: boolean }
+
+/** Whether the satellite is live and the locale key of its one-line state. */
+export function jarvisLine(view: JarvisLineInput): { live: boolean; key: string } {
+  const live = LISTENING.has(view.phase) && !view.muted
+  if (view.muted && view.phase !== 'off' && view.phase !== 'error') return { live, key: 'jarvis.state.muted' }
+  if (!live) return { live, key: 'jarvis.offline' }
+  return { live, key: `jarvis.state.${view.followup && view.phase === 'listening' ? 'followup' : view.phase}` }
+}

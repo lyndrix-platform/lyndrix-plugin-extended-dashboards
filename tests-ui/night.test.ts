@@ -40,3 +40,13 @@ test('a window needs both ends', () => {
   const half = readNight({ night: { start: '22:00' } })!
   assert.equal(nightActive(half, { helper: undefined, houseMode: undefined, now: at(23) }), false)
 })
+
+test('jarvisLine: live while listening, quiet when muted or off', async () => {
+  const { jarvisLine } = await import('../app/ui/react/dash/features/night/logic')
+  assert.deepEqual(jarvisLine({ phase: 'listening', muted: false, followup: false }), { live: true, key: 'jarvis.state.listening' })
+  assert.deepEqual(jarvisLine({ phase: 'listening', muted: false, followup: true }), { live: true, key: 'jarvis.state.followup' })
+  assert.deepEqual(jarvisLine({ phase: 'idle', muted: true, followup: false }), { live: false, key: 'jarvis.state.muted' })
+  assert.deepEqual(jarvisLine({ phase: 'off', muted: false, followup: false }), { live: false, key: 'jarvis.offline' })
+  assert.deepEqual(jarvisLine({ phase: 'error', muted: true, followup: false }), { live: false, key: 'jarvis.offline' })
+  assert.deepEqual(jarvisLine({ phase: 'connecting', muted: false, followup: false }), { live: false, key: 'jarvis.offline' })
+})

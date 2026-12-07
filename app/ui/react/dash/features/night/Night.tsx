@@ -4,6 +4,7 @@
 import React from 'react'
 import { dayMonthText, clockText, num, weekdayText } from '../../../lib/format'
 import { dimScreen, onMotion, restoreScreen } from '../../../lib/fully'
+import { useJarvis } from '../../../lib/jarvis'
 import { weatherIcon } from '../../../lib/icons'
 import type { FeatureProps } from '../../contract'
 import { domainOf, isUnavailable } from '../../format'
@@ -13,7 +14,7 @@ import { useTicking } from '../../ticker'
 import { useSheet } from '../../uiState'
 import { useWords } from '../../useWords'
 import { useFireActive } from '../safety'
-import { nightActive, readNight } from './logic'
+import { jarvisLine, nightActive, readNight } from './logic'
 import type { NightConfig, NightValueConfig } from './logic'
 
 function NightValue({ value }: { value: NightValueConfig }) {
@@ -44,8 +45,19 @@ function NightValue({ value }: { value: NightValueConfig }) {
   )
 }
 
+/**
+ * Jarvis keeps listening behind the night view (the `jarvis` card's runner lives
+ * as long as the card is mounted, and the night layer covers the cards without
+ * unmounting them); this line says whether it does.
+ */
+function JarvisLine() {
+  const { t } = useWords()
+  const { live, key } = jarvisLine(useJarvis())
+  return <span><i className={`ed-night__dot${live ? ' ed-night__dot--on' : ''}`} />{t(key)}</span>
+}
+
 /** Black screen, amber clock, at most three values. A tap anywhere wakes the dashboard. */
-function NightView({ config, onWake }: { config: NightConfig; onWake: () => void }) {
+function NightView({ config, onWake, jarvis }: { config: NightConfig; onWake: () => void; jarvis: boolean }) {
   const { t, lang } = useWords()
   const time = useTicking(() => clockText(new Date(), lang))
   const day = useTicking(() => new Date().toDateString())
@@ -64,7 +76,10 @@ function NightView({ config, onWake }: { config: NightConfig; onWake: () => void
           </div>
         )}
       </div>
-      <div className="ed-night__foot"><span>{t('night.hint')}</span></div>
+      <div className="ed-night__foot">
+        {jarvis && <JarvisLine />}
+        <span>{t('night.hint')}</span>
+      </div>
     </button>
   )
 }
@@ -145,17 +160,17 @@ export function Night({ dashboard }: FeatureProps) {
   return (
     <>
       <span ref={probe} hidden />
-      {show && config && <NightLayer config={config} onWake={wake} />}
+      {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length > 0} />}
     </>
   )
 }
 
-function NightLayer({ config, onWake }: { config: NightConfig; onWake: () => void }) {
+function NightLayer({ config, onWake, jarvis }: { config: NightConfig; onWake: () => void; jarvis: boolean }) {
   const ref = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true }), [])
   return (
     <div ref={ref} className="ed-night-layer">
-      <NightView config={config} onWake={onWake} />
+      <NightView config={config} onWake={onWake} jarvis={jarvis} />
     </div>
   )
 }

@@ -419,16 +419,31 @@ to {
 }
 .ed-root .ed-night__foot {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   font-size: 1.19em;
   opacity: 0.5;
+}
+.ed-root .ed-night__foot > span:only-child {
+  margin-left: auto;
+}
+.ed-root .ed-night__dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--ed-night);
+}
+.ed-root .ed-night__dot--on {
+  background: var(--ed-night);
 }
 @media (max-width: 700px) {
 .ed-root .ed-night {
     padding: 24px;
   }
 .ed-root .ed-night__foot {
+    flex-direction: column;
+    gap: 10px;
     justify-content: center;
   }
 .ed-root .ed-night__mid {
