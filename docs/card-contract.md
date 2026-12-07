@@ -272,6 +272,12 @@ Schema im Dialekt bleibt und dass die Anmeldung von einem aktiven Plugin der Art
 das JavaScript tut. Der Bus nennt dem Host nicht den Absender; deshalb ist die einzige Zusicherung, dass irgendein
 aktives Karten-Plugin diese Plugin-ID trägt. Ein Typname gehört dem ersten, der ihn anmeldet.
 
+Was das am echten Core heißt (ausprobiert): Meldet ein Karten-Plugin unter der ID eines **anderen** aktiven
+Karten-Plugins an, ersetzt es dessen Typen – der Host kann die beiden nicht unterscheiden. Meldet es sich wieder ab,
+fragt der Host nach der Wartezeit neu, und das echte Paket ist nach gut einer Minute zurück. Und: Startet ein fremdes
+Paket mit demselben Typnamen zuerst, gehört der Name ihm, das spätere wird mit `type_taken` abgelehnt. Beides
+zeigt `GET /cards` unter `packs`. Installiere deshalb nur Karten-Pakete, deren Herkunft du kennst.
+
 Rechte funktionieren wie bei eingebauten Karten: Der Server leitet aus dem Schema ab, welche Entities eine Karte
 braucht und ob sie geschaltet werden dürfen; wer nicht schalten darf, kann es auch über eine Paket-Karte nicht.
 
