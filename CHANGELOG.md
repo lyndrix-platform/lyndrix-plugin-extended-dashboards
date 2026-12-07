@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Laufzeitdaten auf der neuen API (H2c): Stream-Ereignisse `timers` und `notices` für Ansichten mit einer Karte
+  `timer` bzw. `notices` (Körper wie `GET /timers` / `GET /notices`, nach dem `snapshot` und bei jeder Änderung);
+  `GET /dashboards/{id}/cards/{card_id}/data?view=` liefert die Daten der Karten `checks` und `pipeline`
+  (Adressen und Projekt-IDs bleiben im Host, ein einheitliches `404 card_not_found`, Zwischenspeicher je Revision,
+  eigene Ratenbegrenzung). Die Berechnung liegt jetzt in `app/logic/card_data.py` und dient auch den alten Routen.
+- Timer: `room` darf auch die ID einer `room`-Karte in einem beliebigen Dashboard des Katalogs sein.
 - Dashboard-Host (`docs/api.md`): Routen `GET /dashboards`, `GET /dashboards/{id}` (ETag, 304),
   `POST /dashboards/{id}/stream/ticket` und `GET /dashboards/{id}/stream` (Server-Sent Events je Ansicht mit
   `snapshot`, `state`, `status`, `reload`; Ticket an Benutzer, Dashboard, Ansicht und Rechte gebunden; Neuprüfung

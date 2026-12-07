@@ -26,6 +26,7 @@ Kurz:
 | `POST /dashboards/{id}/action` | read + Schaltrecht des Dashboards | eine Entity schalten |
 | `POST /dashboards/{id}/query` | read (+ Bearbeiten für `registries`) | Verlauf, Kalender, Aufgaben, Bild, Register |
 | `POST /dashboards/{id}/away` | read + Schaltrecht für Features | die konfigurierten „Weg“-Schritte ausführen |
+| `GET /dashboards/{id}/cards/{card_id}/data?view=` | read + Sichtrecht der Ansicht | Daten, die der Host für eine Karte `checks` oder `pipeline` selbst holt |
 | `GET /connectors` | read | Konnektoren und der eigene Zugang (nie Zugangs-IDs) |
 | `GET /cards` | read | Kartentypen und Features mit Schema |
 | `GET /access`, `PUT /access` | `config:manage` | `access.yaml` der Quelle `local` lesen und speichern |
@@ -105,6 +106,8 @@ keinen Stream (`403 stream_not_available`).
 | `snapshot` | `{dashboard, view, etag, states, connectors}` – alle Zustände der Ansicht; kommt zuerst und nach jeder Neusynchronisierung erneut |
 | `state` | `{"<konnektor>/<entity>": zustand \| null, …}` – nur geänderte Entities, 150 ms gesammelt; `null` heißt „weg“ |
 | `status` | `{"connectors": [ … ]}` – Zugang oder Verbindungszustand eines Konnektors hat sich geändert |
+| `timers` | `{now, timers}` – genau der Körper von `GET /timers`. Nur auf Streams, deren **Ansicht** eine Karte `timer` hat (in jedem Bereich): einmal direkt nach dem `snapshot` (auch nach jeder Neusynchronisierung), danach bei jeder Änderung (starten, löschen, auch durch eine andere Instanz) |
+| `notices` | `{notices}` – genau der Körper von `GET /notices`; wie `timers`, für Ansichten mit einer Karte `notices` |
 | `ping` | `{"now": <unix-zeit>}` alle 15 Sekunden ohne andere Nachricht |
 | `reload` | `{"reason": "access_changed" \| "dashboard_changed" \| "stopping"}` – der Stream endet; Dashboard neu laden |
 | `error` | `{code, message}` – der Stream konnte nicht starten (z. B. Grenze erreicht oder Host gestoppt); er endet |
@@ -112,6 +115,11 @@ keinen Stream (`403 stream_not_available`).
 `reload` mit `stopping` kommt, wenn das Plugin angehalten oder neu geladen wird. Wird der **Core selbst** beendet
 oder neu gestartet, bricht die Verbindung nach wenigen Sekunden ohne `reload` ab. Der Browser muss also auch ein
 Ende ohne `reload` wie einen Verbindungsabbruch behandeln: warten, Dashboard neu laden, neues Ticket holen.
+
+`timers` und `notices` gehören dem ganzen Plugin, nicht einem Dashboard: Jeder Benutzer mit dem Leserecht auf das
+Plugin sieht sie (wie über die alten Routen), es wird nichts je Dashboard gefiltert. Sie fließen nur über offene
+Streams; nach dem Beenden eines Streams wird nichts mehr an ihn gesendet. Eine Ansicht ohne diese Karten bekommt
+keines der beiden Ereignisse.
 
 Ein Zustand hat die Felder `s` (Zustand), `a` (Attribute), `lc`, `lu` (letzte Änderung, letzte Aktualisierung) und
 `registry_id`. Andere Felder gibt der Host nicht weiter.
@@ -197,6 +205,41 @@ Ein fehlschlagender Schritt hält die anderen nicht auf.
 
 Braucht das Schaltrecht für Features (`403 feature_control_forbidden`); ohne `away` im Dashboard
 `404 feature_not_configured`. Eine Prüfung offener Fenster wie beim Wand-Dashboard gibt es hier noch nicht.
+
+## Kartendaten: `GET /dashboards/{id}/cards/{card_id}/data`
+
+Für Karten, deren Daten der Host selbst holt (heute `checks` und `pipeline`). Der Browser kennt die Adressen und
+Projekt-IDs der Karte nicht (`x-server-only`); der Host liest sie aus dem geprüften Dokument und gibt nur Namen
+und Ergebnisse zurück.
+
+Anfrage: `GET /dashboards/house/cards/health/data?view=admin` – `view` ist die Ansicht, in der die Karte steht
+(ohne: die Startansicht des Aufrufers). Es gelten dieselben Regeln wie bei `GET /dashboards/{id}`: Leserecht,
+Dashboard sichtbar, Ansicht sichtbar; die Karte muss in **dieser** Ansicht stehen.
+
+```json
+{
+  "type": "checks",
+  "data": {
+    "now": 1790000000,
+    "nodes": [{"name": "Node A", "ok": true, "ms": 12, "detail": null}],
+    "apps": [{"name": "App B", "ok": false, "ms": 31, "detail": "HTTP 502"}]
+  },
+  "fetched_at": 1790000000
+}
+```
+
+`data` hat bei `checks` die Form von `GET /admin/status` (`{now, nodes, apps}`), bei `pipeline` die von
+`GET /admin/pipeline` (`{configured, tasks, errors?}` mit `title`, `status`, `project`, `updated`). Die Antwort
+hat `Cache-Control: no-store`.
+
+**404-Regel:** Unbekanntes oder unsichtbares Dashboard, unsichtbare oder unbekannte Ansicht, unbekannte Karte und
+eine Karte ohne Host-Daten (z. B. `room`) antworten alle mit demselben Körper
+`{"error": {"code": "card_not_found", "message": "card not found"}}` – nichts verrät, welcher Fall vorlag.
+Die Anfragen sind je Benutzer begrenzt (`429 rate_limited`, eigener Zähler neben Schalten und Abfragen).
+
+**Abfragen:** Alle 30 Sekunden genügen – der Host merkt sich das Ergebnis je Dashboard-Revision, Ansicht und
+Karte (`checks` 20 s, `pipeline` 60 s). Auch 50 Browser lösen so nur eine Prüfrunde aus. Eine geänderte
+Dokumentversion holt sofort neu. `fetched_at` ist der Zeitpunkt der Prüfung, nicht der Anfrage.
 
 ## Konnektoren, Karten, Rechte
 
