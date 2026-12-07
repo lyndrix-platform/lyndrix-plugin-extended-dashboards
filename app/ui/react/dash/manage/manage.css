@@ -16,6 +16,12 @@
   --ed-mg-line: color-mix(in srgb, var(--ed-ink) 14%, transparent);
   gap: 0;
 }
+/* Sheets and dialogs on these pages sit on a solid surface: text behind a glass
+   popover makes a long form hard to read. */
+.ed-root.ed-mg,
+.ed-root.ed-mg.ed-root--grid {
+  --ed-sheet-bg: var(--ed-surface);
+}
 .ed-root .ed-mg-page {
   container-type: inline-size;
   display: flex;
@@ -488,11 +494,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
 }
 @container (min-width: 980px) {
+  .ed-root .ed-mg-row__actions {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+}
+@container (min-width: 980px) {
   .ed-root .ed-mg-row {
-    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) max-content;
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) 390px;
     align-items: center;
   }
 }
@@ -1051,4 +1064,27 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* ── Narrow screens: the primary action first and full width ────────────── */
+@container (max-width: 640px) {
+  .ed-root .ed-mg-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ed-root .ed-mg-actions .ed-mg-savewrap {
+    order: -1;
+    align-items: stretch;
+  }
+  .ed-root .ed-mg-actions .ed-mg-savewrap .ed-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .ed-root .ed-mg-actions .ed-mg-why {
+    max-width: none;
+    text-align: left;
+  }
+  .ed-root .ed-mg-actions .ed-btn {
+    justify-content: center;
+  }
 }

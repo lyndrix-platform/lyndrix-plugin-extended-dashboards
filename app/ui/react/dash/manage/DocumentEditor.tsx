@@ -10,7 +10,7 @@ import { showToast } from '../uiState'
 import { changedBlock } from './diff'
 import { toApiError, useNow, useRemote } from './hooks'
 import { IssuesPanel } from './IssuesPanel'
-import { readIssues } from './issues'
+import { readIssues, severityOf } from './issues'
 import { MIcon } from './icons'
 import { formatBytes } from './relTime'
 import { RevisionsPanel } from './RevisionsPanel'
@@ -209,7 +209,7 @@ function Session(props: SessionProps) {
 
   const currentCheck = check?.forText === text
   const shownIssues: DocIssue[] = currentCheck ? check.issues : refused && refused.forText === text ? refused.issues : check?.issues ?? refused?.issues ?? []
-  const errorCount = currentCheck ? check.issues.filter((i) => !(i.severity === 'warning' || i.level === 'warning')).length : 0
+  const errorCount = currentCheck ? check.issues.filter((i) => severityOf(i) === 'error').length : 0
   const phase: 'idle' | 'pending' | 'done' | 'unreachable' = unreachable && !currentCheck ? 'unreachable' : checking || !currentCheck ? 'pending' : 'done'
 
   // ── Leaving with unsaved changes ──
@@ -273,11 +273,12 @@ function Session(props: SessionProps) {
       if (!load) throw new Error('no loader')
       const server = await load()
       if (mounted.current) setConflict({ loading: false, server, gone: false, compare: false })
+      revisions.reload()
     } catch (err) {
       const e = toApiError(err)
       if (mounted.current) setConflict({ loading: false, server: null, gone: e.status === 404, compare: false })
     }
-  }, [load])
+  }, [load, revisions.reload])
 
   const failWith = React.useCallback((err: unknown, savedText: string) => {
     const e = toApiError(err)
@@ -453,9 +454,9 @@ function Session(props: SessionProps) {
     <span className="ed-mg-badge ed-mg-badge--new">{t('dash.manage.editor.state_new')}</span>
   ) : dirty ? (
     <span className="ed-mg-badge ed-mg-badge--dirty"><span className="ed-mg-dot" aria-hidden="true" />{t('dash.manage.editor.state_dirty')}</span>
-  ) : (
+  ) : base.revision > 0 ? (
     <span className="ed-mg-badge ed-mg-badge--ok"><MIcon name="check" size={13} />{t('dash.manage.editor.state_saved', { n: base.revision })}</span>
-  )
+  ) : null
 
   const saveLabel = saving ? t('dash.manage.save.saving') : conflict?.compare ? t('dash.manage.save.overwrite') : isDraft ? t('dash.manage.save.create') : t('dash.manage.save.save')
   const whySaveBlocked =
@@ -560,6 +561,7 @@ function Session(props: SessionProps) {
                   label={t('dash.manage.editor.label', { path })}
                   issues={shownIssues}
                   bands={diff?.a ? [diff.a] : []}
+                  revealLine={diff?.a?.from ?? null}
                   onSave={() => void saveRef.current()}
                   describedBy="ed-mg-keys"
                 />
@@ -568,7 +570,7 @@ function Session(props: SessionProps) {
             {showCompare && conflict?.server && (
               <div className="ed-mg-pane">
                 <h2 className="ed-mg-pane__h">{t('dash.manage.conflict.theirs', { n: conflict.server.revision })}</h2>
-                <YamlEditor value={conflict.server.content} readOnly label={t('dash.manage.conflict.theirs_label', { n: conflict.server.revision })} bands={diff?.b ? [diff.b] : []} />
+                <YamlEditor value={conflict.server.content} readOnly label={t('dash.manage.conflict.theirs_label', { n: conflict.server.revision })} bands={diff?.b ? [diff.b] : []} revealLine={diff?.b?.from ?? null} />
               </div>
             )}
           </div>

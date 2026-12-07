@@ -7,7 +7,9 @@ const DAY = 86400
 
 /** Relative text for an epoch-seconds time; older than 30 days it is the date. */
 export function relativeTime(epochSeconds: number, nowSeconds: number, lang: string): string {
-  const diff = epochSeconds - nowSeconds
+  // The shared clock ticks every 30 s, so a time a moment ago can look slightly ahead: that is "now".
+  const raw = epochSeconds - nowSeconds
+  const diff = raw > 0 && raw < 300 ? 0 : raw
   const abs = Math.abs(diff)
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' })
   if (abs < 10) return rtf.format(0, 'second')

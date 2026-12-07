@@ -127,6 +127,7 @@ test('relative time reads naturally in German and English', () => {
   assert.equal(relativeTime(now - 86400, now, 'de'), 'gestern')
   assert.equal(relativeTime(now - 5 * 60, now, 'en'), '5 minutes ago')
   assert.equal(relativeTime(now + 2 * 3600, now, 'en'), 'in 2 hours')
+  assert.equal(relativeTime(now + 20, now, 'de'), 'jetzt')
 })
 
 test('older than 30 days the date is shown', () => {

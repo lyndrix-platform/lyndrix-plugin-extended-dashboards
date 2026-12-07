@@ -36,6 +36,8 @@ export interface YamlEditorProps {
   /** id of an element that describes the editor (the key hints) */
   describedBy?: string
   className?: string
+  /** scrolls this 1-based line to the middle when it changes (no focus change) */
+  revealLine?: number | null
   /** disables the text area without making it look read-only (a save is running) */
   disabled?: boolean
 }
@@ -53,7 +55,7 @@ function replaceRange(area: HTMLTextAreaElement, edit: Edit): void {
 }
 
 export const YamlEditor = React.forwardRef<YamlEditorHandle, YamlEditorProps>(function YamlEditor(
-  { value, onChange, readOnly, label, issues = [], bands = [], onSave, describedBy, className, disabled },
+  { value, onChange, readOnly, label, issues = [], bands = [], onSave, describedBy, className, disabled, revealLine },
   ref,
 ) {
   const { t } = useTranslation('extended_dashboards')
@@ -69,6 +71,13 @@ export const YamlEditor = React.forwardRef<YamlEditorHandle, YamlEditorProps>(fu
     if (layer.current) layer.current.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`
   }, [])
   React.useLayoutEffect(mirrorScroll, [lines, value, mirrorScroll])
+
+  React.useEffect(() => {
+    const el = area.current
+    if (!el || !revealLine) return
+    el.scrollTop = Math.max(0, (revealLine - 1) * LINE_HEIGHT - el.clientHeight / 2 + LINE_HEIGHT)
+    mirrorScroll()
+  }, [revealLine, mirrorScroll])
 
   React.useImperativeHandle(ref, () => ({
     focus: () => area.current?.focus(),

@@ -118,7 +118,7 @@ export function SourceSheet({ source, onDone }: SourceSheetProps) {
   const described = (key: FieldKey, hint: boolean) => `${hint ? `ed-mg-s-${key}-hint ` : ''}${err(key) ? `ed-mg-s-${key}-err` : ''}`.trim() || undefined
 
   return (
-    <Sheet title={t(editing ? 'dash.manage.source.edit_title' : 'dash.manage.source.add_title')} icon={type === 'git' ? 'git' : 'folder'} size="mid">
+    <Sheet title={t(editing ? 'dash.manage.source.edit_title' : 'dash.manage.source.add_title')} icon="extension" size="mid">
       <form className="ed-mg-sheetform" onSubmit={(e) => void submit(e)} noValidate>
         {formError && (
           <div className="ed-mg-banner ed-mg-banner--error" role="alert">
