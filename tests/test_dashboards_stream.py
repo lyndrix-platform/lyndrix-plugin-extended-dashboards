@@ -177,6 +177,22 @@ def test_reload_when_rights_change(api):
     assert_released(api)
 
 
+def test_a_resync_queued_before_the_end_sends_no_empty_snapshot(api):
+    value = ticket(api, "controller")
+
+    async def run():
+        reader = await connect(api, value)
+        await reader.until("snapshot")
+        stream = api.host.book.all()[0]
+        stream.resync()  # queued, not yet read by the generator
+        api.users["controller"].discard(perm("api:write"))
+        assert await api.host.recheck() == 1
+        return await reader.next()
+
+    assert api.run(run) == ("reload", {"reason": "access_changed"})
+    assert_released(api)
+
+
 def test_reload_when_groups_change(api, monkeypatch):
     value = ticket(api, "controller")
 

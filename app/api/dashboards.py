@@ -549,6 +549,8 @@ async def _events(host: DashboardHost, stream: Any, request: Request) -> AsyncIt
             if event == "reload":
                 continue  # handled at the top of the loop
             if event == "resync":
+                if stream.released:
+                    continue  # ended meanwhile: no empty snapshot before the reload
                 stream.subscriber.reset()
                 yield _sse("snapshot", host.snapshot(stream))
             else:
