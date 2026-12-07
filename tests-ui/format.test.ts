@@ -18,6 +18,23 @@ test('binary sensors read as words by device class', () => {
   assert.equal(describeState('demo/binary_sensor.x', { s: 'on', a: {} }, words, 'de').text, 'an')
 })
 
+test('binary sensors with a good and a bad side read in the old admin wording and tones', () => {
+  const read = (cls: string | null, s: string) => {
+    const r = describeState('demo/binary_sensor.x', { s, a: cls ? { device_class: cls } : {} }, words, 'de')
+    return `${r.text}/${r.tone}`
+  }
+  assert.equal(read('problem', 'off'), 'in Ordnung/ok')
+  assert.equal(read('problem', 'on'), 'Problem/alert')
+  assert.equal(read('battery', 'on'), 'schwach/alert')
+  assert.equal(read('battery', 'off'), 'in Ordnung/ok')
+  assert.equal(read('smoke', 'off'), 'kein Rauch/ok')
+  assert.equal(read('connectivity', 'on'), 'verbunden/ok')
+  assert.equal(read('connectivity', 'off'), 'getrennt/alert')
+  // facts without a good side keep the neutral tones
+  assert.equal(read('door', 'on'), 'offen/on')
+  assert.equal(read(null, 'off'), 'aus/off')
+})
+
 test('unavailable, unknown and missing are shown as such', () => {
   assert.deepEqual(describeState('demo/sensor.t', { s: 'unavailable', a: {} }, words, 'de'), { text: 'nicht erreichbar', unit: null, tone: 'unavailable', numeric: false })
   assert.equal(describeState('demo/sensor.t', { s: 'unknown', a: {} }, words, 'de').text, 'unbekannt')

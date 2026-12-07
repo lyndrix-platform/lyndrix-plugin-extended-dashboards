@@ -133,6 +133,9 @@
 .ed-root .ed-tone--off {
   color: var(--ed-muted);
 }
+.ed-root .ed-tone--ok {
+  color: var(--ed-ok);
+}
 .ed-root .ed-tone--alert {
   color: var(--ed-alert-text);
 }

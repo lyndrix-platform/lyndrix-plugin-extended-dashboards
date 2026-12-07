@@ -3,7 +3,7 @@
 // passed in as `words`, which returns undefined for a key with no text.
 import type { EntityState } from './types'
 
-export type Tone = 'on' | 'off' | 'alert' | 'unavailable' | 'missing' | 'neutral'
+export type Tone = 'on' | 'off' | 'ok' | 'alert' | 'unavailable' | 'missing' | 'neutral'
 export type Words = (key: string) => string | undefined
 
 export interface Described {
@@ -38,8 +38,17 @@ export function nameOf(id: string, state: EntityState | undefined): string {
 export const isUnavailable = (state: EntityState | undefined): boolean =>
   !state || state.s === 'unavailable' || state.s === 'unknown'
 
-/** Classes where "on" is a problem, not just a fact. */
-const ALERT_CLASSES = new Set(['smoke', 'gas', 'moisture', 'problem', 'safety', 'tamper', 'carbon_monoxide', 'cold', 'heat'])
+/** Classes where "on" is a problem, not just a fact (and "off" is all well). */
+const ALERT_CLASSES = new Set(['smoke', 'gas', 'moisture', 'problem', 'safety', 'tamper', 'carbon_monoxide', 'cold', 'heat', 'battery'])
+/** Classes where it is the other way round: the sensor is on while all is well. */
+const FINE_WHEN_ON = new Set(['connectivity'])
+
+/** Tone of a binary sensor: the green/red of the old admin groups for sensors with a good and a bad side. */
+export function binaryTone(state: 'on' | 'off', deviceClass: string | null): Tone {
+  if (deviceClass && ALERT_CLASSES.has(deviceClass)) return state === 'on' ? 'alert' : 'ok'
+  if (deviceClass && FINE_WHEN_ON.has(deviceClass)) return state === 'on' ? 'ok' : 'alert'
+  return state === 'on' ? 'on' : 'off'
+}
 
 const decimalsOf = (raw: string): number => {
   const dot = raw.indexOf('.')
@@ -60,7 +69,7 @@ export function describeState(id: string, state: EntityState | undefined, words:
 
   if (domain === 'binary_sensor' && (state.s === 'on' || state.s === 'off')) {
     const text = (deviceClass && words(`dash.binary.${deviceClass}.${state.s}`)) || words(`dash.state.${state.s}`) || state.s
-    const tone: Tone = state.s === 'off' ? 'off' : deviceClass && ALERT_CLASSES.has(deviceClass) ? 'alert' : 'on'
+    const tone = binaryTone(state.s, deviceClass)
     return { text, unit: null, tone, numeric: false }
   }
   if (NUMERIC.test(state.s) && domain !== 'light' && domain !== 'switch') {
