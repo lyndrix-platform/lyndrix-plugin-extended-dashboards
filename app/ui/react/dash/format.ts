@@ -41,7 +41,9 @@ export const isUnavailable = (state: EntityState | undefined): boolean =>
 /** Classes where "on" is a problem, not just a fact (and "off" is all well). */
 const ALERT_CLASSES = new Set(['smoke', 'gas', 'moisture', 'problem', 'safety', 'tamper', 'carbon_monoxide', 'cold', 'heat', 'battery'])
 /** Classes where it is the other way round: the sensor is on while all is well. */
-const FINE_WHEN_ON = new Set(['connectivity'])
+// `healthy` is not a Home Assistant class: an author sets it on an `entities` row for
+// a sensor that is on while its thing is fine ("pool healthy", "service up").
+const FINE_WHEN_ON = new Set(['connectivity', 'healthy'])
 
 /** Tone of a binary sensor: the green/red of the old admin groups for sensors with a good and a bad side. */
 export function binaryTone(state: 'on' | 'off', deviceClass: string | null): Tone {
@@ -57,7 +59,15 @@ const decimalsOf = (raw: string): number => {
 
 const NUMERIC = /^-?\d+(\.\d+)?$/
 
-export function describeState(id: string, state: EntityState | undefined, words: Words, lang: string): Described {
+/** The class to show an entity as: the author's (card config, display only) replaces the entity's own. */
+const classOf = (state: EntityState | undefined, override?: string | null): string | null =>
+  typeof override === 'string' && override ? override : typeof state?.a.device_class === 'string' ? state.a.device_class : null
+
+/**
+ * `deviceClass` is the author's override (the `entities` row field of the same
+ * name). A class this file does not know reads like no class at all.
+ */
+export function describeState(id: string, state: EntityState | undefined, words: Words, lang: string, deviceClassOverride?: string | null): Described {
   if (!state) return { text: '–', unit: null, tone: 'missing', numeric: false }
   const unitRaw = state.a.unit_of_measurement
   const unit = typeof unitRaw === 'string' && unitRaw ? unitRaw : null
@@ -65,7 +75,7 @@ export function describeState(id: string, state: EntityState | undefined, words:
   if (state.s === 'unknown') return { text: words('dash.state.unknown') ?? 'unknown', unit: null, tone: 'unavailable', numeric: false }
 
   const domain = domainOf(id)
-  const deviceClass = typeof state.a.device_class === 'string' ? state.a.device_class : null
+  const deviceClass = classOf(state, deviceClassOverride)
 
   if (domain === 'binary_sensor' && (state.s === 'on' || state.s === 'off')) {
     const text = (deviceClass && words(`dash.binary.${deviceClass}.${state.s}`)) || words(`dash.state.${state.s}`) || state.s
@@ -87,8 +97,8 @@ export function describeState(id: string, state: EntityState | undefined, words:
 }
 
 /** A sensible icon (Material-Symbol name) when the card config names none. */
-export function defaultIcon(id: string, state: EntityState | undefined): string {
-  const dc = typeof state?.a.device_class === 'string' ? state.a.device_class : ''
+export function defaultIcon(id: string, state: EntityState | undefined, deviceClassOverride?: string | null): string {
+  const dc = classOf(state, deviceClassOverride) ?? ''
   const byClass: Record<string, string> = {
     temperature: 'thermostat', humidity: 'water_drop', moisture: 'water_drop', power: 'bolt', energy: 'bolt', voltage: 'bolt',
     current: 'bolt', door: 'door_open', garage_door: 'garage', window: 'window', opening: 'door_open', motion: 'directions_walk',

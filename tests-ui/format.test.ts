@@ -35,6 +35,20 @@ test('binary sensors with a good and a bad side read in the old admin wording an
   assert.equal(read(null, 'off'), 'aus/off')
 })
 
+test("the author's device class replaces the entity's own; an unknown one reads like none", () => {
+  const read = (own: string | null, override: string | undefined, s: string) => {
+    const r = describeState('demo/binary_sensor.x', { s, a: own ? { device_class: own } : {} }, words, 'de', override)
+    return `${r.text}/${r.tone}`
+  }
+  assert.equal(read(null, 'healthy', 'on'), 'in Ordnung/ok')
+  assert.equal(read(null, 'healthy', 'off'), 'Problem/alert')
+  assert.equal(read(null, 'problem', 'on'), 'Problem/alert')
+  assert.equal(read('door', 'connectivity', 'off'), 'getrennt/alert')
+  assert.equal(read('door', 'no_such_class', 'on'), 'an/on')
+  assert.equal(read('door', undefined, 'on'), 'offen/on')
+  assert.equal(defaultIcon('demo/binary_sensor.x', { s: 'on', a: {} }, 'window'), 'window')
+})
+
 test('unavailable, unknown and missing are shown as such', () => {
   assert.deepEqual(describeState('demo/sensor.t', { s: 'unavailable', a: {} }, words, 'de'), { text: 'nicht erreichbar', unit: null, tone: 'unavailable', numeric: false })
   assert.equal(describeState('demo/sensor.t', { s: 'unknown', a: {} }, words, 'de').text, 'unbekannt')

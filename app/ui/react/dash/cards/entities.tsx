@@ -8,7 +8,7 @@ import { openMore, useEntities } from '../hostApi'
 import { useWords } from '../useWords'
 import schema from './schemas'
 
-interface Row { entity: string; name?: string; icon?: string }
+interface Row { entity: string; name?: string; icon?: string; device_class?: string }
 
 function Entities({ config }: CardProps) {
   const rows = (Array.isArray(config.entities) ? config.entities : []) as Row[]
@@ -27,12 +27,12 @@ function Entities({ config }: CardProps) {
       <ul className="ed-rows">
         {rows.map((row) => {
           const state = states[row.entity]
-          const shown = describeState(row.entity, state, words, lang)
+          const shown = describeState(row.entity, state, words, lang, row.device_class)
           const name = row.name ?? nameOf(row.entity, state)
           return (
             <li key={row.entity}>
               <button type="button" className="ed-tap ed-row" onClick={() => openMore(row.entity, row.name)} aria-label={t('dash.sensor.open', { name })}>
-                <Icon name={row.icon || defaultIcon(row.entity, state)} size={18} />
+                <Icon name={row.icon || defaultIcon(row.entity, state, row.device_class)} size={18} />
                 <span className="ed-row__name ed-clip">{name}</span>
                 <span className={`ed-row__value ed-num ed-tone--${shown.tone}`}>
                   <span className="ed-clip">{shown.text}</span>

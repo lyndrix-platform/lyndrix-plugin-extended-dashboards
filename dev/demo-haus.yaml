@@ -64,5 +64,6 @@ views:
         entities:
           - {entity: sensor.server_cpu_temp, name: Server CPU}
           - {entity: sensor.nas_disk_free, name: Speicher frei}
-          - {entity: binary_sensor.node_online, name: Dienst erreichbar}
+          # device_class is display only: `healthy` reads "in Ordnung" while the sensor is on
+          - {entity: binary_sensor.node_online, name: Dienst erreichbar, device_class: healthy}
       - {type: checks, id: pruefungen, nodes: []}
