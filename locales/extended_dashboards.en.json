@@ -1136,7 +1136,7 @@
       },
       "rejected": {
         "marker": "Rejected version from the source",
-        "marker_note": "This text is invalid and is not served. The errors on the right and in the margin belong to exactly this text.",
+        "marker_note": "This text is invalid and is not served. The reported errors and the marks in the margin belong to exactly this text.",
         "unavailable": "Text not available",
         "unavailable_body": "The rejected text is no longer there, only the error messages are stored.",
         "refetch": "Fetch the source again",

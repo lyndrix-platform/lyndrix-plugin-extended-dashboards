@@ -1136,7 +1136,7 @@
       },
       "rejected": {
         "marker": "Abgelehnte Fassung aus der Quelle",
-        "marker_note": "Dieser Text ist ungültig und wird nicht ausgeliefert. Die Fehler rechts und in der Randspalte gehören zu genau diesem Text.",
+        "marker_note": "Dieser Text ist ungültig und wird nicht ausgeliefert. Die gemeldeten Fehler und die Markierungen in der Randspalte gehören zu genau diesem Text.",
         "unavailable": "Text nicht verfügbar",
         "unavailable_body": "Der abgelehnte Text liegt nicht mehr vor, nur die Fehlermeldungen sind gespeichert.",
         "refetch": "Quelle neu abrufen",
