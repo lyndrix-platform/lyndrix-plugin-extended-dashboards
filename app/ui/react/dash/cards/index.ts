@@ -10,11 +10,13 @@ import type { CardDefinition } from '../contract'
 import { clock } from './clock'
 import { entities } from './entities'
 import { light } from './light'
+import { room } from './room'
 import { sensor } from './sensor'
 
 export const builtinCards: Record<string, CardDefinition> = {
   clock,
   entities,
   light,
+  room,
   sensor,
 }
