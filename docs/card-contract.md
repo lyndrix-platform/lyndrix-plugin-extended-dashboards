@@ -63,13 +63,20 @@ für die eingebauten Karten in `app/cards.json` des Hosts.
 ### `entrypoint.py` (das Mindeste)
 
 ```python
+import asyncio
+import copy
 import json
 from pathlib import Path
 
 from core.api import ModuleManifest
 
 PLUGIN_ID = "lyndrix.card.thermo"
-CARDS = json.loads((Path(__file__).parent / "app" / "cards.json").read_text(encoding="utf-8"))["cards"]
+CARDS_FILE = Path(__file__).parent / "app" / "cards.json"
+_cards: dict = {}
+
+
+def _read_cards() -> dict:
+    return json.loads(CARDS_FILE.read_text(encoding="utf-8"))["cards"]
 
 manifest = ModuleManifest(
     id=PLUGIN_ID,
@@ -77,6 +84,8 @@ manifest = ModuleManifest(
     version="0.1.0",
     type="PLUGIN",
     kind="card",
+    # Kein react_routes, kein ui_route: Ein Karten-Paket hat keine Seite und keinen Eintrag in der Seitenleiste.
+    # react_ui=True sorgt nur dafür, dass die Übersicht es nicht als Dienst ohne Oberfläche auflistet.
     react_ui=True,
     # Das Paket braucht den Host; die Untergrenze setzt du auf die Version, die diesen Vertrag kennt.
     dependencies=[{"id": "lyndrix.plugin.extended_dashboards", "version_constraint": "*"}],
@@ -88,7 +97,8 @@ manifest = ModuleManifest(
 
 
 def _announce(ctx) -> None:
-    ctx.emit("dash:cards", {"plugin": PLUGIN_ID, "version": manifest.version, "cards": CARDS})
+    if _cards:  # jede Meldung bekommt eine eigene Kopie: Alle Empfänger eines Ereignisses teilen sich ein Objekt
+        ctx.emit("dash:cards", {"plugin": PLUGIN_ID, "version": manifest.version, "cards": copy.deepcopy(_cards)})
 
 
 def setup(ctx):
@@ -96,7 +106,11 @@ def setup(ctx):
     def _on_discover(_payload):
         _announce(ctx)
 
-    _announce(ctx)  # der Host läuft meist schon; fragt er später, antwortet der Handler
+    async def _load():  # Dateien nie auf der Ereignisschleife lesen, setup() darf nicht blockieren
+        _cards.update(await asyncio.to_thread(_read_cards))
+        _announce(ctx)  # der Host läuft meist schon; fragt er später, antwortet der Handler
+
+    ctx.create_task(_load())
 
 
 async def teardown(ctx):
@@ -230,9 +244,21 @@ aktives Karten-Plugin diese Plugin-ID trägt. Ein Typname gehört dem ersten, de
 Rechte funktionieren wie bei eingebauten Karten: Der Server leitet aus dem Schema ab, welche Entities eine Karte
 braucht und ob sie geschaltet werden dürfen; wer nicht schalten darf, kann es auch über eine Paket-Karte nicht.
 
+**Das Verzeichnis `app/ui/static/` bindet der Core immer ein** (`/api/plugins/<id>/static/`), unabhängig von
+`react_ui`. Das gebaute Bundle gehört ins Repository: Der Installer lädt das Archiv des Tags und baut nichts.
+
+**`attributes` brauchst du nur für Attribute, die der Host nicht ohnehin liefert.** Immer dabei sind
+`friendly_name`, `device_class`, `unit_of_measurement`, `supported_features` und `icon`.
+
 ## Testen
 
-Aus einem Checkout des Hosts neben deinem Paket (`PYTHONPATH` auf den Host, `pytest` auf dein Paket):
+Aus einem Checkout des Hosts neben deinem Paket. Zwei Dinge musst du dabei lösen – das Karten-Paket
+`lyndrix-card-energy` zeigt in `tests/support/` einen Lader, den du übernehmen kannst:
+
+- Der Host ist selbst ein Paket namens `app`, dein Paket auch. Lade den Host deshalb unter einem anderen Namen
+  (Alias-Lader), statt ihn einfach auf den `PYTHONPATH` zu legen.
+- Die Hilfen importieren Teile des Hosts, die `core.api` erwarten. Ohne Core auf dem Pfad brauchst du einen kleinen
+  Platzhalter für `core.api` (so machen es auch die Tests des Hosts, `tests/core_stub.py`).
 
 ```python
 from app.testing.card_pack import CardPackHarness, check_cards_file
@@ -261,8 +287,8 @@ def test_the_host_takes_it_and_a_dashboard_can_use_it():
 Form der Datei, die Grenzen des Protokolls und die Namen der eingebauten Karten; Kollisionen mit anderen Paketen
 zeigen sich erst zur Laufzeit.
 
-`CardPackHarness` ist ein echtes Karten-Register des Hosts auf einem `MemoryBus` (`harness.bus`), ohne Core und ohne
-Datenbank:
+`CardPackHarness` ist ein echtes Karten-Register des Hosts auf einem `MemoryBus` (`harness.bus`); es braucht keinen
+laufenden Core und keine Datenbank:
 
 - `announce(plugin, cards, version=…)` / `announce_file(plugin, path)` senden eine Anmeldung und geben die Sicht des
   Hosts auf dieses Paket zurück (`{plugin, version, types, state, problems}`);
