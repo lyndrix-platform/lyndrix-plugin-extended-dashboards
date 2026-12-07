@@ -6,34 +6,18 @@
 // (`POST /jarvis/session`) needs the plugin's write permission; a caller
 // without it gets 403, and then there is nothing to start: the card shows the
 // plain "not available" state, with no retry loop and no error.
-import { API_BASE } from '../../api'
+import { dashApi } from '../../api'
 import { jarvisView, startJarvis } from '../../../lib/jarvis'
 import { readClient } from './client'
-
-const TOKEN_KEY = 'lyndrix_token'
 
 let users = 0
 let generation = 0
 let stopClient: (() => void) | null = null
 
-/** Does the caller hold the right to open a session? Anything but a 403 counts as yes (the client handles the rest). */
-async function mayOpenSession(client: string): Promise<boolean> {
-  const token = localStorage.getItem(TOKEN_KEY)
-  try {
-    const res = await fetch(`${API_BASE}/jarvis/session?client=${encodeURIComponent(client)}`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    return res.status !== 403
-  } catch {
-    return true
-  }
-}
-
 async function begin(): Promise<void> {
   const mine = ++generation
   const client = readClient()
-  if (client && !(await mayOpenSession(client))) {
+  if (client && !(await dashApi.jarvisAllowed(client))) {
     if (mine === generation && users > 0) jarvisView.set({ ...jarvisView.get(), phase: 'off', reason: 'forbidden', detail: null })
     return
   }

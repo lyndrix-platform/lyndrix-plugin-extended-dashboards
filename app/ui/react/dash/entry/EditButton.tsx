@@ -33,7 +33,7 @@ export function EditButton({ dashboardId }: { dashboardId: string }) {
   return (
     <button type="button" className="lx-btn lx-btn--secondary ed-btn" disabled={busy} aria-busy={busy || undefined} onClick={() => void open()} onPointerEnter={preloadManage} onFocus={preloadManage}>
       {busy ? <Icon name="progress" size={16} className="ed-spin" /> : <Pencil size={16} aria-hidden="true" focusable="false" />}
-      {t('dash.manage.edit')}
+      <span className="ed-chrome__label">{t('dash.manage.edit')}</span>
     </button>
   )
 }

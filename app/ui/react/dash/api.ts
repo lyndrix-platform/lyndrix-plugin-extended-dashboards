@@ -14,6 +14,9 @@ export const API_BASE = `/api/plugins/${PLUGIN_ID}`
 // Same key the shell and lib/api.ts use.
 const TOKEN_KEY = 'lyndrix_token'
 const REQUEST_TIMEOUT_MS = 15000
+// `/action`, `/query` and `/away` may wait for the connector to connect first
+// (up to 25 s on the host), so they get more time than everything else.
+const CONNECTOR_TIMEOUT_MS = 35000
 
 export class DashApiError extends Error {
   /** HTTP status; 0 when no answer came (network, timeout) */
@@ -76,12 +79,12 @@ function spaRedirect(path: string) {
 }
 
 /** fetch with auth, a timeout and DashApiError for everything that is not 2xx (and 304 when allowed). */
-async function request(path: string, init: RequestInit = {}, allow304 = false): Promise<Response> {
+async function request(path: string, init: RequestInit = {}, allow304 = false, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
   const outer = init.signal
   const onOuterAbort = () => controller.abort()
   outer?.addEventListener('abort', onOuterAbort)
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -142,18 +145,31 @@ export const dashApi = {
   action: async (
     id: string, entity: string, action: string, data: Record<string, unknown> = {}, confirmed = false,
   ): Promise<void> => {
-    await request(`/dashboards/${enc(id)}/action`, json({ entity, action, data, confirmed }))
+    await request(`/dashboards/${enc(id)}/action`, json({ entity, action, data, confirmed }), false, CONNECTOR_TIMEOUT_MS)
   },
 
   /** JSON kinds answer `result`; use `queryImage` for `image`. */
   query: async <T = unknown>(id: string, kind: Exclude<QueryKind, 'image'>, params: Record<string, unknown> = {}): Promise<T> =>
-    ((await (await request(`/dashboards/${enc(id)}/query`, json({ kind, params }))).json()) as { result: T }).result,
+    ((await (await request(`/dashboards/${enc(id)}/query`, json({ kind, params }), false, CONNECTOR_TIMEOUT_MS)).json()) as { result: T }).result,
 
   queryImage: async (id: string, params: Record<string, unknown>): Promise<Blob> =>
-    (await request(`/dashboards/${enc(id)}/query`, json({ kind: 'image', params }))).blob(),
+    (await request(`/dashboards/${enc(id)}/query`, json({ kind: 'image', params }), false, CONNECTOR_TIMEOUT_MS)).blob(),
 
   away: async (id: string): Promise<{ ok: boolean; steps: { entity: string; action: string; name?: string; ok: boolean }[] }> =>
-    (await request(`/dashboards/${enc(id)}/away`, { method: 'POST' })).json(),
+    (await request(`/dashboards/${enc(id)}/away`, { method: 'POST' }, false, CONNECTOR_TIMEOUT_MS)).json(),
+
+  /**
+   * May this caller open a Jarvis session for `client`? Only a 403 says no; any
+   * other failure is left to the satellite client, which reports it itself.
+   */
+  jarvisAllowed: async (client: string): Promise<boolean> => {
+    try {
+      await request(`/jarvis/session?client=${enc(client)}`, { method: 'POST' })
+      return true
+    } catch (err) {
+      return !(err instanceof DashApiError && err.status === 403)
+    }
+  },
 
   connectors: async (): Promise<ConnectorInfo[]> => {
     const body = (await (await request('/connectors')).json()) as { connectors?: ConnectorInfo[] }

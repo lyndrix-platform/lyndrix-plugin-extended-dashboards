@@ -74,14 +74,16 @@ overlay layer (scaled with the stage). Cards read feature data from
 ```ts
 useEntity(id): EntityState | undefined
 useEntities(ids, compute?)                 // memoised by value
-useBusy(id): boolean                       // an action is in flight (max 4 s)
-useLinkOpen(): boolean                     // controls stay disabled until true
+useBusy(id): boolean                       // an action is in flight (the request, then up to 4 s for the stream)
+useLinkOpen(): boolean                     // is the live stream open? marks shown state as possibly stale;
+                                           // controls do not wait for it
 useLink(); useConnectors()
 useTimers(); useNotices()                  // pushed by the view's stream (events `timers`, `notices`)
 createTimer(label, seconds, room?); deleteTimer(id); dismissNotice(id); serverNow(): number
 useCardData(cardId, refreshMs = 60000): { data, fetchedAt, loading, available, error, reload }
-call(entity, action, data?): Promise<boolean>     // refuses locally while the link is down,
-                                                  // handles confirmation, toasts every error
+call(entity, action, data?): Promise<boolean>     // always sent, also without an open stream; a second call for an
+                                                  // entity with an open request is dropped; handles confirmation,
+                                                  // toasts every error
 canDo(entity, action): boolean                    // offer this control? (schema, read-only, allowed actions)
 query(kind, params)                               // `image` returns a Blob
 openMore(entityId, title?)                        // generic more-info popup

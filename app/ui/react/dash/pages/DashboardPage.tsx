@@ -241,10 +241,10 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   return (
     <div className={`ed-root ed-root--${skin}${full ? ' ed-root--full' : ''}${kiosk ? ' ed-root--kiosk' : ''}${stale ? ' ed-stale' : ''}`}>
       {!full && (
-        <header className="ed-chrome" data-ed-page>
+        <header className="ed-chrome ed-chrome--page" data-ed-page>
           <OverviewLink className="ed-back">
             <Icon name="arrow_back" size={18} />
-            <span>{t('dash.page.back')}</span>
+            <span className="ed-chrome__label">{t('dash.page.back')}</span>
           </OverviewLink>
           <h1 className="ed-chrome__title ed-clip">{title}</h1>
           {views.length > 1 && view && <ViewTabs views={views} current={view.id} onPick={setView} />}

@@ -199,6 +199,45 @@
   min-width: 0;
   max-width: 100%;
 }
+/* Phone width: back, title and the page's tools share the first line (labels
+   become icons, their text stays readable to assistive tech), the view tabs
+   take the second. */
+@media (max-width: 640px) {
+  .ed-root .ed-chrome--page {
+    gap: 4px 8px;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__grow {
+    display: none;
+  }
+  .ed-root .ed-chrome--page .ed-tabs {
+    order: 10;
+    flex: 1 0 100%;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ed-root .ed-chrome--page .ed-back {
+    padding: 0;
+    margin-left: 0;
+    width: 44px;
+    justify-content: center;
+  }
+  .ed-root .ed-chrome--page .ed-btn {
+    position: relative;
+    min-width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
 .ed-root .lx-tab {
   min-height: 44px;
 }
@@ -469,6 +508,10 @@ to {
   grid-column: auto;
   grid-row: auto;
   min-height: calc(var(--rs, 2) * var(--ed-row) + (var(--rs, 2) - 1) * var(--ed-gap));
+}
+/* A card that draws nothing (no notice to show) takes no room in a stack. */
+.ed-root .ed-cell--stack:has(> .ed-bare:empty) {
+  display: none;
 }
 @container (min-width: 1100px) {
 .ed-root .ed-body--side {
