@@ -242,9 +242,40 @@ Zugangsdaten** meldet ein Konnektor deshalb `phase: idle` für den Zugang.
 | `todo` | `{entity_id}`; nur `todo.*` | Liste von Objekten |
 | `image` | `{entity_id}`; nur `image.*` | `{content_type, data}` – PNG, JPEG, GIF oder WebP, base64, höchstens 2 MiB; nie SVG |
 | `registries` | `{}` | Objekt |
+| `states` | `{entity_ids: [..]}` – 1 bis 50 gültige Entity-IDs, keine doppelt; Fähigkeit **`state`** | `{states: {<entity_id>: {s, lc?}}}` |
 
 `registries` beantwortet der Host nur für Benutzer, die Dashboards bearbeiten dürfen: Die Antwort nennt alles, was
 der Dienst kennt, nicht nur die Entities eines Dashboards.
+
+#### `states` – der Zustand jetzt, ohne `dash:want`
+
+`states` sendet nur der Host selbst (heute: die Fensterprüfung vor der Abwesenheitsfolge, `docs/api.md`
+„Weg-Modus“); über `POST /dashboards/{id}/query` ist es nicht erreichbar. Es gehört zur Fähigkeit `state`: Wer
+`state` erklärt, **muss** `states` beantworten. Ohne `state` sendet der Host es nie und wertet jede Entity als
+unbekannt.
+
+```json
+{"connector": "beispiel", "account": "haus", "request_id": "…", "kind": "states",
+ "params": {"entity_ids": ["binary_sensor.fenster_beispiel", "binary_sensor.tuer_beispiel"]}, "user": "erika"}
+
+{"request_id": "…", "ok": true,
+ "result": {"states": {"binary_sensor.fenster_beispiel": {"s": "off", "lc": 1790000000}}}}
+```
+
+Was du als Konnektor-Autor tun musst:
+
+- Dieselben Prüfungen wie bei jeder Abfrage, **bevor** du verbindest: Zugang bekannt, persönlicher Zugang nur für
+  seinen Besitzer, `params` genau `{entity_ids}`, 1–50 gültige IDs ohne Doppelte – sonst ablehnen (z. B.
+  `bad_parameter`).
+- Verbinden bei Bedarf wie bei jeder Abfrage (kein Eintrag in `dash:want` nötig), danach der übliche Nachlauf.
+  Ein `states` erzeugt keinen `dash:state`.
+- Nur angefragte IDs zurückgeben; `s` ist der Zustand als Text (≤ 255 Zeichen), `lc` optional (Epoch-Sekunden).
+  **Keine Attribute** und keine weiteren Felder – ein Eintrag mit `a` macht die ganze Antwort ungültig.
+- Kennst du eine Entity nicht, lass sie weg: Fehlt sie in der Antwort, gilt ihr Zustand als unbekannt.
+  `unavailable`/`unknown` reichst du unverändert durch.
+
+Der Host prüft jede genannte Entity einzeln gegen das Dashboard (eine fremde lehnt die ganze Abfrage ab), wirft
+alles weg, was nicht angefragt war, und verwirft eine Antwort mit falschen Typen als `bad_reply`.
 
 ## Aktionen erklären – das Parameter-Vokabular
 
@@ -277,7 +308,8 @@ das ganze `hello` ungültig. Ein Aufruf mit unbekanntem Parameter wird abgelehnt
 | Attribute je Entity | ≤ 64 Schlüssel (≤ 64 Zeichen), Tiefe ≤ 4, ≤ 512 Werte, ≤ 16 384 Zeichen zusammen |
 | Änderungen je `dash:state` | 2000 |
 | Entities je Zugang (`dash:want`) | 2000 |
-| Antwort auf `call`/`query` | Tiefe ≤ 8, ≤ 20 000 Werte, ≤ 512 KiB Text (Bilder: 2 MiB) |
+| Antwort auf `call`/`query` | Tiefe ≤ 8, ≤ 20 000 Werte, ≤ 512 KiB Text (Bilder: 2 MiB; `states`: 64 KiB) |
+| Entities je `states` | 50 |
 | Zeit für eine Antwort | 10 s bei verbundenem Zugang, sonst 25 s (davon 15 s für den Verbindungsaufbau) |
 | Nachlauf nach leerer `dash:want`-Menge und letztem Aufruf | 60 s |
 
@@ -332,7 +364,9 @@ Bedarf; ein Aufruf und eine Abfrage **ohne** `dash:want` gelingen, verbinden den
 erzeugen keinen `dash:state`; ohne `dash:want` fällt der Zugang nach dem Nachlauf wieder ab (mit `linger`);
 nach `dash:want` `phase: connected` und ein `full`-Zustand nur mit angeforderten Entities; `null`, wenn eine
 Entity verschwindet (mit `remove_entity`); Ablehnung einer nicht erklärten Aktion, unbekannter Parameter und
-eines fremden persönlichen Zugangs (Aufruf und Abfrage), ohne diesen Zugang zu verbinden; `not_connected` bei
+eines fremden persönlichen Zugangs (Aufruf, Abfrage und `states`), ohne diesen Zugang zu verbinden; mit der
+Fähigkeit `state`: `states` gelingt ohne `dash:want`, nennt nur angefragte IDs und lehnt mehr als 50 IDs und eine
+ungültige ID ab; `not_connected` bei
 erschöpfter Verbindungsgrenze (mit `connection_cap`); `request_id` in jeder Antwort; `dash:bye` beim Stoppen.
 
 Für den Test den Nachlauf kurz einstellen und der Suite nennen, ebenso eine kleine Verbindungsgrenze mit

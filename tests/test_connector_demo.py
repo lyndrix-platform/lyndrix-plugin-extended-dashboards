@@ -54,6 +54,11 @@ def test_demo_with_accounts_is_conformant():
         "disconnects after the linger without want",
         "foreign personal account not connected",
         "call at the connection cap answers not_connected",
+        "states without want succeeds",
+        "states names only requested ids",
+        "states: over 50 ids refused",
+        "states: malformed id refused",
+        "states: foreign personal account refused",
     } <= names
     assert bus.errors == []
 
@@ -65,6 +70,7 @@ def test_demo_without_schema_is_conformant():
     assert skipped == {
         "call: foreign personal account refused",
         "query: foreign personal account refused",
+        "states: foreign personal account refused",
         "call at the connection cap answers not_connected",
     }
 
@@ -317,3 +323,94 @@ def test_demo_call_at_the_cap_and_removed_account():
         demo.stop()
 
     asyncio.run(scenario())
+
+
+# ── states (H2e) ─────────────────────────────────────────────────────────────
+
+
+def _states(host, entity_ids, account="default", user="u-test", request_id="r-states"):
+    host.emit(
+        "dash:query",
+        {
+            "connector": "demo",
+            "account": account,
+            "request_id": request_id,
+            "kind": "states",
+            "params": {"entity_ids": entity_ids},
+            "user": user,
+        },
+    )
+
+
+def test_demo_answers_states_without_want_and_honours_the_override_hook():
+    async def scenario():
+        bus = MemoryBus()
+        demo = DemoConnector(bus.context("demo"), clock=lambda: 1_765_000_000.0, idle_seconds=0.05)
+        demo.start()
+        host = bus.context("host")
+        ids = ["binary_sensor.window_a", "binary_sensor.door_b", "binary_sensor.window_c"]
+        _states(host, ids)
+        reply = bus.topics("dash:query_result")[-1]
+        assert reply["ok"] is True and set(reply["result"]) == {"states"}
+        states = reply["result"]["states"]
+        assert set(states) == set(ids)
+        assert all(set(v) == {"s", "lc"} and v["s"] in ("on", "off") for v in states.values()), "no attributes"
+        assert _phases(bus) == ["connecting", "connected"] and bus.topics(STATE) == []
+        demo.override_states({"binary_sensor.window_a": "unavailable", "binary_sensor.door_b": None})
+        _states(host, ids, request_id="r-2")
+        states = bus.topics("dash:query_result")[-1]["result"]["states"]
+        assert states["binary_sensor.window_a"]["s"] == "unavailable"
+        assert "binary_sensor.door_b" not in states and "binary_sensor.window_c" in states
+        await asyncio.sleep(0.1)
+        assert _phases(bus)[-1] == "idle", "lingers and lets go like any query"
+        demo.stop()
+
+    asyncio.run(scenario())
+
+
+def test_demo_states_refusals_never_connect():
+    async def scenario():
+        bus = MemoryBus()
+        demo = DemoConnector(bus.context("demo"), accounts=ACCOUNTS_ALL, idle_seconds=0.05)
+        demo.start()
+        host = bus.context("host")
+        _states(host, ["binary_sensor.x"], account="p-1", user="mallory", request_id="r-1")
+        _states(host, [f"binary_sensor.x{i}" for i in range(51)], account="house", request_id="r-2")
+        _states(host, ["Not.Valid"], account="house", request_id="r-3")
+        _states(host, ["binary_sensor.x", "binary_sensor.x"], account="house", request_id="r-4")
+        _states(host, [], account="house", request_id="r-5")
+        codes = [r["error"]["code"] for r in bus.topics("dash:query_result")]
+        assert codes == ["forbidden", "bad_parameter", "bad_parameter", "bad_parameter", "bad_parameter"]
+        assert bus.topics("dash:status") == []
+        demo.stop()
+
+    asyncio.run(scenario())
+
+
+def test_suite_catches_a_connector_with_a_sloppy_states_answer():
+    """Names ids nobody asked for and takes any number of them."""
+
+    class Sloppy(DemoConnector):
+        def _on_query(self, payload):
+            if isinstance(payload, dict) and payload.get("kind") == "states":
+                checked = self._check_request(payload)
+                if checked:
+                    states = {"binary_sensor.unasked": {"s": "on"}}
+                    self._reply("dash:query_result", checked[0], {"states": states})
+                return
+            super()._on_query(payload)
+
+    async def scenario():
+        bus = MemoryBus()
+        demo = Sloppy(bus.context("demo"), batch_interval=0.01, idle_seconds=LINGER)
+        demo.start()
+        report = await ConnectorConformance(bus, "demo", stop=demo.stop, quiet_period=0.02, linger=LINGER).run()
+        return {c.name for c in report.failures()}
+
+    failed = asyncio.run(scenario())
+    assert {
+        "states names only requested ids",
+        "states: over 50 ids refused",
+        "states: malformed id refused",
+    } <= failed
+    assert "states without want succeeds" not in failed

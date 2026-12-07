@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Fensterprüfung im Host vor der Abwesenheitsfolge (H2e, `docs/api.md` „Weg-Modus“): `POST /dashboards/{id}/away`
+  fragt die Kontakte aus `features.safety.openings` beim Konnektor ab (wenn `features.away.check_openings` nicht
+  `false` ist) und antwortet bei offenen oder unbekannten ohne `{"confirmed": true}` mit
+  `409 confirmation_required` und `error.openings`, ohne etwas auszuführen; die Erfolgsantwort nennt `openings`.
+  Bisher prüfte nur der Browser, und der wertete einen unbekannten Zustand als „geschlossen“.
+- Konnektor-Vertrag: Abfrage `states` (`{entity_ids: [1–50]}` → `{states: {<entity_id>: {s, lc?}}}`), Teil der
+  Fähigkeit `state`, nur vom Host gesendet und über `POST …/query` nicht erreichbar. Demo-Konnektor und
+  Prüf-Suite kennen sie (`docs/connector-contract.md`).
 - Karte `entities`: Feld `entities[].device_class` (nur Anzeige) – ersetzt die Geräteklasse der Entity, etwa
   `problem` oder `connectivity` für einen Binärsensor ohne Klasse.
 - Dokument-API für den Editor (`docs/quellen.md`): `writable` bleibt `null`, solange der Schreibzugriff nie geprüft
