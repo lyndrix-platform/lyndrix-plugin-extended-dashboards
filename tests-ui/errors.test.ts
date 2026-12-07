@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs'
 
 const locale = JSON.parse(readFileSync('locales/extended_dashboards.en.json', 'utf8')).dash
 
+// rnd() = 0.5 is the middle of the jitter: the planned wait itself
+const MID = () => 0.5
+
 test('every code of docs/api.md has its own text key', () => {
   const documented = readFileSync('docs/api.md', 'utf8').match(/\b[a-z_]{4,}\b/g)!
   const wanted = [
@@ -41,15 +44,15 @@ test('stream notes by code', () => {
 })
 
 test('stream plans: 403s are final, 429 and 503 retry after 30 s, 409 retries at once', () => {
-  assert.deepEqual(planAfterFailure({ status: 403, code: 'stream_not_available' }, 1000, 0), { kind: 'unavailable', code: 'stream_not_available', retryMs: null })
-  assert.deepEqual(planAfterFailure({ status: 403, code: 'stream_needs_user' }, 1000, 0), { kind: 'unavailable', code: 'stream_needs_user', retryMs: null })
-  assert.deepEqual(planAfterFailure({ status: 429, code: 'too_many_streams' }, 1000, 0), { kind: 'unavailable', code: 'too_many_streams', retryMs: BUSY_RETRY_MS })
-  assert.deepEqual(planAfterFailure({ status: 503, code: 'stream_capacity' }, 1000, 0), { kind: 'unavailable', code: 'stream_capacity', retryMs: BUSY_RETRY_MS })
-  assert.deepEqual(planAfterFailure({ status: 409, code: 'grant_changed' }, 4000, 1), { kind: 'retry', delayMs: 0, refresh: true, backoff: 4000 })
+  assert.deepEqual(planAfterFailure({ status: 403, code: 'stream_not_available' }, 1000, 0, MID), { kind: 'unavailable', code: 'stream_not_available', retryMs: null })
+  assert.deepEqual(planAfterFailure({ status: 403, code: 'stream_needs_user' }, 1000, 0, MID), { kind: 'unavailable', code: 'stream_needs_user', retryMs: null })
+  assert.deepEqual(planAfterFailure({ status: 429, code: 'too_many_streams' }, 1000, 0, MID), { kind: 'unavailable', code: 'too_many_streams', retryMs: BUSY_RETRY_MS })
+  assert.deepEqual(planAfterFailure({ status: 503, code: 'stream_capacity' }, 1000, 0, MID), { kind: 'unavailable', code: 'stream_capacity', retryMs: BUSY_RETRY_MS })
+  assert.deepEqual(planAfterFailure({ status: 409, code: 'grant_changed' }, 4000, 1, MID), { kind: 'retry', delayMs: 0, refresh: true, backoff: 4000 })
 })
 
 test('a stuck grant_changed does not spin: after three in a row it backs off', () => {
-  const plan = planAfterFailure({ status: 409, code: 'grant_changed' }, 1000, 3)
+  const plan = planAfterFailure({ status: 409, code: 'grant_changed' }, 1000, 3, MID)
   assert.equal(plan.kind === 'retry' && plan.delayMs, 1000)
 })
 
@@ -57,7 +60,7 @@ test('backoff doubles from 1 s up to 30 s', () => {
   let backoff = BACKOFF_MIN_MS
   const waits: number[] = []
   for (let i = 0; i < 8; i++) {
-    const plan = planAfterFailure({ status: 0, code: 'network' }, backoff, 0)
+    const plan = planAfterFailure({ status: 0, code: 'network' }, backoff, 0, MID)
     assert.equal(plan.kind, 'retry')
     if (plan.kind === 'retry') {
       waits.push(plan.delayMs)
@@ -66,5 +69,5 @@ test('backoff doubles from 1 s up to 30 s', () => {
   }
   assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000])
   assert.equal(BACKOFF_MAX_MS, 30000)
-  assert.deepEqual(planAfterEnd(1000), { kind: 'retry', delayMs: 1000, refresh: true, backoff: 2000 })
+  assert.deepEqual(planAfterEnd(1000, MID), { kind: 'retry', delayMs: 1000, refresh: true, backoff: 2000 })
 })
