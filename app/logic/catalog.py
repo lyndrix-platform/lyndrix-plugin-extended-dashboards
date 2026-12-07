@@ -264,8 +264,9 @@ class Catalog:
         self._dirty = True
         if self._runner is not None and not self._runner.done():
             return
+        loop = None if self._spawn else asyncio.get_running_loop()  # raise before a coroutine exists
         coroutine = self._run()
-        self._runner = self._spawn(coroutine) if self._spawn else asyncio.get_running_loop().create_task(coroutine)
+        self._runner = self._spawn(coroutine) if loop is None else loop.create_task(coroutine)
 
     async def _run(self) -> None:
         await asyncio.sleep(DEBOUNCE_SECONDS)  # let a burst of events finish first
