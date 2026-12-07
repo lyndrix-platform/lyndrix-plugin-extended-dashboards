@@ -5,6 +5,22 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Karten-Pakete (H8, `docs/card-contract.md`): Plugins der Art `card` (`lyndrix.card.<name>`) melden ihre Kartentypen
+  über den Bus an (`dash:cards_discover`, `dash:cards`, `dash:cards_bye`, nur lokal). Der Host nimmt eine Meldung nur
+  von einem aktiven Karten-Plugin an (`core.api.module_registry`; ohne sie wird alles abgelehnt), prüft jedes Schema
+  wie seine eigene `app/cards.json`, nimmt Meldungen ganz oder gar nicht an und lässt den Ersten einen Typnamen
+  behalten. Das Karten-Register ist deterministisch (eingebaut + Pakete nach Plugin-ID und Typ).
+- Fällt ein Paket weg, bleiben seine Typen 60 Sekunden (Neuladen/Upgrade); danach lassen Dashboards die Karte weg
+  und melden die Warnung `card_pack_missing` – das Dashboard bleibt gültig. Ein Typ, den es nie gab, bleibt
+  `unknown_type`.
+- `GET /cards`: je Typ `plugin` und `control`, dazu `packs`; `GET /status`: `dashboards_host.card_packs`.
+- `app/testing/card_pack.py`: `check_cards_file` und `CardPackHarness` für die Tests eines Pakets.
+
+### Behoben
+- Der Katalog schlüsselt seinen Prüf-Cache nach einer Register-Nummer statt nach `id()`; nach mehreren schnellen
+  Wechseln des Karten-Registers konnte eine freigegebene Adresse einen veralteten Prüfbefund liefern.
+
 ## [0.2.0] - 2026-12-07
 
 Erste veröffentlichte Version. Sie bringt den Unterbau für Dashboards aus mehreren Datenquellen; als Oberfläche
