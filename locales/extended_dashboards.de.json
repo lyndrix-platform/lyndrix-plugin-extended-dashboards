@@ -619,6 +619,9 @@
       "forbidden_title": "Kein Zugriff auf Dashboards",
       "forbidden_body": "Dir fehlt das Leserecht für dieses Plugin. Bitte einen Administrator, es dir zu geben.",
       "error_title": "Die Dashboards konnten nicht geladen werden"
+    },
+    "notices": {
+      "open_many": "{{text}} und {{count}} weitere Hinweise"
     }
   }
 }

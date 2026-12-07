@@ -12,5 +12,11 @@
 // `dashboard.features`.
 import type * as React from 'react'
 import type { FeatureProps } from '../contract'
+import { Night } from './night/Night'
+import { Safety } from './safety'
 
-export const builtinFeatures: Record<string, React.ComponentType<FeatureProps>> = {}
+export const builtinFeatures: Record<string, React.ComponentType<FeatureProps>> = {
+  // later entries paint above earlier ones: the smoke alarm covers the night view
+  night: Night,
+  safety: Safety,
+}
