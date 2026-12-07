@@ -1,0 +1,94 @@
+# Preview dashboard for the header cards (weather, mode-select, people,
+# notices) and the features safety and night, in the grid skin. Synthetic ids
+# and names only.
+id: demo-header
+title: Kopfzeile (Raster)
+icon: home
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+features:
+  night:
+    mode_entity: input_boolean.night_demo
+    system_modes: [Schlafen]
+    brightness: 2
+    wake_seconds: 20
+    values:
+      - {entity: weather.musterhaus, icon: nights_stay}
+      - {entity: sensor.next_alarm, icon: alarm, label: Wecker}
+  safety:
+    alarm: alarm_control_panel.musterhaus
+    smoke:
+      - entity: binary_sensor.workshop_smoke
+        name: Rauchmelder Werkstatt
+        room: workshop
+        problems: [binary_sensor.workshop_smoke_fault, binary_sensor.workshop_smoke_battery]
+      - {entity: binary_sensor.hallway_smoke, name: Rauchmelder Flur, room: hallway}
+    openings:
+      - {entity: binary_sensor.front_door, name: Haustür}
+      - {entity: binary_sensor.livingroom_window, name: Fenster Wohnzimmer}
+      - {entity: binary_sensor.kitchen_window, name: Fenster Küche}
+views:
+  - id: normal
+    title: Normal
+    header:
+      - {type: clock}
+      - {type: weather, entity: weather.musterhaus}
+      - {type: notices}
+      - type: mode-select
+        entity: input_select.house_mode
+        options:
+          - {value: Tag, icon: light_mode}
+          - {value: Abend, icon: wb_twilight}
+          - {value: Nacht, icon: bedtime}
+          - {value: Schlafen, icon: king_bed}
+        modes:
+          - {id: child_sleeping, label: Kind schläft, icon: crib, entity: input_boolean.child_sleeping}
+      - type: people
+        persons:
+          - {label: A, name: Alex, entity: person.alex}
+          - {label: S, name: Sam, entity: person.sam}
+          - {label: K, name: Kim, entity: person.kim}
+    cards:
+      - {type: room, id: workshop, name: Werkstatt, icon: handyman, light: light.workshop_all}
+      - {type: room, id: hallway, name: Flur, icon: door_front, light: light.hallway_all}
+      - {type: sensor, id: temp, name: Wohnzimmer, entity: sensor.livingroom_temperature}
+  - id: nur-ansehen
+    title: Nur ansehen
+    readonly: true
+    header:
+      - {type: clock}
+      - {type: weather, entity: weather.musterhaus}
+      - {type: notices}
+      - type: mode-select
+        entity: input_select.house_mode_ro
+        options:
+          - {value: Tag, icon: light_mode}
+          - {value: Abend, icon: wb_twilight}
+          - {value: Nacht, icon: bedtime}
+          - {value: Schlafen, icon: king_bed}
+        modes:
+          - {id: child_sleeping_ro, label: Kind schläft, icon: crib, entity: input_boolean.child_sleeping_ro}
+      - type: people
+        persons:
+          - {label: A, name: Alex, entity: person.alex}
+          - {label: S, name: Sam, entity: person.sam}
+    cards:
+      - {type: sensor, id: temp_ro, name: Wohnzimmer, entity: sensor.livingroom_temperature}
+  - id: fragt-nach
+    title: Fragt nach
+    header:
+      - {type: clock}
+      - type: mode-select
+        confirm: true
+        entity: input_select.house_mode_cf
+        options:
+          - {value: Tag, label: Tag, icon: light_mode}
+          - {value: Nacht, label: Nacht, icon: bedtime}
+      - type: mode-select
+        id: only_toggles
+        modes:
+          - {id: guest, label: Besuch, icon: groups, entity: input_boolean.guest_mode}
+          - {id: party, label: Feier, icon: celebration, entity: input_boolean.party_mode}
+    cards:
+      - {type: sensor, id: temp_c, name: Wohnzimmer, entity: sensor.livingroom_temperature}

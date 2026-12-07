@@ -619,6 +619,9 @@
       "forbidden_title": "No access to dashboards",
       "forbidden_body": "You lack the read permission for this plugin. Ask an administrator to grant it.",
       "error_title": "The dashboards could not be loaded"
+    },
+    "notices": {
+      "open_many": "{{text}} and {{count}} more notices"
     }
   }
 }
