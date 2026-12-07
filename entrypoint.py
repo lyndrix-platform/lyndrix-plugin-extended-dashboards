@@ -99,7 +99,7 @@ manifest = ModuleManifest(
     # statically from this file (identity check, recorded version).
     id="lyndrix.plugin.extended_dashboards",
     name="Extended Dashboards",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
         "card plugins. The wall dashboard for tablets (Home Assistant rooms, lights, shutters, timers) "
@@ -111,7 +111,7 @@ manifest = ModuleManifest(
     # Optional manifest fields since core 1.13; ignored by older cores.
     kind="app",
     tags=["dashboard", "home-assistant"],
-    min_core_version="1.7.0",
+    min_core_version="1.13.0",
     # Needs the Home Assistant URL, a token and a dashboard configuration first.
     auto_enable_on_install=False,
     repo_url="https://github.com/lyndrix-platform/lyndrix-plugin-extended-dashboards",
