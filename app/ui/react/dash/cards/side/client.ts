@@ -1,4 +1,4 @@
-import { API_BASE } from '../../api'
+import { DashApiError } from '../../api'
 
 // The tablet id of this browser (`?client=tablet-kitchen`), read the way the
 // old wall reads it (PluginApp.tsx): the address first, remembered in
@@ -20,28 +20,29 @@ export function readClient(): string | null {
   }
 }
 
-// A timer names its tablet only when that id is in the tablet registry (the
-// server answers 404 for an unknown one): the old wall sent `config.tablet`
-// from `GET /config?client=`, which the dashboard document does not carry, so
-// the registry list is read once instead.
-const pending = new Map<string, Promise<boolean>>()
+// A timer names its tablet when the address says which one this is. The server
+// answers 404 to a timer for a tablet it does not know (`create_timer` in
+// app/api/router.py: only the tablet lookup raises NotFound; an unknown room is
+// a 422), so the first refusal is taken as "not registered": the timer is sent
+// again without the tablet and the page does not name it again.
+let unregistered = false
 
-/** Is `client` a registered tablet? Anything unreadable counts as no (the timer then belongs to no tablet). */
-export function isRegisteredTablet(client: string): Promise<boolean> {
-  let known = pending.get(client)
-  if (!known) {
-    const token = localStorage.getItem('lyndrix_token')
-    known = fetch(`${API_BASE}/tablets`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(String(res.status))
-        const body = (await res.json()) as { tablets?: { client_id?: string }[] }
-        return (body.tablets ?? []).some((tablet) => tablet.client_id === client)
-      })
-      .catch(() => {
-        pending.delete(client)
-        return false
-      })
-    pending.set(client, known)
+/**
+ * Create a timer for `client` (null = no tablet) with `create(clientId)`; see
+ * the comment above for the fallback. Every other error is the caller's.
+ */
+export async function createTimerFor(client: string | null, create: (clientId: string | null) => Promise<void>): Promise<void> {
+  if (!client || unregistered) return create(null)
+  try {
+    await create(client)
+  } catch (err) {
+    if (!(err instanceof DashApiError) || err.status !== 404) throw err
+    unregistered = true
+    await create(null)
   }
-  return known
+}
+
+/** For tests: forget that the tablet was refused. */
+export const resetUnregistered = (): void => {
+  unregistered = false
 }

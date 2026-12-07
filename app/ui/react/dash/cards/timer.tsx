@@ -10,7 +10,7 @@ import { Icon } from '../icons'
 import { createTimer, deleteTimer, serverNow, useTimers } from '../hostApi'
 import { useTicking } from '../ticker'
 import { useWords } from '../useWords'
-import { isRegisteredTablet, readClient } from './side/client'
+import { createTimerFor, readClient } from './side/client'
 import { durationText, stepMinutes, MAX_CUSTOM_MINUTES, PRESET_MINUTES } from './side/timerMath'
 import schema from './schemas'
 
@@ -63,9 +63,8 @@ function Timer({ config, readonly }: CardProps) {
     setStarting(true)
     setCustom(null)
     const label = minutes < 60 ? t('timers.preset_label', { minutes }) : durationText(minutes, t)
-    // Only a registered tablet is named; an unknown id would be refused with 404.
-    ;(client ? isRegisteredTablet(client) : Promise.resolve(false))
-      .then((known) => createTimer(label, minutes * 60, known ? client : null))
+    // Names the tablet when `?client=` is known; an unknown one is refused with 404 and the timer repeated without it.
+    createTimerFor(client, (clientId) => createTimer(label, minutes * 60, clientId))
       .catch(toastError)
       .finally(() => setStarting(false))
   }
@@ -113,4 +112,4 @@ function Timer({ config, readonly }: CardProps) {
   )
 }
 
-export const timer: CardDefinition = { component: Timer, schema: schema('timer'), ownTitle: true, grow: 0, size: () => ({ columns: 4, rows: 2 }) }
+export const timer: CardDefinition = { component: Timer, schema: schema('timer'), ownTitle: true, grow: 0, size: () => ({ columns: 4, rows: 3 }) }
