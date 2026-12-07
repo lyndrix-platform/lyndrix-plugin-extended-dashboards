@@ -284,9 +284,9 @@ body {
   background: var(--lx-elevated);
   color: var(--lx-text);
 }
+/* No padding: the real shell's content area has none either, pages bring their own. */
 .dev-main {
   overflow: auto;
-  padding: 24px;
 }
 @media (max-width: 700px) {
   .dev-shell {
@@ -294,9 +294,6 @@ body {
   }
   .dev-nav {
     display: none;
-  }
-  .dev-main {
-    padding: 12px;
   }
 }
 
