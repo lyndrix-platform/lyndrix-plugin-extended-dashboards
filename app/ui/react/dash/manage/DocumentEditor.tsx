@@ -9,8 +9,9 @@ import type { DocBody, DocIssue, SaveBody, SourceItem, ValidateBody } from '../t
 import { showToast } from '../uiState'
 import { changedBlock } from './diff'
 import { toApiError, useNow, useRemote } from './hooks'
-import { conflictCurrent, isReadOnly, rejectedState, writeState } from './docState'
-import type { ConflictCurrent } from './docState'
+import { DocFlow, baseOf } from './docFlow'
+import type { Conflict, SaveFailure, SaveOutcome } from './docFlow'
+import { isReadOnly, rejectedState, writeState } from './docState'
 import { IssueText } from './IssueText'
 import { IssuesPanel } from './IssuesPanel'
 import { countErrors, readIssues } from './issues'
@@ -24,36 +25,6 @@ import type { YamlEditorHandle } from './YamlEditor'
 const MAX_BYTES = 128 * 1024
 const VALIDATE_DELAY = 400
 
-interface Base {
-  text: string
-  revision: number
-  hash: string | null
-  updatedAt: number | null
-  updatedBy: string
-}
-
-type SaveFailure =
-  | { kind: 'invalid' }
-  | { kind: 'readonly' }
-  | { kind: 'forbidden' }
-  | { kind: 'network' }
-  | { kind: 'starting' }
-  | { kind: 'busy' }
-  | { kind: 'gone' }
-  | { kind: 'write'; message: string; detail?: string }
-  | { kind: 'other'; message: string; code: string }
-
-interface Conflict {
-  /** the server's revision as the 409 named it, before the document was read again */
-  current: ConflictCurrent | null
-  loading: boolean
-  /** the server's current document; null when it could not be read or is gone */
-  server: DocBody | null
-  gone: boolean
-  /** the user chose to keep their text and look at the server's */
-  compare: boolean
-}
-
 interface Check {
   forText: string
   issues: DocIssue[]
@@ -61,8 +32,6 @@ interface Check {
 }
 
 const storedOf = (doc: DocBody) => ({ issues: doc.error && doc.error.length > 0 ? readIssues(doc.error) : [], text: typeof doc.rejected_content === 'string' ? doc.rejected_content : null })
-
-const baseOf = (doc: DocBody): Base => ({ text: doc.content, revision: doc.revision, hash: doc.content_hash, updatedAt: doc.updated_at, updatedBy: doc.updated_by })
 
 export interface DocumentEditorProps {
   source: string
@@ -150,24 +119,32 @@ interface SessionProps extends DocumentEditorProps {
 
 function Session(props: SessionProps) {
   const { t, i18n } = useTranslation('extended_dashboards')
-  const { source, path, kind, load, save, isDraft, initial, adopt, aside, onSaved, onDeleted, onCreated, back, compactTitle } = props
+  const { source, path, kind, load, isDraft, initial, adopt, aside, onSaved, onDeleted, onCreated, back, compactTitle } = props
   useNow()
 
   // A document whose latest text was refused opens on that text (the stored issues
   // belong to it); `origin` says which text the editor was filled from.
   const startRejected = rejectedState(initial) === 'text'
   const [origin, setOrigin] = React.useState<'valid' | 'rejected'>(startRejected ? 'rejected' : 'valid')
-  const [text, setText] = React.useState(startRejected ? (initial.rejected_content as string) : initial.content)
-  const [base, setBase] = React.useState<Base>(() => baseOf(initial))
+  // Text, base, save and conflict live in the flow (docFlow.ts); this component renders them.
+  const propsRef = React.useRef(props)
+  propsRef.current = props
+  const [flow] = React.useState(() => new DocFlow(
+    {
+      save: (t, expected) => propsRef.current.save(t, expected),
+      load: load ? () => (propsRef.current.load as NonNullable<DocumentEditorProps['load']>)() : undefined,
+    },
+    startRejected ? (initial.rejected_content as string) : initial.content,
+    baseOf(initial),
+  ))
+  const { text, base, saving, failure, refused, conflict } = React.useSyncExternalStore(flow.subscribe, flow.getState)
+  const setText = flow.setText.bind(flow)
+  const setFailure = flow.setFailure.bind(flow)
   // What the source refused last: its text (when the server has it) and the issues stored with it.
   const [stored, setStored] = React.useState(() => storedOf(initial))
   const [meta, setMeta] = React.useState({ writable: initial.writable, editable: initial.editable, hasHistory: initial.has_history, dashboardId: initial.dashboard_id })
   const [savedWarnings, setSavedWarnings] = React.useState<DocIssue[]>([])
   const [refetching, setRefetching] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
-  const [failure, setFailure] = React.useState<SaveFailure | null>(null)
-  const [refused, setRefused] = React.useState<{ forText: string; issues: DocIssue[] } | null>(null)
-  const [conflict, setConflict] = React.useState<Conflict | null>(null)
   const [viewing, setViewing] = React.useState<{ revision: number; text: string; by: string; at: number | null } | null>(null)
   const [loadingView, setLoadingView] = React.useState<number | null>(null)
   const [restoring, setRestoring] = React.useState(false)
@@ -280,53 +257,6 @@ function Session(props: SessionProps) {
     `rev/${source}/${path}/${meta.hasHistory}`,
   )
 
-  const refreshMeta = React.useCallback(async (keepText: string) => {
-    if (!load) return
-    try {
-      const fresh = await load()
-      if (!mounted.current) return
-      setBase({ text: keepText, revision: fresh.revision, hash: fresh.content_hash, updatedAt: fresh.updated_at, updatedBy: fresh.updated_by })
-      setMeta((m) => ({ ...m, dashboardId: fresh.dashboard_id }))
-      setStored(storedOf(fresh))
-    } catch { /* the save went through; the numbers catch up with the next load */ }
-  }, [load])
-
-  // ── Conflict ──
-  // The 409 already names the server's revision; the document is read for the comparison text.
-  const enterConflict = React.useCallback(async (current: ConflictCurrent | null) => {
-    setConflict({ current, loading: true, server: null, gone: false, compare: false })
-    try {
-      if (!load) throw new Error('no loader')
-      const server = await load()
-      if (mounted.current) setConflict({ current: { revision: server.revision, contentHash: server.content_hash }, loading: false, server, gone: false, compare: false })
-      revisions.reload()
-    } catch (err) {
-      const e = toApiError(err)
-      if (mounted.current) setConflict({ current, loading: false, server: null, gone: e.status === 404, compare: false })
-    }
-  }, [load, revisions.reload])
-
-  const failWith = React.useCallback((err: unknown, savedText: string) => {
-    const e = toApiError(err)
-    if (e.code === 'conflict' || e.status === 409) {
-      void enterConflict(conflictCurrent(e))
-      return
-    }
-    if (e.code === 'invalid_document') {
-      setRefused({ forText: savedText, issues: readIssues(e.issues) })
-      setFailure({ kind: 'invalid' })
-    } else if (e.code === 'read_only') {
-      setMeta((m) => ({ ...m, writable: false }))
-      setFailure({ kind: 'readonly' })
-    } else if (e.status === 403) setFailure({ kind: 'forbidden' })
-    else if (e.status === 0) setFailure({ kind: 'network' })
-    else if (e.code === 'not_ready') setFailure({ kind: 'starting' })
-    else if (e.code === 'source_busy') setFailure({ kind: 'busy' })
-    else if (e.status === 404) setFailure({ kind: 'gone' })
-    else if (e.code === 'write_failed') setFailure({ kind: 'write', message: e.message, detail: typeof e.detail === 'string' ? e.detail : undefined })
-    else setFailure({ kind: 'other', message: e.message, code: e.code })
-  }, [enterConflict])
-
   // ── Save ──
   const blockedByErrors = currentCheck && errorCount > 0
   const size = React.useMemo(() => utf8Length(text), [text])
@@ -334,46 +264,50 @@ function Session(props: SessionProps) {
   const needsConflictChoice = conflict !== null && !conflict.compare && !conflict.gone
   const canSave = !locked && !saving && !restoring && !deleting && (isDraft || dirty || onRejected || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
 
+  // What the editor does after the flow reported an outcome of any call (save, restore, delete).
+  const afterOutcome = React.useCallback((o: SaveOutcome) => {
+    if (o.kind === 'failed' && o.failure.kind === 'readonly') setMeta((m) => ({ ...m, writable: false }))
+    if (o.kind === 'conflict') void o.followUp.then(() => { if (mounted.current) revisions.reload() })
+  }, [revisions])
+
   const doSave = React.useCallback(async () => {
-    if (saving) return
     if (conflict?.compare && conflict.server) {
       const ok = await confirmAction({
-        title: t('dash.manage.save.overwrite_title'),
+        title: t('dash.manage.save.overwrite_title', { n: conflict.server.revision }),
         body: <p>{t('dash.manage.save.overwrite_body', { n: conflict.server.revision, by: conflict.server.updated_by || '–' })}</p>,
         confirm: t('dash.manage.save.overwrite_yes'),
         danger: true,
       })
       if (!ok) return
     }
-    const savedText = text
-    const expected = conflict?.gone ? 0 : base.revision
-    setSaving(true)
-    setFailure(null)
     setSavedWarnings([])
-    try {
-      const res = await save(savedText, expected)
-      if (!mounted.current) return
-      setRefused(null)
-      setConflict(null)
+    const outcome = await flow.save()
+    if (!mounted.current) return
+    if (outcome.kind === 'saved') {
+      const res = outcome.res
       setOrigin('valid')
       setStored({ issues: [], text: null })
       setMeta((m) => ({ ...m, writable: true }))
       setSavedWarnings(readIssues(res.warnings))
       showToast({ tone: 'ok', text: res.status === 'unchanged' ? t('dash.manage.save.unchanged') : t('dash.manage.save.saved', { path }) })
-      setBase((b) => ({ ...b, text: savedText, revision: res.revision ?? b.revision, hash: res.content_hash ?? b.hash }))
-      void refreshMeta(savedText)
       revisions.reload()
       onSaved?.()
       if (isDraft) {
         dirtyRef.current = false
         onCreated?.()
       }
-    } catch (err) {
-      if (mounted.current) failWith(err, savedText)
-    } finally {
-      if (mounted.current) setSaving(false)
+      // The read after the save only adds metadata; a foreign revision it finds opens the conflict choices.
+      void outcome.followUp.then((fresh) => {
+        if (!mounted.current) return
+        if (fresh) {
+          setMeta((m) => ({ ...m, dashboardId: fresh.dashboard_id }))
+          setStored(storedOf(fresh))
+        } else revisions.reload()
+      })
+      return
     }
-  }, [saving, conflict, text, base.revision, save, path, t, refreshMeta, revisions, onSaved, isDraft, onCreated, failWith])
+    afterOutcome(outcome)
+  }, [conflict, flow, t, path, revisions, onSaved, isDraft, onCreated, afterOutcome])
   const saveRef = React.useRef(doSave)
   saveRef.current = doSave
 
@@ -388,16 +322,11 @@ function Session(props: SessionProps) {
       danger: true,
     }))) return
     dirtyRef.current = false
+    flow.takeTheirs()
     adopt(server)
   }
 
-  const keepMine = () => {
-    const server = conflict?.server
-    if (!server) return
-    setBase(baseOf(server))
-    setConflict({ ...conflict, compare: true })
-    setFailure(null)
-  }
+  const keepMine = () => flow.keepMine()
 
   const view = async (revision: number) => {
     if (viewing?.revision === revision) {
@@ -438,7 +367,7 @@ function Session(props: SessionProps) {
       dirtyRef.current = false
       adopt(await load())
     } catch (err) {
-      if (mounted.current) failWith(err, text)
+      if (mounted.current) afterOutcome(flow.failWith(err))
     } finally {
       if (mounted.current) setRestoring(false)
     }
@@ -466,7 +395,7 @@ function Session(props: SessionProps) {
       dirtyRef.current = false
       onDeleted?.()
     } catch (err) {
-      if (mounted.current) failWith(err, text)
+      if (mounted.current) afterOutcome(flow.failWith(err))
     } finally {
       if (mounted.current) setDeleting(false)
     }
@@ -484,7 +413,7 @@ function Session(props: SessionProps) {
     setText(target === 'rejected' && stored.text !== null ? stored.text : base.text)
     setOrigin(target)
     setFailure(null)
-    setRefused(null)
+    flow.clearRefused()
     setSavedWarnings([])
   }
 
@@ -626,7 +555,7 @@ function Session(props: SessionProps) {
           </Banner>
         )}
         {conflict && <ConflictBanner conflict={conflict} onLoad={() => void loadCurrent()} onKeep={keepMine} />}
-        {failure && failure.kind !== 'invalid' && (
+        {failure && failure.kind !== 'invalid' && failure.kind !== 'unauthorized' && (
           <FailureBanner failure={failure} onRetry={() => void saveRef.current()} onDismiss={() => setFailure(null)} />
         )}
         {savedWarnings.length > 0 && (
@@ -680,7 +609,6 @@ function Session(props: SessionProps) {
                   value={text}
                   onChange={(next) => {
                     setText(next)
-                    if (failure?.kind === 'invalid') setFailure(null)
                     if (savedWarnings.length) setSavedWarnings([])
                   }}
                   readOnly={locked || saving}
@@ -824,7 +752,7 @@ function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLo
   )
 }
 
-function FailureBanner({ failure, onRetry, onDismiss }: { failure: Exclude<SaveFailure, { kind: 'invalid' }>; onRetry: () => void; onDismiss: () => void }) {
+function FailureBanner({ failure, onRetry, onDismiss }: { failure: Exclude<SaveFailure, { kind: 'invalid' | 'unauthorized' }>; onRetry: () => void; onDismiss: () => void }) {
   const { t } = useTranslation('extended_dashboards')
   const retry = <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={onRetry}>{t('dash.manage.save.retry')}</button>
   switch (failure.kind) {
