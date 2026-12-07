@@ -37,8 +37,12 @@ function query(kind: QueryKind, params: Record<string, unknown> = {}): Promise<u
 }
 export { query }
 
-/** Open the more-info dialog of an entity (name, state, attributes; on/off for a switchable light). */
-export const openMore = (entityId: string): void => openSheet(() => React.createElement(MoreInfo, { entityId }))
+/**
+ * Open the more-info dialog of an entity (name, state, attributes; on/off for a
+ * switchable light). `title` replaces the entity's own name, e.g. the card's `name`.
+ */
+export const openMore = (entityId: string, title?: string): void =>
+  openSheet(() => React.createElement(MoreInfo, { entityId, title }))
 
 /**
  * Go somewhere. `?dashboard=x&view=y` (a query string) stays on the plugin

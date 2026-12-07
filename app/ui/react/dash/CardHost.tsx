@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { ElementCard } from './ElementCard'
 import { useDashboardContext } from './context'
 import type { CardDefinition } from './contract'
+import { errorTextKey } from './errors'
 import { Icon } from './icons'
 import { getCard } from './registry'
 import { collectEntities, connectorsOf } from './schemaWalk'
@@ -25,7 +26,9 @@ export function blockedConnector(names: readonly string[], list: readonly Connec
 function ConnectorNotice({ access }: { access: ConnectorAccess }) {
   const { t } = useTranslation('extended_dashboards')
   const icon = access.access === 'missing' ? 'key' : access.access === 'personal_required' ? 'lock' : 'cloud_off'
-  const second = access.access === 'unavailable' && access.error ? access.error : t(`dash.access.${access.access}_hint`, { connector: access.connector })
+  // A connector's error is a code of the host; show its text, never the raw code.
+  const known = access.access === 'unavailable' && access.error ? errorTextKey(access.error, 500) : null
+  const second = known && known !== 'dash.errors.generic' ? t(known) : t(`dash.access.${access.access}_hint`, { connector: access.connector })
   return (
     <div className="ed-notice" role="status">
       <Icon name={icon} size={22} />

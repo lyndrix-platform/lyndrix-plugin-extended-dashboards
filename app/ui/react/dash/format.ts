@@ -11,6 +11,8 @@ export interface Described {
   text: string
   unit: string | null
   tone: Tone
+  /** a number (large figures) rather than a word (smaller, it may be long) */
+  numeric: boolean
 }
 
 /** `demo/light.kitchen` → `light` */
@@ -47,11 +49,11 @@ const decimalsOf = (raw: string): number => {
 const NUMERIC = /^-?\d+(\.\d+)?$/
 
 export function describeState(id: string, state: EntityState | undefined, words: Words, lang: string): Described {
-  if (!state) return { text: '–', unit: null, tone: 'missing' }
+  if (!state) return { text: '–', unit: null, tone: 'missing', numeric: false }
   const unitRaw = state.a.unit_of_measurement
   const unit = typeof unitRaw === 'string' && unitRaw ? unitRaw : null
-  if (state.s === 'unavailable') return { text: words('dash.state.unavailable') ?? 'unavailable', unit: null, tone: 'unavailable' }
-  if (state.s === 'unknown') return { text: words('dash.state.unknown') ?? 'unknown', unit: null, tone: 'unavailable' }
+  if (state.s === 'unavailable') return { text: words('dash.state.unavailable') ?? 'unavailable', unit: null, tone: 'unavailable', numeric: false }
+  if (state.s === 'unknown') return { text: words('dash.state.unknown') ?? 'unknown', unit: null, tone: 'unavailable', numeric: false }
 
   const domain = domainOf(id)
   const deviceClass = typeof state.a.device_class === 'string' ? state.a.device_class : null
@@ -59,20 +61,20 @@ export function describeState(id: string, state: EntityState | undefined, words:
   if (domain === 'binary_sensor' && (state.s === 'on' || state.s === 'off')) {
     const text = (deviceClass && words(`dash.binary.${deviceClass}.${state.s}`)) || words(`dash.state.${state.s}`) || state.s
     const tone: Tone = state.s === 'off' ? 'off' : deviceClass && ALERT_CLASSES.has(deviceClass) ? 'alert' : 'on'
-    return { text, unit: null, tone }
+    return { text, unit: null, tone, numeric: false }
   }
   if (NUMERIC.test(state.s) && domain !== 'light' && domain !== 'switch') {
     const digits = decimalsOf(state.s)
     const text = new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(state.s))
-    return { text, unit, tone: 'neutral' }
+    return { text, unit, tone: 'neutral', numeric: true }
   }
   if ((deviceClass === 'timestamp' || deviceClass === 'date') && !Number.isNaN(Date.parse(state.s))) {
     const options: Intl.DateTimeFormatOptions = deviceClass === 'date' ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }
-    return { text: new Intl.DateTimeFormat(lang, options).format(new Date(state.s)), unit: null, tone: 'neutral' }
+    return { text: new Intl.DateTimeFormat(lang, options).format(new Date(state.s)), unit: null, tone: 'neutral', numeric: false }
   }
   const word = words(`dash.state.${state.s}`)
   const tone: Tone = state.s === 'on' || state.s === 'open' || state.s === 'unlocked' || state.s === 'playing' ? 'on' : state.s === 'off' || state.s === 'closed' || state.s === 'locked' ? 'off' : 'neutral'
-  return { text: word ?? state.s, unit, tone }
+  return { text: word ?? state.s, unit, tone, numeric: false }
 }
 
 /** A sensible icon (Material-Symbol name) when the card config names none. */

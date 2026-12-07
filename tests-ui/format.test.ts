@@ -7,21 +7,21 @@ const de = JSON.parse(readFileSync('locales/extended_dashboards.de.json', 'utf8'
 const words = (key: string): string | undefined => key.replace(/^dash\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], de) as string | undefined
 
 test('numbers keep their decimals and use the language\'s separator', () => {
-  assert.deepEqual(describeState('demo/sensor.t', { s: '21.5', a: { unit_of_measurement: '°C' } }, words, 'de'), { text: '21,5', unit: '°C', tone: 'neutral' })
+  assert.deepEqual(describeState('demo/sensor.t', { s: '21.5', a: { unit_of_measurement: '°C' } }, words, 'de'), { text: '21,5', unit: '°C', tone: 'neutral', numeric: true })
   assert.equal(describeState('demo/sensor.t', { s: '1234', a: {} }, words, 'de').text, '1.234')
 })
 
 test('binary sensors read as words by device class', () => {
-  assert.deepEqual(describeState('demo/binary_sensor.d', { s: 'on', a: { device_class: 'door' } }, words, 'de'), { text: 'offen', unit: null, tone: 'on' })
-  assert.deepEqual(describeState('demo/binary_sensor.d', { s: 'off', a: { device_class: 'door' } }, words, 'de'), { text: 'geschlossen', unit: null, tone: 'off' })
+  assert.deepEqual(describeState('demo/binary_sensor.d', { s: 'on', a: { device_class: 'door' } }, words, 'de'), { text: 'offen', unit: null, tone: 'on', numeric: false })
+  assert.deepEqual(describeState('demo/binary_sensor.d', { s: 'off', a: { device_class: 'door' } }, words, 'de'), { text: 'geschlossen', unit: null, tone: 'off', numeric: false })
   assert.equal(describeState('demo/binary_sensor.s', { s: 'on', a: { device_class: 'smoke' } }, words, 'de').tone, 'alert')
   assert.equal(describeState('demo/binary_sensor.x', { s: 'on', a: {} }, words, 'de').text, 'an')
 })
 
 test('unavailable, unknown and missing are shown as such', () => {
-  assert.deepEqual(describeState('demo/sensor.t', { s: 'unavailable', a: {} }, words, 'de'), { text: 'nicht erreichbar', unit: null, tone: 'unavailable' })
+  assert.deepEqual(describeState('demo/sensor.t', { s: 'unavailable', a: {} }, words, 'de'), { text: 'nicht erreichbar', unit: null, tone: 'unavailable', numeric: false })
   assert.equal(describeState('demo/sensor.t', { s: 'unknown', a: {} }, words, 'de').text, 'unbekannt')
-  assert.deepEqual(describeState('demo/sensor.t', undefined, words, 'de'), { text: '–', unit: null, tone: 'missing' })
+  assert.deepEqual(describeState('demo/sensor.t', undefined, words, 'de'), { text: '–', unit: null, tone: 'missing', numeric: false })
 })
 
 test('other states go through the word table, else raw', () => {
