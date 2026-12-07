@@ -341,13 +341,13 @@ def test_call_default_deny_without_control_rules():
     run(scenario())
 
 
-def test_call_not_connected_and_connector_unavailable_and_closed_session():
+def test_call_without_stream_and_connector_unavailable_and_closed_session():
     async def scenario():
         w = await World().start()
         scope = make_scope("bob", [], {"demo": ConnectorUse(frozenset({"light.kitchen"}), CONTROL)})
-        with pytest.raises(ConnectorError) as err:  # no stream → the account is not connected
-            await w.rt.call(scope, "demo", "light.kitchen", "toggle")
-        assert err.value.code == "not_connected"
+        # No stream: the call itself is demand, the connector connects for it.
+        await w.rt.call(scope, "demo", "light.kitchen", "toggle")
+        assert w.rt.registry.status("demo", "house").phase == "connected"
 
         session, sink = w.open("bob", [], ["light.kitchen"], CONTROL)
         await until(lambda: sink.frames)

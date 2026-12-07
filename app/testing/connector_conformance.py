@@ -9,11 +9,21 @@ Plays the host on a ``MemoryBus`` and checks what a connector does::
     report.assert_ok()
 
 Checks, in order: ``hello`` shape after ``dash:discover``; ``accounts`` after
-``hello``; no connection and no state before a ``want``; a ``full`` state
-after the first ``want``, only for wanted entities; ``null`` when an entity
-disappears (if you pass ``remove_entity``); calls with an undeclared action,
-unknown parameters and on someone else's personal account are refused; every
+``hello``; no connection and no state before any demand; a call and a query
+**without any** ``want`` succeed and connect the account on demand, and send
+no state; without ``want`` the account goes back to ``idle`` after the linger
+(if you pass ``linger`` — configure your connector with a short one for the
+test); a ``full`` state after the first ``want``, only for wanted entities;
+``null`` when an entity disappears (if you pass ``remove_entity``); calls with
+an undeclared action, unknown parameters and on someone else's personal account
+are refused, the latter without connecting; a call while the connection cap is
+exhausted answers ``not_connected`` (if you pass ``connection_cap`` — your
+connector's cap in the test, with at least cap + 1 shared accounts); every
 reply echoes ``request_id``; ``bye`` on stop (if you pass ``stop``).
+
+The probe entities default to ``<domain>.conformance_probe``; pass
+``entities`` that exist in your test service if your connector refuses
+unknown ones.
 
 The HTTP ``/accounts`` routes are not covered here (they come with the Home
 Assistant connector).
@@ -23,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -34,6 +45,8 @@ from ..logic.connectors.protocol import (
     CALL_RESULT,
     DISCOVER,
     HELLO,
+    QUERY,
+    QUERY_RESULT,
     STATE,
     STATUS,
     WANT,
@@ -82,6 +95,8 @@ class ConnectorConformance:
         entities: list[str] | None = None,
         stop: Callable[[], Any] | None = None,
         remove_entity: Callable[[str, str], Any] | None = None,
+        linger: float | None = None,
+        connection_cap: int | None = None,
         timeout: float = 2.0,
         quiet_period: float = 0.3,
     ) -> None:
@@ -90,6 +105,8 @@ class ConnectorConformance:
         self._entities = entities
         self._stop = stop
         self._remove = remove_entity
+        self._linger = linger
+        self._cap = connection_cap
         self._timeout = timeout
         self._quiet = quiet_period
         self._seen: list[tuple[str, Any]] = []
@@ -100,7 +117,9 @@ class ConnectorConformance:
 
     def _record(self, topic: str) -> Callable[[Any], None]:
         def handler(payload: Any) -> None:
-            if topic in (CALL_RESULT,) or (isinstance(payload, dict) and payload.get("connector") == self._connector):
+            if topic in (CALL_RESULT, QUERY_RESULT) or (
+                isinstance(payload, dict) and payload.get("connector") == self._connector
+            ):
                 self._seen.append((topic, payload))
 
         return handler
@@ -108,9 +127,9 @@ class ConnectorConformance:
     def _of(self, topic: str, since: int = 0) -> list[Any]:
         return [payload for name, payload in self._seen[since:] if name == topic]
 
-    async def _wait(self, predicate: Callable[[], Any]) -> Any:
+    async def _wait(self, predicate: Callable[[], Any], timeout: float | None = None) -> Any:
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._timeout
+        deadline = loop.time() + (self._timeout if timeout is None else timeout)
         while True:
             value = predicate()
             if value:
@@ -123,41 +142,57 @@ class ConnectorConformance:
         self._report.checks.append(Check(name, passed, "" if passed is True else detail))
         return bool(passed)
 
-    async def _call(self, account: str, user: str, entity_id: str, action: str, data: Any) -> dict[str, Any] | None:
+    async def _request(self, topic: str, reply_topic: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         self._counter += 1
         request_id = f"conformance-{self._counter}"
-        payload = {
-            "connector": self._connector,
-            "account": account,
-            "request_id": request_id,
-            "entity_id": entity_id,
-            "action": action,
-            "data": data,
-            "user": user,
-        }
-        self._ctx.emit(CALL, payload)
+        self._ctx.emit(topic, {"connector": self._connector, "request_id": request_id, **fields})
         return await self._wait(
             lambda: next(
-                (p for p in self._of(CALL_RESULT) if isinstance(p, dict) and p.get("request_id") == request_id), None
+                (p for p in self._of(reply_topic) if isinstance(p, dict) and p.get("request_id") == request_id), None
             )
         )
 
-    async def _expect_refusal(self, name: str, *call: Any) -> None:
-        reply = await self._call(*call)
+    async def _call(self, account: str, user: str, entity_id: str, action: str, data: Any) -> dict[str, Any] | None:
+        fields = {"account": account, "entity_id": entity_id, "action": action, "data": data, "user": user}
+        return await self._request(CALL, CALL_RESULT, fields)
+
+    async def _query(self, account: str, user: str, kind: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        fields = {"account": account, "kind": kind, "params": params, "user": user}
+        return await self._request(QUERY, QUERY_RESULT, fields)
+
+    def _parsed(self, name: str, reply: dict[str, Any] | None) -> Any:
+        """The parsed reply, or None after recording why it is unusable."""
         if reply is None:
             self._add(name, False, "no reply echoing request_id")
-            return
+            return None
         try:
-            parsed = parse_reply(reply)
+            return parse_reply(reply)
         except ProtocolError as exc:
             self._add(name, False, f"malformed reply: {exc}")
-            return
-        self._add(name, not parsed.ok, "" if not parsed.ok else "call was accepted")
+            return None
+
+    async def _expect_refusal(self, name: str, *call: Any) -> None:
+        parsed = self._parsed(name, await self._call(*call))
+        if parsed is not None:
+            self._add(name, not parsed.ok, "" if not parsed.ok else "call was accepted")
+
+    def _phases(self, account: str, since: int = 0) -> list[str]:
+        return [p.get("phase") for p in self._of(STATUS, since) if p.get("account") == account]
+
+    def _connected_since(self, account: str, since: int) -> bool:
+        return "connected" in self._phases(account, since)
+
+    def _states_with_content(self, account: str, since: int) -> list[Any]:
+        return [
+            p
+            for p in self._of(STATE, since)
+            if p.get("account") == account and isinstance(p.get("changes"), dict) and p["changes"]
+        ]
 
     # ── The suite ────────────────────────────────────────────────────────────
 
     async def run(self) -> ConformanceReport:
-        for topic in (HELLO, ACCOUNTS, STATUS, STATE, BYE, CALL_RESULT):
+        for topic in (HELLO, ACCOUNTS, STATUS, STATE, BYE, CALL_RESULT, QUERY_RESULT):
             self._ctx.subscribe(topic)(self._record(topic))
         try:
             await self._run()
@@ -190,24 +225,28 @@ class ConnectorConformance:
             "state or connection before any dash:want" if early_states or early_connect else "",
         )
 
-        shared = [a for a in accounts if a.scope == "shared"]
+        shared = sorted((a for a in accounts if a.scope == "shared"), key=lambda a: (not a.default, a.id))
         if not shared:
             self._add("full state after first want", None, "no shared account to test with")
             return
-        account = sorted(shared, key=lambda a: (not a.default, a.id))[0].id
+        account = shared[0].id
         entities = list(self._entities or [f"{domain}.conformance_probe" for domain in sorted(hello.domains)[:2]])
         # The parameter check needs a wanted entity of a domain with actions, so
         # that a refusal is about the parameters and not about the entity.
         declared = _first_action(hello, entities)
         if declared is not None and declared[0] not in entities:
             entities.append(declared[0])
+        await self._check_on_demand(hello, account, entities)
+
         mark = len(self._seen)
         self._ctx.emit(WANT, {"connector": self._connector, "account": account, "entities": list(entities)})
         await self._check_full_state(account, frozenset(entities), mark)
         await self._check_removal(account, entities[0])
-        await self._check_calls(accounts, account, entities[0], declared)
+        await self._check_calls(hello, accounts, account, entities[0], declared)
+        held = await self._check_cap(hello, [a.id for a in shared], entities)
 
-        self._ctx.emit(WANT, {"connector": self._connector, "account": account, "entities": []})
+        for wanted in [account, *held]:
+            self._ctx.emit(WANT, {"connector": self._connector, "account": wanted, "entities": []})
         if self._stop is None:
             self._add("bye on stop", None, "no stop hook given")
             return
@@ -263,7 +302,10 @@ class ConnectorConformance:
             return
         extra = sorted(set(batch.changes) - wanted)
         self._add("full state after first want", not extra, f"unrequested entities: {extra[:5]}" if extra else "")
-        connected = any(p.get("account") == account and p.get("phase") == "connected" for p in self._of(STATUS, mark))
+        # The account may still be connected from the on-demand check: then no
+        # new status is due, but the last one reported must be "connected".
+        phases = self._phases(account)
+        connected = bool(phases) and phases[-1] == "connected"
         self._add("status connected after want", connected, "" if connected else "no phase=connected")
 
     async def _check_removal(self, account: str, entity_id: str) -> None:
@@ -283,8 +325,57 @@ class ConnectorConformance:
 
         self._add("null on removal", bool(await self._wait(removed)), f"no null for {entity_id}")
 
+    async def _check_on_demand(self, hello: Hello, account: str, entities: list[str]) -> None:
+        """CONTRACTS §3: a call or query is demand of its own — no want needed."""
+        user = "conformance-user"
+        mark = len(self._seen)
+        plain = _plain_action(hello, entities)
+        if plain is None:
+            self._add("call without want connects on demand", None, "no action without required parameters")
+        else:
+            parsed = self._parsed("call without want connects on demand", await self._call(account, user, *plain, {}))
+            if parsed is not None:
+                detail = "" if parsed.ok else f"refused: {parsed.error_code}"
+                if parsed.ok and not self._connected_since(account, mark):
+                    detail = "no phase=connected for the account"
+                self._add("call without want connects on demand", not detail, detail)
+        query = _plain_query(hello, entities[0])
+        if query is None:
+            self._add("query without want succeeds", None, "no history or registries capability")
+        else:
+            parsed = self._parsed("query without want succeeds", await self._query(account, user, *query))
+            if parsed is not None:
+                detail = "" if parsed.ok else f"refused: {parsed.error_code}"
+                if parsed.ok and not self._connected_since(account, mark):
+                    detail = "no phase=connected for the account"
+                self._add("query without want succeeds", not detail, detail)
+        await asyncio.sleep(self._quiet)
+        leaked = self._states_with_content(account, mark)
+        self._add("no state without want", not leaked, "dash:state for an account nobody wants" if leaked else "")
+        await self._check_linger(account)
+
+    async def _check_linger(self, account: str) -> None:
+        if self._linger is None:
+            self._add("disconnects after the linger without want", None, "no linger given")
+            return
+        if "connected" not in self._phases(account):
+            self._add("disconnects after the linger without want", None, "the account never connected")
+            return
+
+        def released() -> bool:
+            phases = self._phases(account)
+            return bool(phases) and phases[-1] not in ("connecting", "connected")
+
+        ok = bool(await self._wait(released, self._linger + self._timeout))
+        self._add("disconnects after the linger without want", ok, "still connected after the linger")
+
     async def _check_calls(
-        self, accounts: tuple[Account, ...], account: str, entity_id: str, declared: tuple[str, str] | None
+        self,
+        hello: Hello,
+        accounts: tuple[Account, ...],
+        account: str,
+        entity_id: str,
+        declared: tuple[str, str] | None,
     ) -> None:
         user = "conformance-user"
         await self._expect_refusal(
@@ -299,12 +390,53 @@ class ConnectorConformance:
         personal = next((a for a in accounts if a.scope == "personal"), None)
         if personal is None:
             self._add("call: foreign personal account refused", None, "no personal account to test with")
+            self._add("query: foreign personal account refused", None, "no personal account to test with")
+            return
+        stranger = f"not-{personal.owner}"[:128]
+        mark = len(self._seen)
+        target, action = _plain_action(hello, [entity_id]) or declared or (entity_id, "conformance_undeclared")
+        await self._expect_refusal("call: foreign personal account refused", personal.id, stranger, target, action, {})
+        query = _plain_query(hello, entity_id)
+        if query is None:
+            self._add("query: foreign personal account refused", None, "no history or registries capability")
         else:
-            stranger = f"not-{personal.owner}"[:128]
-            target, action = declared or (entity_id, "conformance_undeclared")
-            await self._expect_refusal(
-                "call: foreign personal account refused", personal.id, stranger, target, action, {}
+            parsed = self._parsed(
+                "query: foreign personal account refused", await self._query(personal.id, stranger, *query)
             )
+            if parsed is not None:
+                self._add("query: foreign personal account refused", not parsed.ok, "query was accepted")
+        await asyncio.sleep(self._quiet)
+        phases = self._phases(personal.id, mark)
+        self._add(
+            "foreign personal account not connected",
+            not {"connecting", "connected"} & set(phases),
+            "the connector connected someone else's personal account for a refused request",
+        )
+
+    async def _check_cap(self, hello: Hello, shared: list[str], entities: list[str]) -> list[str]:
+        """Hold ``cap`` connections through wants, then call on one more account.
+        Returns the accounts it asked for (the first one is already wanted)."""
+        name = "call at the connection cap answers not_connected"
+        if self._cap is None:
+            self._add(name, None, "no connection_cap given")
+            return []
+        if len(shared) <= self._cap:
+            self._add(name, None, f"needs at least {self._cap + 1} shared accounts")
+            return []
+        plain = _plain_action(hello, entities)
+        if plain is None:
+            self._add(name, None, "no action without required parameters")
+            return []
+        held = shared[1 : self._cap]
+        for account in held:
+            self._ctx.emit(WANT, {"connector": self._connector, "account": account, "entities": list(entities)})
+        await asyncio.sleep(self._quiet)
+        extra = shared[self._cap]
+        parsed = self._parsed(name, await self._call(extra, "conformance-user", *plain, {}))
+        if parsed is not None:
+            ok = not parsed.ok and parsed.error_code == "not_connected"
+            self._add(name, ok, f"reply: ok={parsed.ok} code={parsed.error_code}")
+        return held
 
 
 def _first_action(hello: Hello, entities: list[str]) -> tuple[str, str] | None:
@@ -316,4 +448,26 @@ def _first_action(hello: Hello, entities: list[str]) -> tuple[str, str] | None:
             return entity, sorted(actions)[0]
     for domain, actions in sorted(hello.actions.items()):
         return f"{domain}.conformance_probe", sorted(actions)[0]
+    return None
+
+
+def _plain_action(hello: Hello, entities: list[str]) -> tuple[str, str] | None:
+    """(entity, action) whose action needs no parameter: a wanted entity first,
+    else a probe entity of the first domain that has one."""
+    candidates = [(entity, entity.split(".", 1)[0]) for entity in entities]
+    candidates += [(f"{domain}.conformance_probe", domain) for domain in sorted(hello.actions)]
+    for entity, domain in candidates:
+        for action, params in sorted(hello.actions.get(domain, {}).items()):
+            if not any(spec.required for spec in params.values()):
+                return entity, action
+    return None
+
+
+def _plain_query(hello: Hello, entity_id: str) -> tuple[str, dict[str, Any]] | None:
+    """(kind, params) of a query any connector with the capability can answer."""
+    if "history" in hello.capabilities:
+        now = int(time.time())
+        return "history", {"entity_id": entity_id, "from": now - 3600, "to": now}
+    if "registries" in hello.capabilities:
+        return "registries", {}
     return None
