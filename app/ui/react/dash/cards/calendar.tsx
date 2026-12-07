@@ -11,7 +11,7 @@ import { useTicking } from '../ticker'
 import { useWords } from '../useWords'
 import { groupByDay, mergeEvents, queryWindow, toEvents } from './side/agenda'
 import type { AgendaEvent } from './side/agenda'
-import { useRefreshed } from './side/refresh'
+import { failureOf, useRefreshed } from './side/refresh'
 import schema, { attributesOf } from './schemas'
 
 const CALENDAR_REFRESH_MS = 10 * 60 * 1000
@@ -21,7 +21,7 @@ async function loadEvents(entities: string[], days: number): Promise<AgendaEvent
   const answers = await Promise.allSettled(entities.map((entity_id) => query<unknown>('calendar', { entity_id, from, to })))
   const ok = answers.filter((a): a is PromiseFulfilledResult<unknown> => a.status === 'fulfilled')
   // One calendar down is not a failure; all of them down is.
-  if (ok.length === 0 && answers.length > 0) throw new Error('calendar unavailable')
+  if (ok.length === 0 && answers.length > 0) throw failureOf(answers.flatMap((a) => (a.status === 'rejected' ? [a.reason] : [])), 'calendar unavailable')
   return mergeEvents(ok.map((a) => toEvents(a.value)))
 }
 

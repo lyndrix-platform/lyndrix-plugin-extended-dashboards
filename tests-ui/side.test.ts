@@ -104,3 +104,18 @@ test('temperature tones and pipeline notes', () => {
   assert.equal(pipelineNote({ configured: true, tasks: [] }), 'empty')
   assert.equal(pipelineNote({ configured: true, tasks: [{ title: 't', status: 'work' }] }), null)
 })
+
+test('a broken entity id (bad_entity) is not retried; everything else keeps the ladder', async () => {
+  const { DashApiError } = await import('../app/ui/react/dash/api')
+  const { failureOf, isPermanent, retryDelay } = await import('../app/ui/react/dash/cards/side/refresh')
+  const bad = new DashApiError(400, 'bad_entity', 'x')
+  const down = new DashApiError(503, 'not_connected', 'x')
+  assert.equal(isPermanent(bad), true)
+  assert.equal(isPermanent(down), false)
+  assert.equal(retryDelay(1, 600_000, isPermanent(bad)), null)
+  assert.equal(retryDelay(1, 600_000, false), 3_000)
+  assert.equal(retryDelay(9, 600_000, false), 60_000)
+  assert.equal(retryDelay(0, 600_000, false), 600_000)
+  assert.equal(isPermanent(failureOf([bad, bad], 'm')), true)
+  assert.equal(isPermanent(failureOf([bad, down], 'm')), false)
+})

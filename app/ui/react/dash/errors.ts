@@ -10,7 +10,7 @@ export const KNOWN_ERROR_CODES = [
   // action / query / away
   'invalid_body', 'too_large', 'dashboard_not_found', 'entity_not_found', 'view_not_found',
   'control_forbidden', 'not_controllable', 'readonly', 'action_not_allowed', 'action_not_declared', 'no_access',
-  'confirmation_required', 'bad_parameter', 'bad_query', 'rate_limited', 'not_connected',
+  'confirmation_required', 'bad_parameter', 'bad_query', 'bad_entity', 'rate_limited', 'not_connected',
   'connector_unavailable', 'not_ready', 'rejected', 'bad_reply', 'timeout',
   'feature_control_forbidden', 'feature_not_configured', 'manage_required',
   // stream
@@ -22,7 +22,9 @@ export const KNOWN_ERROR_CODES = [
 const KNOWN = new Set<string>(KNOWN_ERROR_CODES)
 
 /** Locale key (inside the namespace) for an error; never undefined. */
-export function errorTextKey(code: string | null | undefined, status = 0): string {
+export function errorTextKey(code: string | null | undefined, status = 0, detail?: unknown): string {
+  // The service rejects the stored credentials: retrying does not help, the access has to be checked.
+  if (code === 'not_connected' && detail === 'auth_failed') return 'dash.errors.auth_failed'
   if (code && KNOWN.has(code)) return `dash.errors.${code}`
   if (status === 0) return 'dash.errors.network'
   if (status === 401) return 'dash.errors.unauthorized'

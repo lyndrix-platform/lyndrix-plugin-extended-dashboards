@@ -525,6 +525,8 @@
       "bad_query": "Diese Abfrage wird nicht unterstützt.",
       "rate_limited": "Zu viele Aktionen in kurzer Zeit. Bitte kurz warten.",
       "not_connected": "Die Datenquelle ist gerade nicht erreichbar. Es wurde nichts geschaltet.",
+      "auth_failed": "Der Dienst hat den hinterlegten Zugang abgelehnt. Bitte den Zugang prüfen. Es wurde nichts geschaltet.",
+      "bad_entity": "Diese Kennung ist ungültig. Bitte die Konfiguration der Karte prüfen.",
       "connector_unavailable": "Die Datenquelle ist gerade nicht erreichbar.",
       "not_ready": "Der Dienst startet noch. Bitte gleich noch einmal versuchen.",
       "rejected": "Die Datenquelle hat die Aktion abgelehnt.",

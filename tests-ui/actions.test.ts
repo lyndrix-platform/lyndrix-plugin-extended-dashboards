@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { call } from '../app/ui/react/dash/actions'
 import { setSession } from '../app/ui/react/dash/session'
-import { BUSY_TIMEOUT_MS, busyStore, linkStore } from '../app/ui/react/dash/store'
+import { BUSY_TIMEOUT_MS, EntityFeed, busyStore, linkStore } from '../app/ui/react/dash/store'
 import { currentToast as kvToast, dismissToast } from '../app/ui/react/dash/uiState'
 
 // Minimal browser surface for the fetch client.
@@ -76,4 +76,44 @@ test('a read-only entity is still refused locally, before any request', async ()
   setSession({ dashboardId: 'd', view: 'v', rules: new Map([[ENTITY, { controllable: true, readonly: true, confirm: false, actions: null }]]) })
   assert.equal(await call(ENTITY, 'turn_on'), false)
   assert.equal(sent.length, 0)
+})
+
+const withBody = (status: number, code: string, detail?: string) =>
+  new Response(JSON.stringify({ error: { code, message: code, detail } }), { status, headers: { 'Content-Type': 'application/json' } })
+
+test('the toast text per failure: unreachable / credentials / rejected / network', async () => {
+  const cases: [() => Response, string][] = [
+    [() => withBody(503, 'not_connected'), 'dash.errors.not_connected'],
+    [() => withBody(503, 'not_connected', 'auth_failed'), 'dash.errors.auth_failed'],
+    [() => withBody(502, 'rejected'), 'dash.errors.rejected'],
+    [() => { throw new TypeError('failed to fetch') }, 'dash.errors.network'],
+  ]
+  for (const [make, key] of cases) {
+    setup('open')
+    reply = make
+    assert.equal(await call(ENTITY, 'turn_on'), false)
+    assert.equal(kvToast()?.key, key)
+    assert.equal(busyStore.get(ENTITY), undefined)
+  }
+})
+
+test('busy lasts until the request settles; a state on the stream does not end it; a second tap sends nothing', async () => {
+  setup('open')
+  let release: (r: Response) => void = () => {}
+  reply = () => new Promise<Response>((resolve) => { release = resolve })
+  const first = call(ENTITY, 'turn_on')
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(busyStore.get(ENTITY), true)
+  assert.equal(await call(ENTITY, 'turn_off'), false)
+  assert.equal(sent.length, 1)
+  new EntityFeed().applyState({ [ENTITY]: { s: 'on', a: {} } })
+  assert.equal(busyStore.get(ENTITY), true, 'a state does not end the marker while the request is open')
+  release(new Response('{}', { status: 200 }))
+  assert.equal(await first, true)
+  assert.equal(busyStore.get(ENTITY), true, 'held for the stream after the request settled')
+  new EntityFeed().applyState({ [ENTITY]: { s: 'off', a: {} } })
+  assert.equal(busyStore.get(ENTITY), undefined)
+  reply = () => new Response('{}', { status: 200 })
+  assert.equal(await call(ENTITY, 'turn_on'), true, 'after it settled the entity can be switched again')
+  new EntityFeed().applyState({ [ENTITY]: { s: 'on', a: {} } })
 })

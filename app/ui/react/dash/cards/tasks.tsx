@@ -8,24 +8,24 @@ import { query, useLink } from '../hostApi'
 import { useWords } from '../useWords'
 import { MAX_TASKS_SHOWN, toTasks } from './side/agenda'
 import type { TaskItem } from './side/agenda'
-import { useRefreshed } from './side/refresh'
+import { failureOf, useRefreshed } from './side/refresh'
 import schema from './schemas'
 
 const TASKS_REFRESH_MS = 5 * 60 * 1000
 
 interface ListConfig { id: string; label: string; entity: string }
-interface ListResult { id: string; items: TaskItem[]; error: boolean }
+interface ListResult { id: string; items: TaskItem[]; error: boolean; reason?: unknown }
 
 async function loadLists(lists: ListConfig[]): Promise<ListResult[]> {
   const results = await Promise.all(lists.map(async (list): Promise<ListResult> => {
     try {
       return { id: list.id, items: toTasks(await query<unknown>('todo', { entity_id: list.entity })), error: false }
-    } catch {
-      return { id: list.id, items: [], error: true }
+    } catch (err) {
+      return { id: list.id, items: [], error: true, reason: err }
     }
   }))
   // Every list down is a failed refresh (the last good data stays, a retry follows soon); one list down shows as that list's note.
-  if (results.length > 0 && results.every((r) => r.error)) throw new Error('lists unavailable')
+  if (results.length > 0 && results.every((r) => r.error)) throw failureOf(results.map((r) => r.reason), 'lists unavailable')
   return results
 }
 
