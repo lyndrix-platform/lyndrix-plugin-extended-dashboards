@@ -23,6 +23,7 @@ export function ClimateRow({ entity, readonly }: { entity: string; readonly: boo
   const set = (delta: number) => {
     if (target !== null) void call(entity, 'set_temperature', { temperature: targetStep(target, delta, step, min, max) })
   }
+  // Kept: the step is computed from the shown target, which may be stale with the stream down (and no new target arrives to step from).
   const can = !readonly && linkOpen && !dead && target !== null && canDo(entity, 'set_temperature')
   return (
     <div className={`ed-roomrow ed-roomclim ed-live${heating ? ' is-heat' : ''}${busy ? ' ed-busy' : ''}`}>

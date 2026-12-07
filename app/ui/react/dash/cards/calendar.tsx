@@ -6,12 +6,12 @@ import type { CardDefinition, CardProps } from '../contract'
 import { clockTime, dayHeading, dayKey } from '../../lib/format'
 import { isUnavailable } from '../format'
 import { Icon } from '../icons'
-import { query, useEntity, useLinkOpen } from '../hostApi'
+import { query, useEntity, useLink } from '../hostApi'
 import { useTicking } from '../ticker'
 import { useWords } from '../useWords'
 import { groupByDay, mergeEvents, queryWindow, toEvents } from './side/agenda'
 import type { AgendaEvent } from './side/agenda'
-import { useRefreshed } from './side/refresh'
+import { failureOf, useRefreshed } from './side/refresh'
 import schema, { attributesOf } from './schemas'
 
 const CALENDAR_REFRESH_MS = 10 * 60 * 1000
@@ -21,7 +21,7 @@ async function loadEvents(entities: string[], days: number): Promise<AgendaEvent
   const answers = await Promise.allSettled(entities.map((entity_id) => query<unknown>('calendar', { entity_id, from, to })))
   const ok = answers.filter((a): a is PromiseFulfilledResult<unknown> => a.status === 'fulfilled')
   // One calendar down is not a failure; all of them down is.
-  if (ok.length === 0 && answers.length > 0) throw new Error('calendar unavailable')
+  if (ok.length === 0 && answers.length > 0) throw failureOf(answers.flatMap((a) => (a.status === 'rejected' ? [a.reason] : [])), 'calendar unavailable')
   return mergeEvents(ok.map((a) => toEvents(a.value)))
 }
 
@@ -40,12 +40,13 @@ function WasteRow({ entity }: { entity: string }) {
 
 function Calendar({ config }: CardProps) {
   const { t, lang } = useWords()
-  // The first query waits for the view's stream: the connector learns which entities exist from it.
-  const linkOpen = useLinkOpen()
+  // The query is always sent. The first one can run before the view's stream has asked the connector
+  // for the entities (`unknown_entity`): the retry ladder covers that, and a stream that opens re-runs it at once.
+  const link = useLink().phase
   const entities = (Array.isArray(config.entities) ? config.entities : []) as string[]
   const days = typeof config.days === 'number' ? config.days : 7
   const waste = typeof config.waste === 'string' && config.waste ? config.waste : null
-  const { data, failed } = useRefreshed(() => loadEvents(entities, days), CALENDAR_REFRESH_MS, entities.length > 0 && linkOpen, `${entities.join(',')}|${days}`)
+  const { data, failed } = useRefreshed(() => loadEvents(entities, days), CALENDAR_REFRESH_MS, entities.length > 0, `${entities.join(',')}|${days}|${link === 'open'}`)
   // "Today"/"tomorrow" move at midnight without a new fetch.
   const today = useTicking(() => dayKey(new Date()))
   const groups = React.useMemo(() => groupByDay(data ?? []), [data, today])
@@ -67,7 +68,7 @@ function Calendar({ config }: CardProps) {
         ))}
         {groups.length === 0 && (
           <div className="ed-sidequiet">
-            {entities.length === 0 ? t('calendar.empty', { days }) : t(data ? 'calendar.empty' : failed ? 'calendar.failed' : 'common.loading', { days })}
+            {entities.length === 0 ? t('calendar.empty', { days }) : t(data ? 'calendar.empty' : failed && link !== 'connecting' ? 'calendar.failed' : 'common.loading', { days })}
           </div>
         )}
       </div>

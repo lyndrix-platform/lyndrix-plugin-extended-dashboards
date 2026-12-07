@@ -2,7 +2,7 @@
 import React from 'react'
 import { Icon } from '../../icons'
 import { isUnavailable, nameOf } from '../../format'
-import { call, canDo, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { call, canDo, useBusy, useEntity } from '../../hostApi'
 import { useWords } from '../../useWords'
 import type { RoomItem } from './config'
 import { coverView } from './devices'
@@ -19,7 +19,6 @@ export function CoverPanel({ covers, readonly }: { covers: RoomItem[]; readonly:
   const cover = covers.find((item) => item.entity === selected) ?? covers[0]
   const state = useEntity(cover.entity)
   const busy = useBusy(cover.entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const { closedPct, status } = coverView(state, dead)
   const statusText = t(status.key, { pct: status.pct })
@@ -59,7 +58,7 @@ export function CoverPanel({ covers, readonly }: { covers: RoomItem[]; readonly:
               key={action}
               type="button"
               aria-label={t(label, { name })}
-              disabled={readonly || !linkOpen || dead || !canDo(cover.entity, action)}
+              disabled={readonly || dead || !canDo(cover.entity, action)}
               onClick={() => void call(cover.entity, action)}
             >
               <Icon name={icon} size={22} />

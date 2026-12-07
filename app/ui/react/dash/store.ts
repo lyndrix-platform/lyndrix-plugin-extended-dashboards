@@ -30,6 +30,8 @@ export function setServerNow(epochSeconds: number): void {
 
 export const BUSY_TIMEOUT_MS = 4000
 const busyTimers = new Map<string, ReturnType<typeof setTimeout>>()
+// Entities with an open request: a state arriving on the stream does not end their busy marker.
+const held = new Set<string>()
 
 /** Mark an entity busy until its next state arrives, or 4 s pass. */
 export function markBusy(id: string): void {
@@ -38,7 +40,28 @@ export function markBusy(id: string): void {
   busyTimers.set(id, setTimeout(() => clearBusy(id), BUSY_TIMEOUT_MS))
 }
 
+/** Busy while a request is open: no timeout, the caller ends it (`settleBusy` / `clearBusy`). */
+export function holdBusy(id: string): void {
+  clearTimeout(busyTimers.get(id))
+  busyTimers.delete(id)
+  held.add(id)
+  busyStore.set(id, true)
+}
+
+/** The request was accepted: busy holds for the stream's confirmation, 4 s at the latest. */
+export function settleBusy(id: string): void {
+  held.delete(id)
+  markBusy(id)
+}
+
+/** The request failed: busy ends now. */
+export function releaseBusy(id: string): void {
+  held.delete(id)
+  clearBusy(id)
+}
+
 export function clearBusy(id: string): void {
+  if (held.has(id)) return
   clearTimeout(busyTimers.get(id))
   busyTimers.delete(id)
   busyStore.set(id, undefined)
@@ -153,5 +176,5 @@ export function useEntities<T = Record<string, EntityState | undefined>>(
 
 export const useLink = (): LinkState => React.useSyncExternalStore(linkStore.subscribe, linkStore.get)
 export const useConnectors = (): ConnectorAccess[] => React.useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get)
-/** Is the stream open, i.e. may controls work and values be trusted? */
+/** Is the stream open, i.e. can the shown values be trusted? (Switching does not depend on it.) */
 export const useLinkOpen = (): boolean => useLink().phase === 'open'

@@ -75,6 +75,8 @@ export function closeSheet(): void {
   sheetStore.set(null)
 }
 
+/** The toast on screen right now (for tests and non-React callers). */
+export const currentToast = (): Toast | null => toastStore.get()
 export const useToast = (): Toast | null => React.useSyncExternalStore(toastStore.subscribe, toastStore.get)
 export const useConfirm = (): ConfirmRequest | null => React.useSyncExternalStore(confirmStore.subscribe, confirmStore.get)
 export const useSheet = (): OpenSheet | null => React.useSyncExternalStore(sheetStore.subscribe, sheetStore.get)

@@ -524,7 +524,9 @@
       "bad_parameter": "This value does not fit the action.",
       "bad_query": "This query is not supported.",
       "rate_limited": "Too many actions in a short time. Please wait a moment.",
-      "not_connected": "No live connection yet. Switching works once it is up.",
+      "not_connected": "The data source is not reachable right now. Nothing was switched.",
+      "auth_failed": "The service rejected the stored credentials. Please check the access. Nothing was switched.",
+      "bad_entity": "This entity id is not valid. Please check the card's configuration.",
       "connector_unavailable": "The data source cannot be reached right now.",
       "not_ready": "The service is still starting. Please try again shortly.",
       "rejected": "The data source rejected the action.",
@@ -580,7 +582,7 @@
     "more": {
       "turn_on": "Turn on",
       "turn_off": "Turn off",
-      "not_connected": "Switching works once the live connection is up.",
+      "not_connected": "Live connection is being set up. The state shown may be out of date.",
       "last_changed": "Last changed",
       "entity": "Identifier"
     },

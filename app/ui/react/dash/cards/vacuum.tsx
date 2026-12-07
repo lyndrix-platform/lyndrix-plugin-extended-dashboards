@@ -2,7 +2,7 @@
 import React from 'react'
 import type { CardDefinition, CardProps } from '../contract'
 import { isUnavailable, nameOf } from '../format'
-import { call, canDo, Icon, useEntity, useLinkOpen } from '../hostApi'
+import { call, canDo, Icon, useEntity } from '../hostApi'
 import { useWords } from '../useWords'
 import { refsOf, vacuumBattery, type Ref } from './house/logic'
 import { CardHead } from './house/parts'
@@ -25,9 +25,8 @@ function VacuumRow({ vacuum }: { vacuum: Ref }) {
 
 function Vacuum({ config }: CardProps) {
   const { t } = useWords()
-  const linkOpen = useLinkOpen()
   const vacuums = refsOf(config.vacuums)
-  const available = (action: string) => linkOpen && vacuums.some((v) => canDo(v.entity, action))
+  const available = (action: string) => vacuums.some((v) => canDo(v.entity, action))
   const run = (action: string) => vacuums.filter((v) => canDo(v.entity, action)).forEach((v) => void call(v.entity, action))
   return (
     <div className="ed-vacuum">

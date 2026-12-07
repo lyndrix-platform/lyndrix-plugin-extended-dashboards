@@ -8,7 +8,7 @@ import React from 'react'
 import { Icon } from '../icons'
 import type { CardDefinition, CardProps, DashboardApi } from '../contract'
 import { brightnessPercent, isUnavailable } from '../format'
-import { call, canDo, openSheet, useBusy, useEntity, useLinkOpen } from '../hostApi'
+import { call, canDo, openSheet, useBusy, useEntity } from '../hostApi'
 import type { CardConfig } from '../types'
 import { useWords } from '../useWords'
 import { num } from '../../lib/format'
@@ -61,13 +61,12 @@ function Room({ config, dashboard, readonly }: CardProps) {
   const room: RoomSettings = React.useMemo(() => roomOf(config), [config])
   const light = useEntity(room.light)
   const busy = useBusy(room.light)
-  const linkOpen = useLinkOpen()
   const dead = !!room.light && isUnavailable(light)
   const on = light?.s === 'on'
   const locked = room.readonly || room.confirm
   const status = tileStatus(!!room.light, dead, on, brightnessPercent(light))
   const action = on ? 'turn_off' : 'turn_on'
-  const switchable = !readonly && linkOpen && !!room.light && !dead && canDo(room.light, action)
+  const switchable = !readonly && !!room.light && !dead && canDo(room.light, action)
   return (
     <div className={`ed-room${on ? ' is-lit' : ''}${dead ? ' is-bad' : ''}${locked ? ' is-lock' : ''}`}>
       <button type="button" className="ed-room__open" onClick={() => openRoom(config, dashboard)} aria-label={t('tile.open', { name: room.name })} />

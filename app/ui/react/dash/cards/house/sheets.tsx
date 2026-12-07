@@ -5,7 +5,7 @@ import type { DashboardApi } from '../../contract'
 import { toastError } from '../../actions'
 import { dashApi } from '../../api'
 import { isUnavailable, nameOf } from '../../format'
-import { call, canDo, closeSheet, Icon, openSheet, query, toast, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { call, canDo, closeSheet, Icon, openSheet, query, toast, useBusy, useEntity } from '../../hostApi'
 import { useOpenings, useSafety } from '../../features/safety'
 import { entityStore } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
@@ -78,13 +78,12 @@ export const openCovers = (all: string | null, dashboard: DashboardApi): void =>
 
 function SceneChip({ scene, active }: { scene: Ref; active: boolean }) {
   const busy = useBusy(scene.entity)
-  const linkOpen = useLinkOpen()
   return (
     <button
       type="button"
       className={`ed-scenes__sc ed-hpress${active ? ' is-on' : ''}${busy ? ' ed-busy' : ''}`}
       aria-pressed={active}
-      disabled={!linkOpen || !canDo(scene.entity, 'turn_on')}
+      disabled={!canDo(scene.entity, 'turn_on')}
       onClick={() => void call(scene.entity, 'turn_on')}
     >
       <Icon name={scene.icon ?? 'light_mode'} size={20} />
@@ -181,7 +180,6 @@ const checkOpenings = (away: unknown): boolean =>
 
 function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
   const { t } = useWords()
-  const linkOpen = useLinkOpen()
   const dialog = React.useRef<HTMLDivElement>(null)
   useDialog(dialog, closeSheet)
   const steps = awayStepsOf(dashboard.features.away)
@@ -252,7 +250,7 @@ function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
             {t(results ? 'dash.common.close' : 'confirm.no')}
           </button>
           {!results && (
-            <button type="button" className="lx-btn lx-btn--primary ed-btn" data-autofocus disabled={running || !linkOpen} onClick={go}>
+            <button type="button" className="lx-btn lx-btn--primary ed-btn" data-autofocus disabled={running} onClick={go}>
               {t(running ? 'away.running' : 'away.go')}
             </button>
           )}

@@ -2,7 +2,8 @@
 import React from 'react'
 import { Icon } from '../../icons'
 import { brightnessPercent, isUnavailable } from '../../format'
-import { call, canDo, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { call, canDo, useBusy, useEntity } from '../../hostApi'
+import { linkStore } from '../../store'
 import { useWords } from '../../useWords'
 import { ColorPicker } from './ColorPicker'
 import { TEMPERATURES, dimmerCommit, keyStep, lampKelvin, lampRgb, lampStatus, lightCaps, pctFromTrack, swatchActive } from './light'
@@ -22,7 +23,8 @@ function Dimmer({ entity, label, editable, fill }: { entity: string; label: stri
   const commit = (pct: number) => {
     const { action, data } = dimmerCommit(pct)
     // The track keeps the finger's value until the lamp reports (or the request fails, or 4 s pass).
-    void call(entity, action, data).then((ok) => window.setTimeout(() => setDrag(null), ok ? 4000 : 0))
+    // With no open stream nothing will report: go back to the last known value at once.
+    void call(entity, action, data).then((ok) => window.setTimeout(() => setDrag(null), ok && linkStore.get().phase === 'open' ? 4000 : 0))
   }
   const onKey = (event: React.KeyboardEvent) => {
     const step = keyStep(event.key)
@@ -93,10 +95,9 @@ export function LightPanel({ entity, title, onBack, backLabel, readonly }: {
 }) {
   const { t } = useWords()
   const state = useEntity(entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const on = state?.s === 'on'
-  const editable = !readonly && linkOpen && !dead && canDo(entity, 'turn_on')
+  const editable = !readonly && !dead && canDo(entity, 'turn_on')
   const caps = lightCaps(state)
   const [view, setView] = React.useState<'dim' | 'color'>('dim')
   React.useEffect(() => setView('dim'), [entity])

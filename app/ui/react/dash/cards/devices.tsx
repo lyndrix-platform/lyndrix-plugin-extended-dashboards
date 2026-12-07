@@ -2,7 +2,7 @@
 import React from 'react'
 import type { CardDefinition, CardProps } from '../contract'
 import { isUnavailable, nameOf } from '../format'
-import { call, canDo, Icon, useBusy, useEntity, useLinkOpen } from '../hostApi'
+import { call, canDo, Icon, useBusy, useEntity } from '../hostApi'
 import { useWords } from '../useWords'
 import { refsOf, type Ref } from './house/logic'
 import { CardHead } from './house/parts'
@@ -12,7 +12,6 @@ function DeviceButton({ device }: { device: Ref }) {
   const { t } = useWords()
   const state = useEntity(device.entity)
   const busy = useBusy(device.entity)
-  const linkOpen = useLinkOpen()
   const down = isUnavailable(state)
   const on = state?.s === 'on'
   const action = on ? 'turn_off' : 'turn_on'
@@ -23,7 +22,7 @@ function DeviceButton({ device }: { device: Ref }) {
       className={`ed-devices__b ed-hpress ed-live${on ? ' is-on' : ''}${down ? ' is-down' : ''}${busy ? ' ed-busy' : ''}`}
       aria-pressed={on}
       aria-label={down ? t('device.unavailable', { name }) : name}
-      disabled={down || !linkOpen || !canDo(device.entity, action)}
+      disabled={down || !canDo(device.entity, action)}
       onClick={() => void call(device.entity, action)}
     >
       <Icon name={down ? 'error' : device.icon ?? 'power'} size={20} />

@@ -3,7 +3,7 @@
 import React from 'react'
 import { Icon } from '../../icons'
 import { brightnessPercent, domainOf, isUnavailable, nameOf } from '../../format'
-import { call, canDo, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { call, canDo, useBusy, useEntity } from '../../hostApi'
 import { useTicking } from '../../ticker'
 import { serverNow } from '../../store'
 import { minutesSince, num } from '../../../lib/format'
@@ -22,7 +22,6 @@ export function SwitchTile({ item, kind, selected, onTune, readonly }: {
   const { t } = useWords()
   const state = useEntity(item.entity)
   const busy = useBusy(item.entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const on = state?.s === 'on'
   const action = on ? 'turn_off' : 'turn_on'
@@ -40,7 +39,7 @@ export function SwitchTile({ item, kind, selected, onTune, readonly }: {
         className={`ed-roomlt ed-live${on ? ' is-on' : ''}${rgb ? ' is-rgb' : ''}${dead ? ' is-bad' : ''}${busy ? ' ed-busy' : ''}`}
         style={rgb ? ({ '--ed-room-glow': `rgb(${rgb.join(',')})` } as React.CSSProperties) : undefined}
         aria-pressed={on}
-        disabled={readonly || !linkOpen || dead || !canDo(item.entity, action)}
+        disabled={readonly || dead || !canDo(item.entity, action)}
         onClick={() => void call(item.entity, action)}
       >
         <Icon name={dead ? 'error' : item.icon ?? (kind === 'light' ? 'lightbulb' : 'outlet')} size={24} />
@@ -60,14 +59,13 @@ export function SwitchTile({ item, kind, selected, onTune, readonly }: {
 
 export function SceneChip({ scene, active, readonly }: { scene: SceneItem; active: boolean; readonly: boolean }) {
   const busy = useBusy(scene.entity)
-  const linkOpen = useLinkOpen()
   const state = useEntity(scene.entity)
   return (
     <button
       type="button"
       className={`ed-roomscene ed-live${active ? ' is-on' : ''}${busy ? ' ed-busy' : ''}`}
       aria-pressed={active}
-      disabled={readonly || !linkOpen || !canDo(scene.entity, 'turn_on')}
+      disabled={readonly || !canDo(scene.entity, 'turn_on')}
       onClick={() => void call(scene.entity, 'turn_on')}
     >
       <Icon name={scene.icon ?? 'light_mode'} size={20} />
@@ -85,14 +83,13 @@ export function AutoLight({ room, entity, readonly }: { room: RoomSettings; enti
   const { t } = useWords()
   const state = useEntity(entity)
   const busy = useBusy(entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const auto = state?.s === 'on'
   const manual = async () => {
     if (!(await call(entity, 'turn_off'))) return
     if (room.light && canDo(room.light, 'turn_on')) await call(room.light, 'turn_on')
   }
-  const off = readonly || !linkOpen || dead
+  const off = readonly || dead
   return (
     <div className={`ed-roomauto ed-live${busy ? ' ed-busy' : ''}`} role="radiogroup" aria-label={t('auto.title')}>
       <button

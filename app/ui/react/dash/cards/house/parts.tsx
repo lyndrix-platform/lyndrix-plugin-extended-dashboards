@@ -1,7 +1,7 @@
 // Pieces the house cards share: the tile frame, the three cover buttons, the title of a strip card.
 import React from 'react'
 import { useDashboardContext } from '../../context'
-import { call, canDo, Icon, useLinkOpen } from '../../hostApi'
+import { call, canDo, Icon } from '../../hostApi'
 import { useWords } from '../../useWords'
 
 /** Class list of a tile: its own surface, an `lx-card` in the shell's grid skin. */
@@ -19,7 +19,6 @@ export const COVER_BUTTONS: readonly [action: string, icon: string, label: strin
 /** Open, stop, close for one cover entity. `name` is what the screen reader hears ("Alle Rollläden hochfahren"). */
 export function CoverButtons({ entity, name, down, className }: { entity: string; name: string; down: boolean; className: string }) {
   const { t } = useWords()
-  const linkOpen = useLinkOpen()
   return (
     <>
       {COVER_BUTTONS.map(([action, icon, label]) => (
@@ -28,7 +27,7 @@ export function CoverButtons({ entity, name, down, className }: { entity: string
           type="button"
           className={className}
           aria-label={t(label, { name })}
-          disabled={down || !linkOpen || !canDo(entity, action)}
+          disabled={down || !canDo(entity, action)}
           onClick={() => void call(entity, action)}
         >
           <Icon name={icon} size={20} />

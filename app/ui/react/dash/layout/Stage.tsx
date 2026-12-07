@@ -11,6 +11,7 @@ import { Aura } from './Aura'
 import { CardCell, useCells, useStack } from './Cells'
 import { GridLayout } from './Grid'
 import { useStage } from './useStage'
+import { useStripFit } from './useStripFit'
 
 export const STAGE_DEFAULT = { width: 1280, height: 800 }
 
@@ -20,6 +21,7 @@ export function StageLayout({ view, layout, full, tools }: { view: ViewDoc; layo
   const { cells, rows } = useCells(view.cards)
   const header = useStack(view.header)
   const side = useStack(view.side)
+  const strip = useStripFit(`${view.id}|${header.length}|${!!tools}|${box.compact}`)
 
   return (
     <div ref={host} className={`ed-stagehost${box.compact ? ' ed-stagehost--compact' : ''}`} style={box.compact ? undefined : { height: box.hostHeight }}>
@@ -34,7 +36,7 @@ export function StageLayout({ view, layout, full, tools }: { view: ViewDoc; layo
           <div className="ed-stage__bg" aria-hidden="true"><Aura /></div>
           <div className={`ed-page ed-page--stage${header.length || tools ? ' ed-page--strip' : ''}`} data-ed-page>
             {(header.length > 0 || tools) && (
-              <div className="ed-strip">
+              <div ref={strip} className="ed-strip">
                 {header.length === 0 && <h2 className="ed-strip__title ed-clip">{view.title}</h2>}
                 {header.map(({ card }, i) => (
                   <div key={card.id} className={i === 0 ? 'ed-header__first' : 'ed-header__rest'}><CardHost config={card} /></div>

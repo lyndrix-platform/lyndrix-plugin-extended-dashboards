@@ -60,7 +60,7 @@ export interface HostApi {
   useEntity: typeof useEntity
   useEntities: typeof useEntities
   useBusy: typeof useBusy
-  /** Is the live stream open? Controls stay disabled until it is. */
+  /** Is the live stream open? Only for marking shown state as possibly stale; controls do not wait for it. */
   useLinkOpen: typeof useLinkOpen
   useLink: typeof useLink
   useConnectors: typeof useConnectors

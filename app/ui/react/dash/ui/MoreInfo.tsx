@@ -50,7 +50,6 @@ export function MoreInfo({ entityId, title }: { entityId: string; title?: string
             <button
               type="button"
               className={`lx-btn ed-btn ${state.s === 'on' ? 'lx-btn--secondary' : 'lx-btn--primary'}${busy ? ' ed-busy' : ''}`}
-              disabled={!linkOpen}
               onClick={() => void call(entityId, state.s === 'on' ? 'turn_off' : 'turn_on')}
             >
               <Icon name="power" size={18} />

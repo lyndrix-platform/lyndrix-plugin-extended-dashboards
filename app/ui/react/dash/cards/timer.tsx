@@ -8,13 +8,17 @@ import { toastError } from '../actions'
 import { countdownText } from '../../lib/format'
 import { Icon } from '../icons'
 import { createTimer, deleteTimer, serverNow, useTimers } from '../hostApi'
+import { useDashboardContext } from '../context'
 import { useTicking } from '../ticker'
 import { useWords } from '../useWords'
 import { createTimerFor, readClient } from './side/client'
+import { useScrollEdges } from './side/scrollEdges'
 import { durationText, stepMinutes, MAX_CUSTOM_MINUTES, PRESET_MINUTES } from './side/timerMath'
 import schema from './schemas'
 
-const MAX_TIMERS_SHOWN = 3
+// The stage column has the height of its content, so it lists a few; a grid cell scrolls, so it lists more.
+const MAX_TIMERS_STAGE = 3
+const MAX_TIMERS_GRID = 8
 // The server lists a finished timer for ten minutes; the card drops it on its
 // own after that, without waiting for the next timer event.
 const DONE_VISIBLE_MS = 10 * 60 * 1000
@@ -55,6 +59,7 @@ function TimerRow({ timer, readonly }: { timer: TimerItem; readonly: boolean }) 
 function Timer({ config, readonly }: CardProps) {
   const { t } = useWords()
   const timers = useTimers()
+  const { skin } = useDashboardContext()
   const client = React.useMemo(readClient, [])
   const [starting, setStarting] = React.useState(false)
   // Own duration: null = the presets show, a number = the stepper shows.
@@ -68,7 +73,8 @@ function Timer({ config, readonly }: CardProps) {
       .catch(toastError)
       .finally(() => setStarting(false))
   }
-  const shown = timers.slice(0, MAX_TIMERS_SHOWN)
+  const shown = timers.slice(0, skin === 'grid' ? MAX_TIMERS_GRID : MAX_TIMERS_STAGE)
+  const [listRef, edges] = useScrollEdges<HTMLUListElement>(shown.length)
   return (
     <div className="ed-tm">
       <h3 className="ed-card__title ed-tm__h">
@@ -76,7 +82,7 @@ function Timer({ config, readonly }: CardProps) {
         <span className="ed-clip">{config.name || t('timers.title')}</span>
         {timers.length > shown.length && <span className="ed-tm__more ed-num">{t('timers.more', { count: timers.length - shown.length })}</span>}
       </h3>
-      <ul className="ed-tm__list">
+      <ul ref={listRef} className="ed-tm__list" data-edges={edges}>
         {shown.map((timer) => <TimerRow key={timer.id} timer={timer} readonly={readonly} />)}
       </ul>
       {shown.length === 0 && <div className="ed-sidequiet">{t('timers.empty')}</div>}

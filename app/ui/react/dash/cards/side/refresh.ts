@@ -2,6 +2,7 @@
 // again (a hidden tab does not poll). Keeps the last good result when a
 // refresh fails.
 import * as React from 'react'
+import { DashApiError } from '../../api'
 
 export interface Refreshed<T> {
   data: T | null
@@ -18,6 +19,20 @@ const VISIBLE_MIN_GAP_MS = 30_000
  */
 const RETRY_MS = [3_000, 10_000, 30_000, 60_000]
 
+/** A failure no retry can fix (a broken entity id): the card shows its error state and stops asking. */
+export const isPermanent = (err: unknown): boolean => err instanceof DashApiError && err.code === 'bad_entity'
+
+/** When to try again after a load; null = never (until the card's inputs change). */
+export function retryDelay(failures: number, refreshMs: number, permanent: boolean): number | null {
+  if (permanent) return null
+  return failures === 0 ? refreshMs : Math.min(refreshMs, RETRY_MS[Math.min(failures, RETRY_MS.length) - 1])
+}
+
+/** The error to throw when every part of a load failed: the permanent one when all of them are, else a plain one. */
+export function failureOf(reasons: unknown[], message: string): Error {
+  return reasons.length > 0 && reasons.every(isPermanent) ? (reasons[0] as Error) : new Error(message)
+}
+
 export function useRefreshed<T>(load: () => Promise<T>, refreshMs: number, enabled: boolean, resetKey: string): Refreshed<T> {
   const [state, setState] = React.useState<Refreshed<T>>({ data: null, failed: false })
   const loadRef = React.useRef(load)
@@ -30,6 +45,7 @@ export function useRefreshed<T>(load: () => Promise<T>, refreshMs: number, enabl
     let last = 0
     let running = false
     let failures = 0
+    let permanent = false
     const run = async () => {
       if (running) return
       running = true
@@ -37,15 +53,17 @@ export function useRefreshed<T>(load: () => Promise<T>, refreshMs: number, enabl
       try {
         const data = await loadRef.current()
         failures = 0
+        permanent = false
         if (alive) setState({ data, failed: false })
-      } catch {
+      } catch (err) {
         failures += 1
+        permanent = isPermanent(err)
         if (alive) setState((old) => ({ ...old, failed: true }))
       } finally {
         running = false
         last = Date.now()
-        const wait = failures === 0 ? refreshMs : Math.min(refreshMs, RETRY_MS[Math.min(failures, RETRY_MS.length) - 1])
-        if (alive) timer = setTimeout(() => void run(), wait)
+        const wait = retryDelay(failures, refreshMs, permanent)
+        if (alive && wait !== null) timer = setTimeout(() => void run(), wait)
       }
     }
     const onVisible = () => {
