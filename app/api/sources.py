@@ -53,7 +53,9 @@ def _error(
     return JSONResponse({"error": body}, status_code=status)
 
 
-async def _read_body(request: Request, cap: int) -> dict[str, Any]:
+async def _read_body(request: Request, cap: int, *, empty_ok: bool = False) -> dict[str, Any]:
+    """The JSON object in the body, read with a size cap. ``empty_ok``: an empty
+    body counts as ``{}``."""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > cap:
         raise _Reply(413, "too_large", f"the request body may be at most {cap // 1024} KiB")
@@ -65,7 +67,7 @@ async def _read_body(request: Request, cap: int) -> dict[str, Any]:
             raise _Reply(413, "too_large", f"the request body may be at most {cap // 1024} KiB")
         chunks.append(chunk)
     try:
-        data = json.loads(b"".join(chunks) or b"null")
+        data = json.loads(b"".join(chunks) or (b"{}" if empty_ok else b"null"))
     except ValueError:
         raise _Reply(400, "invalid_body", "the request body is not valid JSON") from None
     if not isinstance(data, dict):
