@@ -8,12 +8,21 @@ for screenshots — not a way to run the plugin for real.
     pip install -r requirements-dev.txt uvicorn
     npm install && npm run build && npm run preview:build
     python dev/serve.py            # http://127.0.0.1:8765/?lang=de
+
+    /                              the old wall dashboard (as before)
+    /?overview=1                   the new runtime: list of dashboards
+    /?dashboard=demo-haus          a grid dashboard over the demo connector (two views)
+    /?dashboard=wall               the converted wall example as a stage dashboard
+    add &as=viewer                 browse as a user who may only look (cookie, stays until &as=manager)
+    add &theme=light  &lang=en     light tokens, English texts
+    POST /dev/host-state/light.kitchen?state=off     change a demo entity of the new runtime
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import logging
 import sys
 from contextlib import asynccontextmanager
@@ -27,13 +36,13 @@ from tests.core_stub import FakeIdentity, install_core_stub  # noqa: E402
 
 install_core_stub()
 
-from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse  # noqa: E402
 from sqlalchemy import create_engine, event  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.api.router import PERM_MANAGE, PERM_READ, PERM_WRITE, build_plugin_router  # noqa: E402
+from app.api.router import build_plugin_router  # noqa: E402
 from app.logic.demo import DemoBackend  # noqa: E402
 from app.logic.service import (  # noqa: E402
     CONFIG_CHANGED_TOPIC,
@@ -41,22 +50,82 @@ from app.logic.service import (  # noqa: E402
     TIMERS_CHANGED_TOPIC,
     DashboardsService,
 )
+import app.api.router as router_module  # noqa: E402
+import app.api.sources as sources_module  # noqa: E402
+from app.logic import repository  # noqa: E402
+from app.logic.catalog import Catalog  # noqa: E402
+from app.logic.host import DashboardHost  # noqa: E402
+from app.logic.sources import SourcesService  # noqa: E402
 from app.model import database  # noqa: E402
+from app.model.card_schema import CardRegistry  # noqa: E402
+from app.testing.bus import MemoryBus  # noqa: E402
 from dev.fake_jarvis import PREVIEW_TOKENS, FakeJarvis  # noqa: E402
+from tests.host_support import GROUPS, USERS, HostCtx, checker_for, groups_for, settle_host  # noqa: E402
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 BUNDLE = REPO_ROOT / "app" / "ui" / "static" / "ui_bundle.js"
 HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
+SHELL_CSS = REPO_ROOT / "dev" / "shell.css"
+DEMO_HAUS = REPO_ROOT / "dev" / "demo-haus.yaml"
+DEMO_ZUGANG = REPO_ROOT / "dev" / "demo-zugang.yaml"
+WALL = REPO_ROOT / "examples" / "dashboard.wall.yaml"
 
 PAGE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Extended Dashboards — preview</title>
-<style>html,body{margin:0;height:100%;background:#0a0e1a}</style>
-</head><body><div id="root"></div><script src="/harness.js"></script></body></html>
+<link rel="stylesheet" href="/shell.css">
+</head><body>
+<div class="dev-shell">
+  <div class="dev-head">Lyndrix (preview shell)</div>
+  <nav class="dev-nav" aria-label="Preview navigation">
+    <a href="?overview=1">Dashboards</a>
+    <a href="?dashboard=demo-haus">Musterhaus</a>
+    <a href="?dashboard=demo-haus&amp;view=technik">Musterhaus: Technik</a>
+    <a href="?dashboard=wall">Wand (stage)</a>
+    <a href="?dashboard=demo-zugang">Zugänge (Demo)</a>
+    <a href="?legacy=1">Wand (bisherige Ansicht)</a>
+  </nav>
+  <main class="dev-main"><div id="root"></div></main>
+</div>
+<script src="/harness.js"></script></body></html>
 """
+
+# Who the preview treats you as, for the new routes: a cookie set by `/?as=<user>`.
+# `manager` switches and edits, `controller` switches, `viewer` only looks.
+PREVIEW_USER: contextvars.ContextVar[str] = contextvars.ContextVar("preview_user", default="manager")
+ROLE_USER = {"admin": "manager", "tablet": "controller", "viewer": "viewer"}
+
+
+class UserFromCookie:
+    """ASGI middleware: the cookie names the user of this request."""
+
+    def __init__(self, app, default: str) -> None:
+        self.app = app
+        self.default = default
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            user = self.default
+            for name, value in scope.get("headers", []):
+                if name == b"cookie":
+                    for part in value.decode("latin-1").split(";"):
+                        key, _, text = part.strip().partition("=")
+                        if key == "preview_user" and text in USERS:
+                            user = text
+            PREVIEW_USER.set(user)
+        await self.app(scope, receive, send)
+
+
+class PreviewState:
+    """``app.state`` of the preview: the identity follows the request's user."""
+
+    @property
+    def identity(self) -> FakeIdentity:
+        user = PREVIEW_USER.get()
+        return FakeIdentity(user, USERS[user])
 
 
 class PreviewCtx:
@@ -105,23 +174,49 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         }
     service.set_context(PreviewCtx(service, settings))
 
+    # The new runtime: sources, the dashboard host and the built-in demo connector.
+    ctx = HostCtx(MemoryBus(), {"demo_connector": "true"})
+    sources = SourcesService(Catalog(CardRegistry.builtin()))
+    sources.set_context(ctx)
+    router_module.sources_service = sources
+    sources_module.sources_service = sources
+    manifest = SimpleNamespace(
+        custom_permissions=[{"id": "config:manage"}], roles=[{"id": "admin"}, {"id": "tablet"}, {"id": "viewer"}]
+    )
+    host = DashboardHost(sources.catalog, manifest=manifest, recheck_seconds=3600)
+    host.set_context(ctx)
+    host.user_checker = checker_for({user: set(perms) for user, perms in USERS.items()})
+    host.group_loader = groups_for(GROUPS)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         await service.init_db("preview")
         await service.apply_settings()
         if configured:
             await service.save_config(EXAMPLE.read_text(encoding="utf-8"), "preview")
+        seeds = {
+            "demo-haus": DEMO_HAUS.read_text(encoding="utf-8"),
+            "demo-zugang": DEMO_ZUGANG.read_text(encoding="utf-8"),
+            # The wall example in the new format; its connector is switched to the demo one (text replace, the file stays).
+            "wall": WALL.read_text(encoding="utf-8").replace("connector: ha", "connector: demo")
+            .replace("title: Musterhaus", "title: Musterhaus (Wand)"),
+        }
+        for name, text in seeds.items():
+            repository.upsert_document(
+                "local", f"{name}.yaml", kind="dashboard", content=text, updated_by="preview", dashboard_id=name
+            )
+        await sources.start("preview")
+        await host.start()
+        await settle_host(host)
         yield
+        await host.stop()
+        await sources.shutdown()
         await service.shutdown()
 
     app = FastAPI(lifespan=lifespan)
-    permissions = {
-        "admin": (PERM_READ, PERM_WRITE, PERM_MANAGE),
-        "tablet": (PERM_READ, PERM_WRITE),
-        "viewer": (PERM_READ,),
-    }[role]
-    app.state.identity = FakeIdentity("preview", permissions)
-    app.include_router(build_plugin_router(service), prefix=f"/api/plugins/{PLUGIN_ID}")
+    app.state = PreviewState()  # type: ignore[assignment]
+    app.add_middleware(UserFromCookie, default=ROLE_USER[role])
+    app.include_router(build_plugin_router(service, host), prefix=f"/api/plugins/{PLUGIN_ID}")
     if jarvis is not None:
         app.include_router(jarvis.router())
 
@@ -134,9 +229,28 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         backend._change(entity_id, state)
         return {"entity_id": entity_id, "state": state}
 
+    @app.post("/dev/host-state/{entity_id}")
+    async def set_host_state(entity_id: str, state: str, brightness: int | None = None) -> dict:
+        """Change an entity of the demo connector of the new runtime (the stream carries it to the open page)."""
+        demo = host.demo
+        if demo is None:
+            raise HTTPException(status_code=409, detail="the demo connector is not running")
+        attrs = {"brightness": brightness} if brightness is not None else {}
+        demo.change("default", entity_id, state, **attrs)
+        return {"entity_id": entity_id, "state": state}
+
     @app.get("/", response_class=HTMLResponse)
-    async def page() -> str:
-        return PAGE
+    async def page(request: Request) -> HTMLResponse:
+        # `/?as=viewer` signs the preview in as that user; the cookie stays until `?as=manager`.
+        response = HTMLResponse(PAGE)
+        who = request.query_params.get("as")
+        if who in USERS:
+            response.set_cookie("preview_user", who, samesite="strict")
+        return response
+
+    @app.get("/shell.css")
+    async def shell_css() -> FileResponse:
+        return FileResponse(SHELL_CSS, media_type="text/css", headers={"Cache-Control": "no-store"})
 
     @app.get("/harness.js")
     async def harness() -> FileResponse:
