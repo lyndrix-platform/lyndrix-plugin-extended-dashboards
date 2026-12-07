@@ -138,6 +138,24 @@ Dashboard-weit, optional, jedes mit eigenem Schema. Ihre Entities zählen zu den
 `light`, `sensor` und `entities` sind allgemein gehaltene Bausteine für neue Dashboards; `entities` trägt im
 umgewandelten Wand-Dashboard auch die Wertegruppen der Admin-Ansicht.
 
+**`device_class` an einer Zeile von `entities`** ändert nur die Anzeige: Die Zeile zeigt die Entity mit der
+angegebenen Geräteklasse statt ihrer eigenen (Wortlaut, Farbe, Standard-Symbol). Gedacht ist das für
+Binärsensoren ohne Klasse, die sonst nur „an/aus“ zeigen. Bekannt sind die üblichen Klassen von Home Assistant,
+zum Beispiel `problem` (an = „Problem“, aus = „in Ordnung“), `connectivity` (an = „verbunden“, aus = „getrennt“),
+`door`, `window`, `motion`, `smoke`, `moisture`, `battery`. Dazu kommt ein Wert, den es nur hier gibt:
+`healthy` (an = „in Ordnung“, aus = „Problem“) für Sensoren, bei denen „an“ der gute Zustand ist. Eine Klasse,
+die die Oberfläche nicht kennt, wirkt wie keine Klasse. Auf Rechte, Aktionen und den Zustand selbst hat das
+Feld keinen Einfluss.
+
+```yaml
+- type: entities
+  title: Technik
+  entities:
+    - entity: binary_sensor.example_pool_ok
+      name: Pool
+      device_class: healthy
+```
+
 Die Tabellen zeigen jedes Feld mit Typ, Pflicht und Grenzen; unbekannte Schlüssel sind überall Fehler. Felder
 vom Typ „Entity“ sind Entity-Referenzen (in Klammern die erlaubten Domains).
 
