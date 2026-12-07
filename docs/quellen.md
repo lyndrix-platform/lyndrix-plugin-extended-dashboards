@@ -2,7 +2,7 @@
 
 Dashboards sind YAML-Dokumente (Format: `dashboard-format.md`). Sie kommen aus **Quellen**. Ausgeliefert wird
 **immer aus der Datenbank**: jede Quelle wird eingelesen, geprüft und als Revision abgelegt. Eine Quelle ist
-also nur der Ort, an dem Sie Dokumente pflegen — nicht der Ort, aus dem die Tablets lesen.
+also nur der Ort, an dem du Dokumente pflegst — nicht der Ort, aus dem die Tablets lesen.
 
 | Typ | Gelesen von | Schreiben aus Lyndrix | Cluster |
 |---|---|---|---|

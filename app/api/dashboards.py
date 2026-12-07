@@ -59,6 +59,7 @@ from ..logic.host import (
 from ..logic.sources import SourceError, SourcesService
 from ..logic.tickets import MAX_TICKET_LENGTH
 from ..model.dashboard import REGIONS
+from ..model.issues import leveled
 from ..model.sources import ACCESS_FILE, LOCAL_SOURCE
 from .sources import (
     MAX_DOCUMENT_BODY,
@@ -495,7 +496,7 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
                 "content": doc["content"] if doc else "",
                 "revision": doc["revision"] if doc else 0,
                 "content_hash": (doc["content_hash"] or None) if doc else None,
-                "error": doc["error"] if doc else None,
+                "error": leveled(doc["error"]) if doc and doc["error"] else None,
                 "registration": registration,
             }
 
