@@ -68,8 +68,6 @@ HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
 SHELL_CSS = REPO_ROOT / "dev" / "shell.css"
-DEMO_HAUS = REPO_ROOT / "dev" / "demo-haus.yaml"
-DEMO_ZUGANG = REPO_ROOT / "dev" / "demo-zugang.yaml"
 WALL = REPO_ROOT / "examples" / "dashboard.wall.yaml"
 
 PAGE = """<!doctype html>
@@ -194,9 +192,9 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         await service.apply_settings()
         if configured:
             await service.save_config(EXAMPLE.read_text(encoding="utf-8"), "preview")
-        seeds = {
-            "demo-haus": DEMO_HAUS.read_text(encoding="utf-8"),
-            "demo-zugang": DEMO_ZUGANG.read_text(encoding="utf-8"),
+        # Every dev/demo-*.yaml is seeded under its file name (demo-haus.yaml -> dashboard "demo-haus").
+        seeds = {path.stem: path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "dev").glob("demo-*.yaml"))}
+        seeds |= {
             # The wall example in the new format; its connector is switched to the demo one (text replace, the file stays).
             "wall": WALL.read_text(encoding="utf-8").replace("connector: ha", "connector: demo")
             .replace("title: Musterhaus", "title: Musterhaus (Wand)"),
