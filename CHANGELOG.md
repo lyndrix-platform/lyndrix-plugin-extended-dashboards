@@ -5,6 +5,12 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+Erste veröffentlichte Version. Sie bringt den Unterbau für Dashboards aus mehreren Datenquellen; als Oberfläche
+zeigt sie weiterhin die Wandansicht des Wall Dashboard 0.4.0. Die neue Dashboard-Oberfläche und der Editor folgen
+in einer späteren Version. Braucht Lyndrix-Core ab 1.13.0.
+
 ### Hinzugefügt
 - Fensterprüfung im Host vor der Abwesenheitsfolge (H2e, `docs/api.md` „Weg-Modus“): `POST /dashboards/{id}/away`
   fragt die Kontakte aus `features.safety.openings` beim Konnektor ab (wenn `features.away.check_openings` nicht
@@ -73,7 +79,7 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 - Eine `access.yaml` mit falschem Typ (z. B. `permissions: 5`) führte beim Prüfen zu einem Absturz statt zu einer
   Fehlermeldung.
 
-## [0.1.0] - 2026-12-06
+## [0.1.0] - 2026-12-06 (nicht veröffentlicht)
 
 Neues Plugin `lyndrix.plugin.extended_dashboards`; setzt das Wall Dashboard 0.4.0 fort (dessen Verlauf steht im
 Repository `lyndrix-plugin-wall-dashboard`).

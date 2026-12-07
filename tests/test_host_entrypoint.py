@@ -17,7 +17,7 @@ def test_manifest_declares_the_connector_topics(loaded):
     assert {"dash:hello", "dash:accounts", "dash:state", "dash:status", "dash:bye"} <= emit
     assert {"dash:call_result", "dash:query_result"} <= emit
     assert "extended_dashboards:documents_changed" in subscribe, "existing declarations stay"
-    assert manifest.min_core_version == "1.7.0", "everything new degrades on an older core"
+    assert manifest.min_core_version == "1.13.0", "rights per dashboard need the runtime permissions of core 1.13"
 
 
 def test_new_settings_and_defaults(loaded):

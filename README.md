@@ -8,21 +8,23 @@ Core, und geschaltet wird nur, was in der Konfiguration steht.
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.1.0 (Entwicklungsstand, siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.2.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
-| Core | ab 1.7.0, Platzierung `any` |
+| Core | ab 1.13.0, Platzierung `any` |
 
 ## Stand und Grenzen
 
-Version 0.1.0 setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)); der Funktionsumfang ist derselbe. Was geprüft ist und was nicht:
+Version 0.2.0 ist die erste veröffentlichte Version. Sie setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
 
-- **Im Betrieb:** Seit 0.1.0 läuft das Plugin in einem Lyndrix-Core mit mehreren Instanzen gegen ein echtes
-  Home Assistant; Verbindung, Zustände und Schalten funktionieren dort.
-- **Geprüft:** 197 automatische Tests (Konfiguration, Positivliste, Zustands-Diff, SSE-Bündelung, Tickets,
-  Timer auf SQLite mit Fremdschlüsseln, HA-Protokoll gegen eine nachgebaute Gegenstelle, jede API-Route mit
-  Berechtigung). Die Oberfläche wurde im Browser gegen die echte Plugin-API mit Demo-Daten durchgespielt
-  (Schalten, Nur-Anzeige-Raum, Nachfrage, Timer, Regler, Popup, Nachtansicht, vier Bildschirmgrößen).
+- **Oberfläche:** Diese Version zeigt weiterhin die Wandansicht des Wall Dashboard. Die neue Dashboard-Oberfläche
+  und der Editor folgen in einer späteren Version; bis dahin sind die neuen Dashboards nur über die API erreichbar
+  (`docs/api.md`).
+- **Geprüft:** die automatischen Tests dieses Repositorys (Schema, Rechte, Quellen, Stream, Konnektor-Vertrag,
+  jede API-Route mit Berechtigung) sowie API und Stream an einem echten Lyndrix-Core 1.13 – mit einer Instanz und
+  mit zwei Instanzen hinter einem Verteiler, mit dem eingebauten Demo-Konnektor und mit dem Home-Assistant-Konnektor
+  gegen eine nachgebaute Gegenstelle.
+- **Nicht im Betrieb erprobt:** Die neue Plugin-ID lief bisher in keiner Produktionsumgebung.
 - **Nicht geprüft:** die Anzeige auf den Tablets selbst (Fully-Anbindung, Ladezeit, Bildrate) und Jarvis mit
   echtem Mikrofon und Lautsprecher am Gerät. Die Jarvis-Karte ist bisher nur in Chrome gegen eine nachgebaute
   Gegenstelle durchgespielt (siehe „Jarvis“).
