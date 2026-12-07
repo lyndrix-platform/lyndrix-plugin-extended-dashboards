@@ -451,7 +451,84 @@ to {
   transform-origin: 0 0;
   isolation: isolate;
 }
+.ed-root .ed-stage__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* ── Aura: the stage's background, three drifting light fields ──────────── */
+.ed-root .ed-aura {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 2s ease;
+  --ed-a3c: var(--lx-accent-3, #8b5cf6);
+}
+.ed-root .ed-aura i {
+  position: absolute;
+  width: 1000px;
+  height: 1000px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--ed-aura), transparent);
+  will-change: transform;
+  animation: 50s ease-in-out infinite alternate;
+}
+.ed-root .ed-aura i:nth-child(1) {
+  --ed-aura: color-mix(in srgb, var(--ed-a1) 55%, transparent);
+  right: -300px;
+  top: -460px;
+  animation-name: ed-drift-1;
+  animation-duration: 47s;
+}
+.ed-root .ed-aura i:nth-child(2) {
+  --ed-aura: color-mix(in srgb, var(--ed-a2) 50%, transparent);
+  left: -340px;
+  bottom: -480px;
+  animation-name: ed-drift-2;
+  animation-duration: 61s;
+}
+.ed-root .ed-aura i:nth-child(3) {
+  --ed-aura: color-mix(in srgb, var(--ed-a3) 34%, transparent);
+  width: 760px;
+  height: 760px;
+  left: 24%;
+  top: 8%;
+  animation-name: ed-drift-3;
+  animation-duration: 73s;
+}
+.ed-root .ed-aura[data-phase='day'] {
+  --ed-a1: var(--ed-acc);
+  --ed-a2: #2dd4bf;
+  --ed-a3: #60a5fa;
+}
+.ed-root .ed-aura[data-phase='evening'] {
+  --ed-a1: #ff9d4d;
+  --ed-a2: var(--ed-a3c);
+  --ed-a3: #f472b6;
+}
+.ed-root .ed-aura[data-phase='night'] {
+  --ed-a1: #6366f1;
+  --ed-a2: #7c3aed;
+  --ed-a3: #0ea5e9;
+  opacity: 0.55;
+}
+@keyframes ed-drift-1 {
+from { transform: translate3d(0, 0, 0) scale(1); }
+to { transform: translate3d(-340px, 200px, 0) scale(1.2); }
+}
+@keyframes ed-drift-2 {
+from { transform: translate3d(0, 0, 0) scale(1.1); }
+to { transform: translate3d(380px, -170px, 0) scale(0.9); }
+}
+@keyframes ed-drift-3 {
+from { transform: translate3d(-140px, 70px, 0) scale(0.9); }
+to { transform: translate3d(220px, -90px, 0) scale(1.15); }
+}
 .ed-root .ed-page--stage {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   padding: 4px 20px 20px;
@@ -1070,6 +1147,7 @@ from {
   }
 .ed-root .ed-skel__bar,
 .ed-root .ed-skel__card,
+.ed-root .ed-aura i,
 .ed-root .ed-spin {
     animation: none !important;
   }

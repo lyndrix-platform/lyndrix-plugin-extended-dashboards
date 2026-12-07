@@ -7,6 +7,7 @@ import React from 'react'
 import { CardHost } from '../CardHost'
 import { Overlays } from '../ui/Overlays'
 import type { LayoutDoc, ViewDoc } from '../types'
+import { Aura } from './Aura'
 import { CardCell, useCells, useStack } from './Cells'
 import { GridLayout } from './Grid'
 import { useStage } from './useStage'
@@ -26,6 +27,8 @@ export function StageLayout({ view, layout, full }: { view: ViewDoc; layout: Lay
         <GridLayout view={view} />
       ) : (
         <div className="ed-stage" style={{ width: box.width, height: box.height, transform: `scale(${box.scale})` }}>
+          {/* Background slot: behind the page (header, cards, side), above the stage's base colour. */}
+          <div className="ed-stage__bg" aria-hidden="true"><Aura /></div>
           <div className={`ed-page ed-page--stage${header.length ? ' ed-page--strip' : ''}`} data-ed-page>
             {header.length > 0 && (
               <div className="ed-strip">
