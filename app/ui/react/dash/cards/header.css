@@ -460,3 +460,45 @@ to {
     transition: none;
   }
 }
+
+/* ── Header strip under pressure (layout/useStripFit.ts sets data-fit 0..3) ── */
+/* The chips' words ellipsise first; a label squeezed below its floor (data-fit-min, px) makes the strip step down a level. */
+.ed-root .ed-notices__chip {
+  flex: 0 1 auto;
+}
+.ed-root .ed-strip[data-fit='1'] .ed-clock__date,
+.ed-root .ed-strip[data-fit='2'] .ed-clock__date,
+.ed-root .ed-strip[data-fit='3'] .ed-clock__date {
+  display: none;
+}
+/* the open chip says its words until the strip is tight, then only the count (after a notice it always does) */
+.ed-root .ed-open__text + .ed-open__count {
+  display: none;
+}
+.ed-root .ed-strip[data-fit='2'] .ed-open__text,
+.ed-root .ed-strip[data-fit='3'] .ed-open__text {
+  display: none;
+}
+.ed-root .ed-strip[data-fit='2'] .ed-open__text + .ed-open__count,
+.ed-root .ed-strip[data-fit='3'] .ed-open__text + .ed-open__count {
+  display: block;
+}
+/* chip labels: only the icon and the count stay (the chip keeps its aria-label / title) */
+.ed-root .ed-strip[data-fit='2'] .ed-notices__note > .ed-clip,
+.ed-root .ed-strip[data-fit='3'] .ed-notices__note > .ed-clip {
+  display: none;
+}
+.ed-root .ed-strip[data-fit='3'] .ed-modesel__opt--on:not(.ed-modesel__toggle) > .ed-clip,
+.ed-root .ed-strip[data-fit='3'] .ed-modesel__toggle > .ed-clip {
+  display: none;
+}
+.ed-root .ed-strip[data-fit='3'] .ed-modesel__opt--on:not(.ed-modesel__toggle) {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.ed-root .ed-strip[data-fit='3'] .ed-modesel__toggle {
+  width: 52px;
+  padding: 0;
+  justify-content: center;
+}

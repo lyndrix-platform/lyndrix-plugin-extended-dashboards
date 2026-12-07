@@ -63,9 +63,11 @@ function OpenChip({ features, compact }: { features: Record<string, unknown>; co
   const text = open.length === 1 ? t('header.one_open', { name: opening?.name ?? nameOf(open[0], first) }) : t('header.many_open', { count: open.length })
   // Both chips at once: the window chip shrinks to its count, the notice keeps its words.
   return (
-    <button type="button" className="ed-notices__chip ed-notices__chip--warn ed-live" onClick={openHouse} aria-label={compact ? text : undefined}>
+    <button type="button" className="ed-notices__chip ed-notices__chip--warn ed-live" onClick={openHouse} aria-label={text}>
       <Icon name="door_open" size={18} />
-      <span className="ed-clip ed-num">{compact ? open.length : text}</span>
+      {/* The words give way to the count when the header strip is tight (data-fit, header.css). */}
+      {!compact && <span className="ed-clip ed-num ed-open__text" data-fit-min="90">{text}</span>}
+      <span className="ed-clip ed-num ed-open__count">{open.length}</span>
     </button>
   )
 }
@@ -83,12 +85,12 @@ function Notices({ dashboard }: CardProps) {
       {newest && (
         <button
           type="button"
-          className={`ed-notices__chip${tone ? ` ed-notices__chip--${tone}` : ''}`}
-          aria-label={notices.length > 1 ? t('dash.notices.open_many', { text: newest.text, count: notices.length - 1 }) : undefined}
+          className={`ed-notices__chip ed-notices__note${tone ? ` ed-notices__chip--${tone}` : ''}`}
+          aria-label={notices.length > 1 ? t('dash.notices.open_many', { text: newest.text, count: notices.length - 1 }) : newest.text}
           onClick={() => openSheet(() => <NoticesSheet />)}
         >
           <Icon name={newest.icon} size={18} />
-          <span className="ed-clip">{newest.text}</span>
+          <span className="ed-clip" data-fit-min="64">{newest.text}</span>
           {notices.length > 1 && <b className="ed-notices__n ed-num">+{notices.length - 1}</b>}
         </button>
       )}
