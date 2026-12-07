@@ -173,7 +173,27 @@ def validate_path(path: Any) -> str:
     return path
 
 
-_GIT_KEYS = {"url", "branch", "subdir", "interval_minutes", "auth_type"}
+_GIT_KEYS = {"url", "branch", "subdir", "interval_minutes", "auth_type", "allow_group_mapping"}
+GROUP_MAPPING_KEY = "allow_group_mapping"
+
+
+def _group_mapping(raw: dict[str, Any]) -> dict[str, Any]:
+    """The optional ``allow_group_mapping`` flag of a git or path source: may this
+    source's ``access.yaml`` hand roles to groups automatically? Stored only when
+    true, so an absent key means no (and older stored configs stay unchanged)."""
+    value = raw.get(GROUP_MAPPING_KEY, False)
+    if not isinstance(value, bool):
+        raise SourceConfigError(f"{GROUP_MAPPING_KEY} must be true or false")
+    return {GROUP_MAPPING_KEY: True} if value else {}
+
+
+def allows_group_mapping(source_type: Any, config: Any) -> bool:
+    """``db`` sources always may; ``git`` and ``path`` only with the flag set; nothing else."""
+    if source_type == "db":
+        return True
+    if source_type not in ("git", "path") or not isinstance(config, dict):
+        return False
+    return config.get(GROUP_MAPPING_KEY) is True
 
 
 def normalize_config(source_type: str, raw: Any) -> dict[str, Any]:
@@ -190,10 +210,10 @@ def normalize_config(source_type: str, raw: Any) -> dict[str, Any]:
             raise SourceConfigError("a db source has no configuration")
         return {}
     if source_type == "path":
-        unknown = set(raw) - {"path"}
+        unknown = set(raw) - {"path", GROUP_MAPPING_KEY}
         if unknown:
             raise SourceConfigError(f"unknown config key: {sorted(unknown)[0]}")
-        return {"path": validate_path(raw.get("path"))}
+        return {"path": validate_path(raw.get("path")), **_group_mapping(raw)}
     unknown = set(raw) - _GIT_KEYS
     if unknown:
         raise SourceConfigError(f"unknown config key: {sorted(unknown)[0]}")
@@ -211,6 +231,7 @@ def normalize_config(source_type: str, raw: Any) -> dict[str, Any]:
         "subdir": validate_subdir(raw.get("subdir", "")),
         "interval_minutes": validate_interval(raw.get("interval_minutes", DEFAULT_INTERVAL)),
         "auth_type": auth,
+        **_group_mapping(raw),
     }
 
 

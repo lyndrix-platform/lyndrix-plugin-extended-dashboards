@@ -36,6 +36,7 @@ from ..model.sources import (
     LOCAL_SOURCE,
     MAX_FILE_BYTES,
     SourceConfigError,
+    allows_group_mapping,
     check_document_path,
     check_source_name,
     document_kind,
@@ -365,6 +366,10 @@ class SourcesService:
         stored = {**new, "has_secret": has_secret} if row["type"] != "db" else new
         # A changed target invalidates what was known about it: check the write access again.
         await asyncio.to_thread(repository.update_source_config, name, stored, writable=None)
+        if allows_group_mapping(row["type"], old) != allows_group_mapping(row["type"], new):
+            # The documents are the same, but what their roles may do is not:
+            # every instance re-reads the catalog and registers the roles again.
+            await self._changed(name)
         self._after_config_change(name)
         return await self._source(name)
 
