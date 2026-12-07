@@ -328,6 +328,15 @@ function Session(props: SessionProps) {
 
   const keepMine = () => flow.keepMine()
 
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      showToast({ tone: 'ok', text: t('dash.manage.copy.done') })
+    } catch {
+      showToast({ tone: 'error', text: t('dash.manage.copy.failed') })
+    }
+  }
+
   const view = async (revision: number) => {
     if (viewing?.revision === revision) {
       setViewing(null)
@@ -554,7 +563,7 @@ function Session(props: SessionProps) {
             </details>
           </Banner>
         )}
-        {conflict && <ConflictBanner conflict={conflict} onLoad={() => void loadCurrent()} onKeep={keepMine} />}
+        {conflict && <ConflictBanner conflict={conflict} onLoad={() => void loadCurrent()} onKeep={keepMine} onRetry={() => void flow.reloadServer()} onCopy={() => void copyText()} />}
         {failure && failure.kind !== 'invalid' && failure.kind !== 'unauthorized' && (
           <FailureBanner failure={failure} onRetry={() => void saveRef.current()} onDismiss={() => setFailure(null)} />
         )}
@@ -710,7 +719,7 @@ function Banner({ tone, icon, title, children }: { tone: 'info' | 'warn' | 'erro
   )
 }
 
-function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLoad: () => void; onKeep: () => void }) {
+function ConflictBanner({ conflict, onLoad, onKeep, onRetry, onCopy }: { conflict: Conflict; onLoad: () => void; onKeep: () => void; onRetry: () => void; onCopy: () => void }) {
   const { t } = useTranslation('extended_dashboards')
   if (conflict.loading) {
     return (
@@ -733,6 +742,10 @@ function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLo
       <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
         {conflict.current && <p>{t('dash.manage.conflict.known', { n: conflict.current.revision })}</p>}
         <p>{t('dash.manage.conflict.unreadable')}</p>
+        <div className="ed-mg-banner__actions">
+          <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={onRetry}>{t('dash.manage.conflict.retry')}</button>
+          <button type="button" className="lx-btn lx-btn--ghost ed-btn" onClick={onCopy}>{t('dash.manage.copy.button')}</button>
+        </div>
       </Banner>
     )
   }
