@@ -4,8 +4,9 @@
 // redirect to /login on 401), but errors carry the stable `code` of the host's
 // `{"error": {"code", "message", …}}` body.
 import type {
-  CardCatalogEntry, CardDataBody, ConnectorInfo, DashboardResponse, DashboardSummary, QueryKind, TimerItem,
-  TimersBody, NoticesBody,
+  AccessBody, CardCatalogEntry, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
+  QueryKind, RevisionBody, RevisionItem, SaveBody, SourceInput, SourceItem, SourcesBody, SyncReport, TimerItem, TimersBody,
+  NoticesBody, ValidateBody,
 } from './types'
 
 export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
@@ -23,8 +24,11 @@ export class DashApiError extends Error {
   detail?: unknown
   /** validation problems, when the host listed them */
   issues?: unknown[]
-  constructor(status: number, code: string, message: string, detail?: unknown, issues?: unknown[]) {
+  /** the whole `error` object of the body (a conflict carries `current` there) */
+  body?: Record<string, unknown>
+  constructor(status: number, code: string, message: string, detail?: unknown, issues?: unknown[], body?: Record<string, unknown>) {
     super(message)
+    this.body = body
     this.name = 'DashApiError'
     this.status = status
     this.code = code
@@ -43,19 +47,21 @@ export async function errorFromResponse(res: Response): Promise<DashApiError> {
   let message = `HTTP ${res.status}`
   let detail: unknown
   let issues: unknown[] | undefined
+  let errorBody: Record<string, unknown> | undefined
   try {
     const body: unknown = await res.json()
     if (isRecord(body) && isRecord(body.error)) {
       if (typeof body.error.code === 'string') code = body.error.code
       if (typeof body.error.message === 'string') message = body.error.message
       detail = body.error.detail
+      errorBody = body.error
       if (Array.isArray(body.error.issues)) issues = body.error.issues
     } else if (isRecord(body) && typeof body.detail === 'string') {
       // The core's own guard (missing permission) answers {"detail": "…"}.
       message = body.detail
     }
   } catch { /* not JSON */ }
-  return new DashApiError(res.status, code, message, detail, issues)
+  return new DashApiError(res.status, code, message, detail, issues, errorBody)
 }
 
 function authHeaders(): Record<string, string> {
@@ -103,6 +109,12 @@ async function request(path: string, init: RequestInit = {}, allow304 = false): 
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+const putJson = (body: unknown): RequestInit => ({
+  method: 'PUT',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 })
@@ -186,4 +198,52 @@ export const dashApi = {
   dismissNotice: async (id: number): Promise<void> => {
     await request(`/notices/${enc(String(id))}`, { method: 'DELETE' })
   },
+
+  // ── Management (documents, sources, access). Everything here needs `config:manage`. ──
+
+  /** All documents; `kind` and `source` narrow the list. A 403 here means "may not manage". */
+  documents: async (query: { kind?: string; source?: string } = {}, signal?: AbortSignal): Promise<DocListBody> => {
+    const params = new URLSearchParams()
+    if (query.kind) params.set('kind', query.kind)
+    if (query.source) params.set('source', query.source)
+    const text = params.toString()
+    return (await request(`/documents${text ? `?${text}` : ''}`, { signal })).json()
+  },
+
+  document: async (source: string, path: string, signal?: AbortSignal): Promise<DocBody> =>
+    (await request(`/documents/${enc(source)}/${enc(path)}`, { signal })).json(),
+
+  /** Check a text without storing it. */
+  validate: async (body: { text: string; path: string; source?: string | null }, signal?: AbortSignal): Promise<ValidateBody> =>
+    (await request('/documents/validate', { ...json(body), signal })).json(),
+
+  /** Without `expectedRevision` the document is created; a stale one is `409 conflict`. */
+  saveDocument: async (source: string, path: string, text: string, expectedRevision: number): Promise<SaveBody> =>
+    (await request(`/documents/${enc(source)}/${enc(path)}`, { ...putJson({ text, expected_revision: expectedRevision }) })).json(),
+
+  deleteDocument: async (source: string, path: string, expectedRevision: number): Promise<SaveBody> =>
+    (await request(`/documents/${enc(source)}/${enc(path)}?expected_revision=${enc(String(expectedRevision))}`, { method: 'DELETE' })).json(),
+
+  revisions: async (source: string, path: string, signal?: AbortSignal): Promise<RevisionItem[]> =>
+    ((await (await request(`/documents/${enc(source)}/${enc(path)}/revisions`, { signal })).json()) as { revisions: RevisionItem[] }).revisions,
+
+  revision: async (source: string, path: string, revision: number, signal?: AbortSignal): Promise<RevisionBody> =>
+    (await request(`/documents/${enc(source)}/${enc(path)}/revisions/${enc(String(revision))}`, { signal })).json(),
+
+  restoreRevision: async (source: string, path: string, revision: number, expectedRevision: number): Promise<SaveBody> =>
+    (await request(`/documents/${enc(source)}/${enc(path)}/revisions/${enc(String(revision))}/restore`, json({ expected_revision: expectedRevision }))).json(),
+
+  sources: async (signal?: AbortSignal): Promise<SourcesBody> => (await request('/sources', { signal })).json(),
+  createSource: async (body: SourceInput): Promise<SourceItem> => (await request('/sources', json(body))).json(),
+  updateSource: async (name: string, body: SourceInput): Promise<SourceItem> =>
+    (await request(`/sources/${enc(name)}`, putJson(body))).json(),
+  deleteSource: async (name: string): Promise<{ deleted: string; documents_removed: number }> =>
+    (await request(`/sources/${enc(name)}`, { method: 'DELETE' })).json(),
+  syncSource: async (name: string): Promise<SyncReport> => (await request(`/sources/${enc(name)}/sync`, { method: 'POST' })).json(),
+  checkWrite: async (name: string): Promise<CheckWriteBody> => (await request(`/sources/${enc(name)}/check-write`, { method: 'POST' })).json(),
+
+  /** The `access.yaml` of the source `local` and the registration state. */
+  access: async (signal?: AbortSignal): Promise<AccessBody> => (await request('/access', { signal })).json(),
+  saveAccess: async (text: string, expectedRevision: number): Promise<SaveBody> =>
+    (await request('/access', putJson({ text, expected_revision: expectedRevision }))).json(),
 }
