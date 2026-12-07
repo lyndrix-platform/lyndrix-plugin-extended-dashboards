@@ -6,7 +6,12 @@ ruff
 black
 types-PyYAML
 # Present in the core image; needed for a run outside the container.
-fastapi
+# Pinned to what the core image ships (lyndrix-core app/requirements.txt), so a
+# fresh environment tests the plugin against the framework it runs on. Raise
+# both together with the core. TODO(agent): the suite does not pass yet on
+# FastAPI 0.165 / Starlette 1.x (route introspection, stream tests).
+fastapi==0.129.0
+starlette==0.52.1
 httpx
 pydantic>=2
 pyyaml>=6

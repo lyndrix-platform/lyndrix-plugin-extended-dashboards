@@ -108,9 +108,13 @@ Fehler in der Liste.
 - Die gespeicherten Dokumente liegen in der gemeinsamen Datenbank; jede Instanz liefert dieselben Revisionen.
 - Der regelmäßige Abruf läuft auf **genau einer Instanz** (Lease `extended_dashboards:sources`); verliert sie die
   Lease, hält sie die Schleife an. Auf Cores ohne Leases startet jede Instanz die Schleife selbst.
-- „Jetzt abrufen“ und Speichern führt die Instanz aus, die die Anfrage bekommt (der Git-Checkout liegt je Instanz
-  lokal, die Datenbankschreibzugriffe sind idempotent und zeilengesperrt). Bei gleichzeitigen Bearbeitungen
-  bekommt einer einen Konflikt oder einen abgelehnten Push — nie ein stilles Überschreiben.
+- „Jetzt abrufen“ und Speichern führt die Instanz aus, die die Anfrage bekommt. Der Git-Checkout liegt im
+  gemeinsamen Speicher (`GIT_STORAGE_DIR`), alle Instanzen arbeiten also im selben Verzeichnis. Deshalb läuft jede
+  Arbeit an einer Quelle – Abruf, Speichern, Löschen, Schreibprüfung – unter einer Sperre in der gemeinsamen
+  Datenbank (`edash_src:<name>`): immer nur eine Instanz zur Zeit. Wartet eine Instanz länger als 30 Sekunden auf
+  die andere, antwortet sie mit `503 source_busy`; der regelmäßige Abruf versucht es beim nächsten Durchlauf
+  wieder. Bei gleichzeitigen Bearbeitungen desselben Dokuments bekommt einer einen Konflikt — nie ein stilles
+  Überschreiben.
 - Nach jeder Änderung sendet die Instanz `extended_dashboards:documents_changed` (Cluster-weit; Inhalt:
   `{source, version}`), und jede Instanz baut ihren Katalog aus der Datenbank neu auf.
 - **`path`-Quellen brauchen geteilten Speicher**, wenn mehrere Instanzen laufen: Der erlaubte Ordner muss auf jeder

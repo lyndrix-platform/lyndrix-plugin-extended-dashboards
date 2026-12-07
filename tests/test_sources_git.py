@@ -331,3 +331,60 @@ def test_committed_locally_is_not_a_successful_push():
 
     reply = run(GitBridge(Ctx()).commit_push("r", "m", "main", "none", None, ("a", "a@users.invalid")))
     assert not reply.ok
+
+
+# ── Several instances share the checkout ──
+
+
+def test_git_work_runs_under_the_cross_instance_lock_of_the_source(env, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from app.logic import sources as sources_module
+
+    held = []
+
+    @asynccontextmanager
+    async def fake_lock(name):
+        held.append(("enter", name, len(env.git.calls_to("git:sync"))))
+        yield
+        held.append(("exit", name, len(env.git.calls_to("git:sync"))))
+
+    async def scenario():
+        svc = await setup_source(env)
+        await svc.catalog.wait_idle()
+        monkeypatch.setattr(sources_module, "cluster_lock", fake_lock)
+        before = len(env.git.calls_to("git:sync"))
+        await svc.sync_source("g")
+        return before
+
+    before = run(scenario())
+    assert held == [("enter", "g", before), ("exit", "g", before + 1)], "the git call happens inside the lock"
+
+
+def test_a_source_another_instance_is_working_on_is_busy_and_nothing_is_touched(env, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from app.logic import sources as sources_module
+    from app.logic.cluster_lock import Busy
+    from app.logic.sources import SourceError
+
+    @asynccontextmanager
+    async def taken(name):
+        raise Busy(name)
+        yield  # pragma: no cover
+
+    async def scenario():
+        svc = await setup_source(env)
+        await svc.catalog.wait_idle()
+        monkeypatch.setattr(sources_module, "cluster_lock", taken)
+        calls = len(env.git.calls)
+        with pytest.raises(SourceError) as caught:
+            await svc.sync_source("g")
+        with pytest.raises(SourceError) as check:
+            await svc.check_write("g")
+        return caught.value, check.value, len(env.git.calls) - calls
+
+    error, check, git_calls = run(scenario())
+    assert (error.code, error.status) == ("source_busy", 503)
+    assert (check.code, check.status) == ("source_busy", 503)
+    assert git_calls == 0, "no git request while the other instance holds the source"

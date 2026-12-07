@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Sperre über alle Core-Instanzen für die Arbeit an einer Quelle (`edash_src:<name>` in der gemeinsamen
+  Datenbank). Der Git-Checkout liegt im gemeinsamen Speicher; zwei Instanzen, die gleichzeitig abriefen oder
+  speicherten, scheiterten an `index.lock` oder schoben aneinander vorbei. Hält die andere Instanz die Quelle
+  länger als 30 Sekunden, antwortet die Route mit `503 source_busy`.
 - Laufzeitdaten auf der neuen API (H2c): Stream-Ereignisse `timers` und `notices` für Ansichten mit einer Karte
   `timer` bzw. `notices` (Körper wie `GET /timers` / `GET /notices`, nach dem `snapshot` und bei jeder Änderung);
   `GET /dashboards/{id}/cards/{card_id}/data?view=` liefert die Daten der Karten `checks` und `pipeline`
