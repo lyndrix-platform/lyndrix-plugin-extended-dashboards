@@ -30,7 +30,9 @@ function PlayerCard({ player }: { player: Ref }) {
   const line = playerLine(state)
   const volume = typeof state?.a.volume_level === 'number' ? state.a.volume_level : null
   const name = player.name ?? nameOf(player.entity, state)
-  const can = (action: string) => linkOpen && !down && canDo(player.entity, action)
+  const can = (action: string) => !down && canDo(player.entity, action)
+  // A volume step is computed from the shown level: with the stream down that level may be stale and no new one arrives.
+  const canStep = can('volume_set') && linkOpen
   const setVolume = (delta: number) => {
     if (volume !== null) void call(player.entity, 'volume_set', { volume_level: steppedVolume(volume, delta) })
   }
@@ -74,11 +76,11 @@ function PlayerCard({ player }: { player: Ref }) {
           )
         })}
         <span className="ed-media__vol" role="group" aria-label={t('media.volume')}>
-          <button type="button" className="ed-hbtn ed-hpress" aria-label={t('media.quieter')} disabled={volume === null || !can('volume_set')} onClick={() => setVolume(-VOLUME_STEP)}>
+          <button type="button" className="ed-hbtn ed-hpress" aria-label={t('media.quieter')} disabled={volume === null || !canStep} onClick={() => setVolume(-VOLUME_STEP)}>
             <Icon name="remove" size={18} />
           </button>
           <b className="ed-num">{volume === null ? '–' : Math.round(volume * 100)}</b>
-          <button type="button" className="ed-hbtn ed-hpress" aria-label={t('media.louder')} disabled={volume === null || !can('volume_set')} onClick={() => setVolume(VOLUME_STEP)}>
+          <button type="button" className="ed-hbtn ed-hpress" aria-label={t('media.louder')} disabled={volume === null || !canStep} onClick={() => setVolume(VOLUME_STEP)}>
             <Icon name="add" size={18} />
           </button>
         </span>

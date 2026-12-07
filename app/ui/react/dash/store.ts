@@ -153,5 +153,5 @@ export function useEntities<T = Record<string, EntityState | undefined>>(
 
 export const useLink = (): LinkState => React.useSyncExternalStore(linkStore.subscribe, linkStore.get)
 export const useConnectors = (): ConnectorAccess[] => React.useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get)
-/** Is the stream open, i.e. may controls work and values be trusted? */
+/** Is the stream open, i.e. can the shown values be trusted? (Switching does not depend on it.) */
 export const useLinkOpen = (): boolean => useLink().phase === 'open'

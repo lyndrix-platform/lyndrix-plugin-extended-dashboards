@@ -3,7 +3,7 @@
 import React from 'react'
 import type { CardDefinition, CardProps } from '../contract'
 import { isUnavailable } from '../format'
-import { call, canDo, useLinkOpen } from '../hostApi'
+import { call, canDo } from '../hostApi'
 import { Icon } from '../icons'
 import { useBusy, useEntity } from '../store'
 import { useWords } from '../useWords'
@@ -40,7 +40,6 @@ function Select({ entity, options, allowed }: { entity: string; options: ModeOpt
   const { t } = useWords()
   const state = useEntity(entity)
   const busy = useBusy(entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const current = dead ? null : state!.s
   const known = options.some((option) => option.value === current)
@@ -58,7 +57,7 @@ function Select({ entity, options, allowed }: { entity: string; options: ModeOpt
             aria-checked={on}
             aria-label={option.label}
             className={`ed-modesel__opt ed-live${on ? ' ed-modesel__opt--on' : ' ed-modesel__opt--icon'}`}
-            disabled={dead || !allowed || !linkOpen}
+            disabled={dead || !allowed}
             onClick={() => !on && void call(entity, 'select_option', { option: option.value })}
           >
             <Icon name={option.icon} size={18} />
@@ -74,7 +73,6 @@ function Select({ entity, options, allowed }: { entity: string; options: ModeOpt
 function Toggle({ mode, compact, readonly }: { mode: ModeToggleConfig; compact: boolean; readonly: boolean }) {
   const state = useEntity(mode.entity)
   const busy = useBusy(mode.entity)
-  const linkOpen = useLinkOpen()
   const on = state?.s === 'on'
   const action = on ? 'turn_off' : 'turn_on'
   const iconOnly = compact && !on
@@ -84,7 +82,7 @@ function Toggle({ mode, compact, readonly }: { mode: ModeToggleConfig; compact: 
       className={`ed-modesel__opt ed-modesel__toggle ed-live${on ? ' ed-modesel__opt--on ed-modesel__toggle--on' : ''}${iconOnly ? ' ed-modesel__opt--icon' : ''}${busy ? ' ed-busy' : ''}`}
       aria-pressed={on}
       aria-label={mode.label}
-      disabled={isUnavailable(state) || readonly || !linkOpen || !canDo(mode.entity, action)}
+      disabled={isUnavailable(state) || readonly || !canDo(mode.entity, action)}
       onClick={() => void call(mode.entity, action)}
     >
       <Icon name={mode.icon} size={18} />

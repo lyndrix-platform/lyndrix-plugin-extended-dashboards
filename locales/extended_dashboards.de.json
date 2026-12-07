@@ -524,7 +524,7 @@
       "bad_parameter": "Dieser Wert passt nicht zur Aktion.",
       "bad_query": "Diese Abfrage wird nicht unterstützt.",
       "rate_limited": "Zu viele Aktionen in kurzer Zeit. Bitte kurz warten.",
-      "not_connected": "Noch keine Live-Verbindung. Schalten geht, sobald sie steht.",
+      "not_connected": "Die Datenquelle ist gerade nicht erreichbar. Es wurde nichts geschaltet.",
       "connector_unavailable": "Die Datenquelle ist gerade nicht erreichbar.",
       "not_ready": "Der Dienst startet noch. Bitte gleich noch einmal versuchen.",
       "rejected": "Die Datenquelle hat die Aktion abgelehnt.",
@@ -580,7 +580,7 @@
     "more": {
       "turn_on": "Einschalten",
       "turn_off": "Ausschalten",
-      "not_connected": "Schalten geht, sobald die Live-Verbindung steht.",
+      "not_connected": "Live-Verbindung wird aufgebaut. Der angezeigte Stand kann veraltet sein.",
       "last_changed": "Zuletzt geändert",
       "entity": "Kennung"
     },

@@ -3,6 +3,7 @@
 import React from 'react'
 import Wheel from '@uiw/react-color-wheel'
 import { call, useBusy, useEntity } from '../../hostApi'
+import { linkStore } from '../../store'
 import { useWords } from '../../useWords'
 import { PRESETS, WHEEL_COMMIT_MS, hsvToRgb, lampRgb, rgbToHsv } from './light'
 import type { Rgb } from './light'
@@ -31,7 +32,10 @@ export function ColorPicker({ entity, editable }: { entity: string; editable: bo
 
   const base: Hsv = current ? rgbToHsv(current[0], current[1], current[2]) : { h: 0, s: 0, v: 100 }
   const shown = { ...(draft ?? base), v: 100, a: 1 }
-  const send = (rgb: Rgb) => void call(entity, 'turn_on', { rgb_color: rgb })
+  // The finger's colour stays only while a state can still confirm it (open stream, request accepted).
+  const send = (rgb: Rgb) => void call(entity, 'turn_on', { rgb_color: rgb }).then((ok) => {
+    if (!ok || linkStore.get().phase !== 'open') setDraft(null)
+  })
   return (
     <>
       <div className={`ed-roomwheel ed-live${editable ? '' : ' is-ro'}${busy ? ' ed-busy' : ''}`} role="img" aria-label={t('light.wheel')}>

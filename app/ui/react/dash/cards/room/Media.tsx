@@ -2,14 +2,13 @@
 import React from 'react'
 import { Icon } from '../../icons'
 import { isUnavailable } from '../../format'
-import { call, canDo, useBusy, useEntity, useLinkOpen } from '../../hostApi'
+import { call, canDo, useBusy, useEntity } from '../../hostApi'
 import { useWords } from '../../useWords'
 
 export function Media({ entity, readonly }: { entity: string; readonly: boolean }) {
   const { t } = useWords()
   const state = useEntity(entity)
   const busy = useBusy(entity)
-  const linkOpen = useLinkOpen()
   const dead = isUnavailable(state)
   const playing = state?.s === 'playing'
   const title = typeof state?.a.media_title === 'string' ? state.a.media_title : null
@@ -33,7 +32,7 @@ export function Media({ entity, readonly }: { entity: string; readonly: boolean 
           type="button"
           className="ed-roombtn"
           aria-label={t(label)}
-          disabled={readonly || !linkOpen || dead || !canDo(entity, action)}
+          disabled={readonly || dead || !canDo(entity, action)}
           onClick={() => void call(entity, action)}
         >
           <Icon name={icon} size={20} />

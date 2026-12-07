@@ -4,7 +4,7 @@
 import React from 'react'
 import type { CardDefinition, CardProps } from '../contract'
 import { Icon } from '../icons'
-import { query, useLinkOpen } from '../hostApi'
+import { query, useLink } from '../hostApi'
 import { useWords } from '../useWords'
 import { MAX_TASKS_SHOWN, toTasks } from './side/agenda'
 import type { TaskItem } from './side/agenda'
@@ -31,16 +31,17 @@ async function loadLists(lists: ListConfig[]): Promise<ListResult[]> {
 
 function Tasks({ config }: CardProps) {
   const { t, lang } = useWords()
-  // The first query waits for the view's stream: the connector learns which entities exist from it.
-  const linkOpen = useLinkOpen()
+  // The query is always sent. The first one can run before the view's stream has asked the connector
+  // for the entities (`unknown_entity`): the retry ladder covers that, and a stream that opens re-runs it at once.
+  const link = useLink().phase
   const lists = (Array.isArray(config.lists) ? config.lists : []) as ListConfig[]
   const [active, setActive] = React.useState(lists[0]?.id ?? '')
-  const { data, failed } = useRefreshed(() => loadLists(lists), TASKS_REFRESH_MS, lists.length > 0 && linkOpen, lists.map((l) => l.entity).join(','))
+  const { data, failed } = useRefreshed(() => loadLists(lists), TASKS_REFRESH_MS, lists.length > 0, `${lists.map((l) => l.entity).join(',')}|${link === 'open'}`)
   const current = data?.find((list) => list.id === active) ?? data?.[0]
   const due = (item: TaskItem): string | null =>
     item.due ? new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(item.due) : null
   let note: string | null = null
-  if (!data) note = t(failed ? 'tasks.failed' : 'common.loading')
+  if (!data) note = t(failed && link !== 'connecting' ? 'tasks.failed' : 'common.loading')
   else if (current?.error) note = t('tasks.failed')
   else if (!current || current.items.length === 0) note = t('tasks.empty')
   return (

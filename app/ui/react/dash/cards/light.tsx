@@ -4,7 +4,7 @@ import React from 'react'
 import { Icon } from '../icons'
 import type { CardDefinition, CardProps } from '../contract'
 import { brightnessPercent, isUnavailable, nameOf, supportsBrightness } from '../format'
-import { call, openMore, useBusy, useEntity, useLinkOpen } from '../hostApi'
+import { call, openMore, useBusy, useEntity } from '../hostApi'
 import { useWords } from '../useWords'
 import schema, { attributesOf } from './schemas'
 
@@ -12,7 +12,6 @@ function Light({ config, readonly }: CardProps) {
   const id = String(config.entity)
   const state = useEntity(id)
   const busy = useBusy(id)
-  const linkOpen = useLinkOpen()
   const { t } = useWords()
   const slider = React.useRef<HTMLInputElement>(null)
   const [draft, setDraft] = React.useState<number | null>(null)
@@ -22,11 +21,16 @@ function Light({ config, readonly }: CardProps) {
   const percent = brightnessPercent(state)
   const name = String(config.name ?? nameOf(id, state))
   const icon = typeof config.icon === 'string' && config.icon ? config.icon : 'lightbulb'
-  const disabled = readonly || !linkOpen || down
+  const disabled = readonly || down
   const lamp = Array.isArray(state?.a.rgb_color) && state.a.rgb_color.length === 3 ? `rgb(${state.a.rgb_color.join(',')})` : undefined
 
   // A new state from the host ends the draft (the slider shows what the lamp reports).
   React.useEffect(() => setDraft(null), [state])
+  // Without an open stream no state follows the action: when the busy marker
+  // ends (4 s at the latest) the slider goes back to what the lamp last reported.
+  React.useEffect(() => {
+    if (!busy) setDraft(null)
+  }, [busy])
 
   // Commit on release: the native `change` event fires once per gesture, `input` on every move.
   const showSlider = supportsBrightness(state)
