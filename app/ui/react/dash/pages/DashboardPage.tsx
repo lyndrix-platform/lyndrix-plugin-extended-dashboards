@@ -22,6 +22,7 @@ import { useLink } from '../store'
 import { ViewStream } from '../stream'
 import { resetOverlays } from '../uiState'
 import { Overlays } from '../ui/Overlays'
+import { formatWait } from '../backoff'
 import { useDashboardDoc } from '../useDashboard'
 import type { CardConfig, DashboardResponse, ViewDoc } from '../types'
 import { FullTools, LinkBadge } from './FullTools'
@@ -54,6 +55,25 @@ function StateBlock({ icon, title, body, children }: { icon: string; title: stri
       {body && <p>{body}</p>}
       {children}
     </div>
+  )
+}
+
+/** "Keeps trying" and when the next try is, refreshed every 10 s (a wall tablet should not redraw every second). */
+function RetryNote({ nextAt }: { nextAt: number | undefined }) {
+  const { t } = useTranslation('extended_dashboards')
+  const [now, setNow] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    setNow(Date.now())
+    if (nextAt === undefined) return
+    const interval = setInterval(() => setNow(Date.now()), 10_000)
+    return () => clearInterval(interval)
+  }, [nextAt])
+  if (nextAt === undefined) return null
+  const left = nextAt - now
+  return (
+    <p className="ed-retrynote">
+      {t('dash.page.keeps_trying')} {left > 1000 ? t('dash.page.next_try', { time: formatWait(left) }) : t('dash.page.trying_now')}
+    </p>
   )
 }
 
@@ -110,8 +130,8 @@ function ViewTabs({ views, current, onPick }: { views: { id: string; title: stri
 export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam: string | null; kiosk: boolean }) {
   useStyle()
   const { t } = useTranslation('extended_dashboards')
-  const doc = useDashboardDoc(id)
-  const catalog = useCatalog()
+  const doc = useDashboardDoc(id, { kiosk })
+  const catalog = useCatalog({ kiosk })
   // No card renders before the card catalog (the schemas) is there.
   const state = gateOnCatalog(doc.state, catalog.state)
   const { refresh } = doc
@@ -191,6 +211,7 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   } else if (state.phase === 'offline') {
     content = (
       <StateBlock icon="wifi_off" title={t('dash.page.offline_title')} body={t('dash.page.offline_body')}>
+        <RetryNote nextAt={state.nextAt} />
         <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={retry}>{t('dash.common.retry')}</button>
       </StateBlock>
     )
@@ -203,6 +224,8 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
         title={missing ? t('dash.page.not_found_title') : forbidden ? t('dash.page.forbidden_title') : t('dash.page.error_title')}
         body={missing ? t('dash.page.not_found_body') : forbidden ? t('dash.page.forbidden_body') : t(errorTextKey(state.code, state.status))}
       >
+        <RetryNote nextAt={state.nextAt} />
+        <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={retry}>{t('dash.common.retry')}</button>
         <OverviewLink>{t('dash.page.to_overview')}</OverviewLink>
       </StateBlock>
     )
