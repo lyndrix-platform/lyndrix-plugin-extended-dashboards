@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Dashboard-Host (`docs/api.md`): Routen `GET /dashboards`, `GET /dashboards/{id}` (ETag, 304),
+  `POST /dashboards/{id}/stream/ticket` und `GET /dashboards/{id}/stream` (Server-Sent Events je Ansicht mit
+  `snapshot`, `state`, `status`, `reload`; Ticket an Benutzer, Dashboard, Ansicht und Rechte gebunden; Neuprüfung
+  jede Minute und sofort bei Änderungen), `POST …/action`, `POST …/query`, `POST …/away`, `GET /connectors`,
+  `GET /cards`, `GET`/`PUT /access`; `/status` meldet `dashboards_host`. Ein Konnektor-Host je Prozess, Anmeldung
+  von Rechten und Rollen beim Core nach jeder Änderung, Seitenleisten-Einträge für Dashboards ohne `access.view`.
+- Einstellungen `demo_connector`, `max_streams_per_user`, `max_streams_total`, `actions_per_minute`.
+- Quellen `git` und `path`: `allow_group_mapping` (Standard aus), damit `auto_map_groups` wirkt.
 - Quellen `db`, `git` und `path` (`docs/quellen.md`): Einlesen, Prüfen und Ablegen als Revision, Versionsverlauf
   der `db`-Quelle, Abruf von Git über die Git-Komponente des Cores (Zugangsdaten nur in Vault), erlaubte
   Wurzelordner für `path`, Katalog aller Dokumente (`app/logic/catalog.py`), Schreiben mit optimistischer
@@ -19,6 +27,14 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
   verdrahtet): YAML mit Positionen, Kartenschemas (`app/cards.json`: 22 Karten, 4 Features), Prüfung eines
   Dashboards und von `access.yaml`, verlustfreier Umsetzer vom alten Wand-Format (`convert_legacy`, `to_legacy`).
   Beschreibung: `docs/dashboard-format.md`; Beispiele `examples/dashboard.wall.yaml`, `examples/access.example.yaml`.
+
+### Geändert
+- `health()`: Ohne Konfiguration oder ohne Home Assistant ist der Zustand `ok` mit `note: not_configured` statt
+  `degraded`; der Zustand der Konnektoren steht unter `details.dashboards`.
+
+### Behoben
+- Eine `access.yaml` mit falschem Typ (z. B. `permissions: 5`) führte beim Prüfen zu einem Absturz statt zu einer
+  Fehlermeldung.
 
 ## [0.1.0] - 2026-12-06
 

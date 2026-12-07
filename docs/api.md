@@ -1,0 +1,240 @@
+# API der Dashboards
+
+Die Routen für das Format mit mehreren Dashboards (Dashboard-Host). Sie liegen wie alle Routen des Plugins unter
+`/api/plugins/lyndrix.plugin.extended_dashboards/`. Die Routen des Wand-Dashboards (`/config`, `/stream`,
+`/action`, `/away`, …) bleiben unverändert daneben bestehen.
+
+Kurz:
+
+- **Jede Route** verlangt zuerst das Leserecht `plugin:lyndrix.plugin.extended_dashboards:api:read` (der Core
+  prüft es, ohne Anmeldung gibt es 401, ohne das Recht 403). Danach entscheiden die Rechte je Dashboard
+  ([Rechte je Dashboard](rechte.md)) über den Aufrufer.
+- **Unbekannt und unsichtbar sehen gleich aus:** ein Dashboard, eine Ansicht oder eine Entity, die es nicht gibt,
+  und eine, die der Aufrufer nicht sehen darf, liefern dieselbe Antwort (404, gleicher Text).
+- **Fehler** haben immer die Form `{"error": {"code": "…", "message": "…"}}`, manchmal mit `detail` oder `issues`.
+  Der `code` ist stabil, `message` ist nur für Menschen.
+- Entities heißen immer `<konnektor>/<entity_id>`, z. B. `demo/light.kitchen`.
+
+## Übersicht
+
+| Methode und Pfad | Recht | Zweck |
+|---|---|---|
+| `GET /dashboards` | read | alle für den Aufrufer sichtbaren Dashboards |
+| `GET /dashboards/{id}` | read | ein Dashboard, gefiltert auf den Aufrufer (ETag, 304) |
+| `POST /dashboards/{id}/stream/ticket?view=` | read | Ticket für den Live-Stream einer Ansicht |
+| `GET /dashboards/{id}/stream?ticket=` | Ticket | Live-Zustände einer Ansicht (Server-Sent Events) |
+| `POST /dashboards/{id}/action` | read + Schaltrecht des Dashboards | eine Entity schalten |
+| `POST /dashboards/{id}/query` | read (+ Bearbeiten für `registries`) | Verlauf, Kalender, Aufgaben, Bild, Register |
+| `POST /dashboards/{id}/away` | read + Schaltrecht für Features | die konfigurierten „Weg“-Schritte ausführen |
+| `GET /connectors` | read | Konnektoren und der eigene Zugang (nie Zugangs-IDs) |
+| `GET /cards` | read | Kartentypen und Features mit Schema |
+| `GET /access`, `PUT /access` | `config:manage` | `access.yaml` der Quelle `local` lesen und speichern |
+| `GET /status` | read | wie bisher, dazu der Block `dashboards_host` |
+
+## Dashboards
+
+### `GET /dashboards`
+
+```json
+{"dashboards": [{"id": "house", "title": "Haus", "icon": "home", "nav": true,
+                 "views": [{"id": "main", "title": "Main"}], "default_view": "main",
+                 "can_control": true, "feature_control": true,
+                 "url": "/apps/lyndrix-plugin-extended_dashboards/dashboards?dashboard=house"}]}
+```
+
+Nur Dashboards, die der Aufrufer sehen darf, und darin nur seine Ansichten.
+
+### `GET /dashboards/{id}`
+
+```json
+{
+  "dashboard": {"id": "house", "views": [ … ], "features": { … }},
+  "etag": "3f1c…",
+  "url": "/apps/lyndrix-plugin-extended_dashboards/dashboards?dashboard=house",
+  "views": ["main"],
+  "default_view": "main",
+  "can_control": {"main": true},
+  "feature_control": true,
+  "manage": false,
+  "card_types": ["light", "sensor"],
+  "connectors": [{"connector": "demo", "access": "ok", "phase": "connected", "account_kind": "shared"}]
+}
+```
+
+- `dashboard` ist das Dokument **so, wie der Aufrufer es sehen darf**: Ansichten ohne Recht fehlen ganz, Felder nur
+  für den Host (`x-server-only`) und Rechte-Angaben sind entfernt.
+- `card_types` nennt die Kartentypen im Dokument, damit die Oberfläche nur diese lädt.
+- `connectors` zeigt je Konnektor, ob der Aufrufer einen Zugang hat (`access`: `ok`, `missing`,
+  `personal_required`, `unavailable`) und in welchem Zustand er ist (`phase`). Zugangs-IDs stehen nie darin.
+- **ETag:** Der Header `ETag` ist `"<etag>-<prüfsumme der Konnektorzustände>"`. Mit `If-None-Match` und demselben
+  Wert antwortet der Host mit `304`. Der Wert ist je Aufrufer verschieden (er hängt an dessen Rechten); das Feld
+  `etag` im Körper ist der ETag der Rechte allein und wird für den Stream gebraucht.
+
+## Live-Stream
+
+Ein `EventSource` kann keinen `Authorization`-Header senden. Deshalb in zwei Schritten:
+
+1. `POST /dashboards/{id}/stream/ticket?view=main` (ohne `view`: die Startansicht) →
+   `{"ticket": "…", "expires_in": 60, "view": "main"}`.
+2. `GET /dashboards/{id}/stream?ticket=…` innerhalb von 60 Sekunden öffnen.
+
+Das Ticket ist an **Benutzer, Dashboard, Ansicht und den Rechte-ETag** gebunden. Beim Verbinden rechnet der Host
+die Rechte des Benutzers neu aus. Haben sie sich seit dem Ticket geändert, kommt `409 grant_changed` – das
+Dashboard neu laden und ein neues Ticket holen. Ein Ticket der alten Wand-Route gilt hier nicht und umgekehrt.
+
+Kein Ticket bekommen:
+
+- der System-Schlüssel (`403 stream_needs_user`) – ein Stream gehört immer einem Benutzer;
+- ein Zugang, dessen Rechte von denen seines Benutzers abweichen, z. B. ein eingeschränkter API-Schlüssel
+  (`403 stream_not_available`). Der Stream prüft später mit den Rechten des Benutzers; damit er nie mehr zeigt als
+  der Zugang selbst sehen darf, gibt es dann gar keinen.
+
+### Ereignisse
+
+| Ereignis | Inhalt |
+|---|---|
+| `snapshot` | `{dashboard, view, etag, states, connectors}` – alle Zustände der Ansicht; kommt zuerst und nach jeder Neusynchronisierung erneut |
+| `state` | `{"<konnektor>/<entity>": zustand \| null, …}` – nur geänderte Entities, 150 ms gesammelt; `null` heißt „weg“ |
+| `status` | `{"connectors": [ … ]}` – Zugang oder Verbindungszustand eines Konnektors hat sich geändert |
+| `ping` | `{"now": <unix-zeit>}` alle 15 Sekunden ohne andere Nachricht |
+| `reload` | `{"reason": "access_changed" \| "dashboard_changed" \| "stopping"}` – der Stream endet; Dashboard neu laden |
+| `error` | `{code, message}` – der Stream konnte nicht starten (z. B. Grenze erreicht oder Host gestoppt); er endet |
+
+Ein Zustand hat die Felder `s` (Zustand), `a` (Attribute), `lc`, `lu` (letzte Änderung, letzte Aktualisierung) und
+`registry_id`. Andere Felder gibt der Host nicht weiter.
+
+**Nur die Ansicht:** Ein Stream trägt nur die Entities der angefragten Ansicht und der Features (Weg, Gäste, …),
+nie die anderer Ansichten. Jede Ansicht hat ihren eigenen Stream.
+
+**Attribute:** Weitergegeben werden nur `friendly_name`, `device_class`, `unit_of_measurement`,
+`supported_features`, `icon`, `entity_picture` und die Attribute, die die Karte der Entity braucht (Schema der
+Karte, `attributes` in der Konfiguration). Tokens und Zugangsdaten (`access_token`, …) werden immer entfernt, ein
+`entity_picture` mit Token in der Adresse ebenso. Dieselbe Funktion filtert Stream, Snapshot und Verlauf.
+
+**Neu prüfen:** Der Host prüft jeden offenen Stream mindestens jede Minute gegen die aktuellen Rechte und
+Gruppen des Benutzers und sofort, wenn sich ein Dashboard oder `access.yaml` ändert. Passt etwas nicht mehr,
+bekommt der Browser `reload` und der Stream endet; die Verbindung zum Konnektor wird sofort freigegeben.
+
+**Grenzen:** höchstens `max_streams_per_user` Streams je Benutzer (`429 too_many_streams`) und
+`max_streams_total` insgesamt (`503 stream_capacity`).
+
+## Schalten
+
+`POST /dashboards/{id}/action`
+
+```json
+{"entity": "demo/light.kitchen", "action": "turn_on", "data": {"brightness_pct": 40}, "confirmed": false}
+```
+
+Antwort: `{"ok": true}`. Der neue Zustand kommt über den Stream; die Antwort des Konnektors wird nicht
+weitergegeben.
+
+Geprüft wird zweimal: zuerst die Rechte des Dashboards (Schaltrecht, `control` der Entity, `readonly`, erlaubte
+Aktionen), dann im Konnektor-Host (Zugang, erklärte Aktion, Parameter, Bestätigung). Fehlercodes:
+
+| Status | Code | Bedeutung |
+|---|---|---|
+| 400 | `invalid_body` | Körper kein JSON-Objekt, unbekanntes Feld, falscher Typ |
+| 413 | `too_large` | Körper größer als 16 KiB |
+| 404 | `dashboard_not_found`, `entity_not_found` | gibt es nicht oder nicht sichtbar |
+| 403 | `control_forbidden` | kein Schaltrecht für dieses Dashboard / diese Ansicht |
+| 403 | `not_controllable`, `readonly`, `action_not_allowed` | die Konfiguration erlaubt es nicht |
+| 403 | `action_not_declared`, `no_access` | der Konnektor kennt die Aktion nicht; kein Zugang |
+| 409 | `confirmation_required` | die Entity verlangt Bestätigung – erneut mit `"confirmed": true` |
+| 422 | `bad_parameter` | Parameter passen nicht zum Schema der Aktion |
+| 429 | `rate_limited` | mehr als `actions_per_minute` Aufrufe je Benutzer |
+| 503 | `not_connected` | der Zugang ist gerade nicht verbunden (es ist kein Stream offen) |
+| 503 | `connector_unavailable`, `not_ready` | Konnektor nicht da; Host startet noch |
+| 502/504 | `rejected`, `bad_reply`, `timeout` | der Konnektor hat abgelehnt oder nicht geantwortet |
+
+Ein Konnektor verbindet einen Zugang erst, wenn ein Stream die Entities braucht. Ohne offenen Stream antwortet
+`action` daher mit `503 not_connected`.
+
+## Abfragen
+
+`POST /dashboards/{id}/query`
+
+```json
+{"kind": "history", "params": {"entity_id": "demo/sensor.power", "from": 0, "to": 3600}}
+```
+
+- `kind` ist einer von `history`, `calendar`, `todo`, `image`, `registries`; alles andere ist `422 bad_query`.
+- `params.entity_id` darf voll (`demo/sensor.power`) oder kurz (`sensor.power`) sein; kurz gilt `connector` aus
+  dem Körper, sonst der Standard-Konnektor des Dashboards. Die Entity muss für den Aufrufer sichtbar sein.
+- `registries` (Bereiche, Geräte, Entities des Konnektors, für den Editor) nur mit Bearbeitungsrecht für das
+  Dashboard (`config:manage`), sonst `403 manage_required`.
+- `image` antwortet mit den Bildbytes (`Content-Type` des Bildes, `X-Content-Type-Options: nosniff`, eine
+  `Content-Security-Policy` mit `sandbox`), alle anderen mit `{"kind", "result"}`.
+- Der Verlauf geht durch denselben Attributfilter wie der Stream.
+- Körper höchstens 8 KiB; eigenes Limit je Benutzer (`429 rate_limited`).
+
+## Weg-Modus
+
+`POST /dashboards/{id}/away` ohne Körper (oder `{}`). Der Host führt die Schritte aus `features.away.steps` in
+ihrer Reihenfolge aus – Entities und Aktionen kommen **nur** aus der Konfiguration, der Browser bestimmt nichts.
+Ein fehlschlagender Schritt hält die anderen nicht auf.
+
+```json
+{"ok": true, "steps": [{"entity": "demo/switch.coffee", "action": "turn_off", "name": "Kaffee", "ok": true}]}
+```
+
+Braucht das Schaltrecht für Features (`403 feature_control_forbidden`); ohne `away` im Dashboard
+`404 feature_not_configured`. Eine Prüfung offener Fenster wie beim Wand-Dashboard gibt es hier noch nicht.
+
+## Konnektoren, Karten, Rechte
+
+- `GET /connectors` – je Konnektor Name, Version, Zustand, Fähigkeiten und der **eigene** aufgelöste Zugang als
+  `{"label", "scope"}` mit Zugangsstatus. Keine Zugangs-IDs, keine Zugänge anderer Benutzer.
+- `GET /cards` – `{"cards": [{type, title, description, schema, attributes}], "features": [ … ]}`.
+- `GET /access` (`config:manage`) – `{source, path, content, revision, content_hash, error, registration}`;
+  `PUT /access` mit `{"text", "expected_revision"?, "expected_hash"?}` speichert wie `PUT /documents` (Prüfung,
+  neue Revision, `409` bei veralteter Revision, `422 invalid_document` bei Fehlern). Danach meldet der Host Rechte
+  und Rollen neu an.
+
+## `GET /status`
+
+Unverändert, dazu:
+
+```json
+"dashboards_host": {
+  "running": true, "streams": 2, "demo_connector": false,
+  "connectors": [{"connector": "ha", "name": "Home Assistant", "version": "1.0.0", "state": "available"}],
+  "registration": {"supported": true, "status": "registered", "permissions": 4, "roles": 1, "problems": 0},
+  "nav_entries": 1
+}
+```
+
+Mit `config:manage` enthält `registration` zusätzlich `problem_list` (und `error`, falls die Anmeldung beim Core
+scheiterte). Auf einem Core ohne Anmeldung von Rechten ist `supported` `false`, `status` `unsupported`, und
+`nav_entries` ist `null`, wenn der Core keine Navigationseinträge kennt.
+
+## Einstellungen
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `demo_connector` | `false` | eingebauter Demo-Konnektor `demo` mit erfundenen Entities, zum Ausprobieren ohne Home Assistant |
+| `max_streams_per_user` | `10` | offene Dashboard-Streams je Benutzer (1–100) |
+| `max_streams_total` | `200` | offene Dashboard-Streams je Instanz (1–5000) |
+| `actions_per_minute` | `60` | Schalt- und Abfrageaufrufe je Benutzer und Minute (1–6000, je getrennt gezählt) |
+
+## Navigation
+
+Dashboards mit `nav: true` erscheinen in der Seitenleiste des Cores. Der Core kann einen Eintrag aber nur nach dem
+Plugin-Recht filtern, nicht nach einem Recht je Eintrag. Deshalb meldet der Host **nur Dashboards ohne
+`access.view`** (und mit mindestens einer Ansicht ohne eigenes Recht) als Eintrag an. Ein Dashboard mit eigenem
+Leserecht ist über die Übersicht der Dashboards erreichbar, aber nicht in der Seitenleiste – sonst sähen Benutzer
+ohne Recht seinen Titel.
+
+## Schnelltest
+
+```bash
+BASE=https://lyndrix.example/api/plugins/lyndrix.plugin.extended_dashboards
+AUTH="Authorization: Bearer $LYNDRIX_API_KEY"   # ein persönlicher Schlüssel, nicht der System-Schlüssel
+
+curl -s -H "$AUTH" "$BASE/dashboards"
+curl -si -H "$AUTH" "$BASE/dashboards/house" | grep -i etag
+TICKET=$(curl -s -X POST -H "$AUTH" "$BASE/dashboards/house/stream/ticket" | jq -r .ticket)
+curl -sN "$BASE/dashboards/house/stream?ticket=$TICKET"          # snapshot, state …, Strg+C
+curl -s -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+     -d '{"entity":"demo/light.kitchen","action":"turn_on"}' "$BASE/dashboards/house/action"
+```

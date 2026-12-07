@@ -309,10 +309,13 @@ tests/                   pytest
   `local` (`wall.legacy.yaml`, Art `legacy`). `content` ist immer die letzte gültige Fassung, `revision` steigt
   nur bei geändertem Inhalt, der ETag ist der SHA-256 des Inhalts. Weitere Quellen (Git, Pfad) und das Format
   mit mehreren Dashboards folgen in späteren Versionen.
-- **Konnektoren (noch nicht angeschlossen):** `app/logic/connectors/` ist die Host-Seite des Bus-Vertrags mit
-  Konnektor-Plugins (Zugänge, Zustandsspeicher je Zugang, Verbinden bei Bedarf, geprüfte Aktionen), dazu ein
-  Demo-Konnektor und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Siehe
+- **Konnektoren:** `app/logic/connectors/` ist die Host-Seite des Bus-Vertrags mit Konnektor-Plugins (Zugänge,
+  Zustandsspeicher je Zugang, Verbinden bei Bedarf, geprüfte Aktionen), dazu ein Demo-Konnektor (Einstellung
+  `demo_connector`) und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Siehe
   [Konnektoren schreiben](docs/connector-contract.md).
+- **Dashboard-Host:** `app/logic/host/` und `app/api/dashboards.py` verbinden Katalog, Rechte und Konnektoren zu
+  den Routen `/dashboards…` mit eigenem Live-Stream je Ansicht. Siehe [API der Dashboards](docs/api.md),
+  [Rechte je Dashboard](docs/rechte.md), [Quellen](docs/quellen.md) und [Dashboard-Format](docs/dashboard-format.md).
 
 ### API
 
@@ -333,6 +336,9 @@ tests/                   pytest
 | `GET /admin/status`, `GET /admin/pipeline` | read | Online-Prüfungen (Adressen bleiben im Core), Jarvis-Aufgaben aus Vikunja |
 | `GET /notices`, `DELETE /notices/{id}` | read / write | Hinweise lesen, ausblenden |
 | `POST /notify`, `DELETE /notify/{key}` | `notify_token` | Hinweis-Webhook für Automationen und Dienste |
+
+Die Routen des neuen Formats (`/dashboards…`, `/connectors`, `/cards`, `/access`) beschreibt
+[API der Dashboards](docs/api.md).
 
 ### Performance
 

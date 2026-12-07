@@ -123,6 +123,9 @@ Auf einem Core vor 1.13 wird nichts angemeldet. Ein Dashboard mit `access.view` 
 | `db` (in der Oberfläche gepflegt) | ja |
 | `git`, `path` | nur wenn ein Admin es für diese Quelle ausdrücklich erlaubt hat; Standard: nein |
 
+Erlaubt wird es mit `"allow_group_mapping": true` in der Konfiguration der Quelle (`POST /sources`,
+`PUT /sources/{name}`). Für `db` ist es immer an und lässt sich nicht abschalten.
+
 Wirkt es nicht, wird die Rolle ohne Zuordnung angemeldet und ein Problem gemeldet. Grund: Wer in ein Git-Repo
 pushen kann, soll nicht selbst bestimmen, welche Gruppen eine Rolle bekommen. Der Core ordnet eine Rolle einer
 Gruppe nur **einmal** zu; entfernt ein Admin sie danach, bleibt sie entfernt.

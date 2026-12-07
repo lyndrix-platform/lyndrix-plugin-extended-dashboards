@@ -45,6 +45,10 @@ anlegen und löschen).
   einem frischen Verzeichnis. Das alte bleibt liegen, bis es jemand entfernt.
 - Der Abruf läuft alle `interval_minutes` und auf Knopfdruck („Jetzt abrufen“).
 
+`git` und `path` kennen zusätzlich `"allow_group_mapping": true|false` (Standard `false`): ob `auto_map_groups`
+aus einer `access.yaml` dieser Quelle wirkt (siehe [Rechte je Dashboard](rechte.md#automatische-gruppenzuordnung-auto_map_groups)).
+Ändern meldet die Rechte sofort neu an.
+
 ## Zugangsdaten für Git
 
 Token (`https`) und SSH-Schlüssel (PEM, `ssh`) liegen **nur in Vault**, im Geheimnis des Plugins unter dem
