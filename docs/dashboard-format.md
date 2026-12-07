@@ -535,6 +535,10 @@ Text, sind sie `null`. Es werden alle Fehler gesammelt, höchstens 100 – danac
 `unknown_key`, `unknown_type`, `unknown_feature`, `enum`, `const`, `range`, `length`, `pattern`, `min_items`, `max_items`,
 `one_of`, `entity`, `duplicate`, `reference`, `forbidden`, `too_many_errors`.
 
+Eine **Warnung** (das Dokument bleibt gültig): `card_pack_missing`. Eine Karte, deren Typ ein Karten-Paket mitbrachte,
+das gerade nicht verfügbar ist (siehe `card-contract.md`), wird weggelassen; der Rest des Dashboards wird ausgeliefert.
+Ein Typ, den es nirgends je gab, bleibt der Fehler `unknown_type`.
+
 ### Was das Laden ablehnt
 
 Das YAML wird sicher gelesen: keine Anker, Aliase und Merge-Keys (`<<`), keine Anwendungs-Tags (`!!python/…`,

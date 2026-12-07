@@ -193,13 +193,13 @@ def test_unchanged_documents_are_validated_once(sources, monkeypatch):
     from app.logic import catalog as catalog_module
 
     count = {"n": 0}
-    real = catalog_module.validate_text
+    real = catalog_module.validate_full
 
     def counting(*args, **kwargs):
         count["n"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(catalog_module, "validate_text", counting)
+    monkeypatch.setattr(catalog_module, "validate_full", counting)
 
     async def scenario():
         catalog = Catalog(REGISTRY)

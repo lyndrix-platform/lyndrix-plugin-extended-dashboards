@@ -47,9 +47,9 @@ def test_common_card_keys_are_documented():
 
 def test_error_codes_in_the_docs_are_the_codes_in_use():
     listed = set(re.findall(r"`([a-z_]+)`", DOC.split("Codes: ", 1)[1].split("###", 1)[0]))
-    # permission_undeclared is a warning and is documented with access.yaml
-    assert listed | {"permission_undeclared"} == ISSUE_CODES
-    assert "`permission_undeclared`" in DOC
+    # the two warnings are documented next to what they are about (access.yaml, card packages)
+    assert listed | {"permission_undeclared", "card_pack_missing"} == ISSUE_CODES
+    assert "`permission_undeclared`" in DOC and "`card_pack_missing`" in DOC
 
 
 def test_every_code_the_validators_pass_is_a_known_code():

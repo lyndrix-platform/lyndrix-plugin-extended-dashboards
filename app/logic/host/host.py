@@ -40,6 +40,8 @@ from ..access import (
     reserved_from_manifest,
 )
 from ..card_data import CheckTarget, PipelineProject, empty_checks, run_checks, run_pipeline
+from ..cardpacks import CardPackRuntime
+from ..cardpacks.limits import MEMORY_KEY as CARD_MEMORY_KEY
 from ..catalog import Catalog, DashboardEntry, Snapshot
 from ..connectors import ConnectorRuntime, Session, user_groups
 from ..connectors.demo import DemoConnector
@@ -63,6 +65,7 @@ PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 RECHECK_SECONDS = 60.0
 #: Card types whose data the host fetches itself, with the cache lifetime.
 CARD_DATA_TTL = {"checks": ADMIN_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
+EMPTY_CARD_PACKS = {"active": 0, "leaving": 0, "missing": 0, "refused": 0, "types": 0}
 DASHBOARD_ROUTE = "/apps/lyndrix-plugin-extended_dashboards/dashboards"
 
 
@@ -185,10 +188,19 @@ def nav_entries(snapshot: Snapshot) -> list[dict[str, Any]]:
 
 
 class DashboardHost:
-    def __init__(self, catalog: Catalog, *, manifest: Any = None, recheck_seconds: float = RECHECK_SECONDS) -> None:
+    def __init__(
+        self,
+        catalog: Catalog,
+        *,
+        manifest: Any = None,
+        recheck_seconds: float = RECHECK_SECONDS,
+        card_pack_options: Mapping[str, Any] | None = None,
+    ) -> None:
         self.ctx: Any = None
         self.catalog = catalog
         self.runtime: ConnectorRuntime | None = None
+        self.cardpacks: CardPackRuntime | None = None
+        self._cardpack_options = dict(card_pack_options or {})  # tests: plugin_check, clock, grace, ...
         self.demo: DemoConnector | None = None
         self.settings = HostSettings()
         self.tickets = TicketSigner()
@@ -231,6 +243,17 @@ class DashboardHost:
             return
         self.runtime = ConnectorRuntime(self.ctx, log=logging.getLogger("Plugin:ExtendedDashboards:connectors"))
         self.runtime.start()
+        options: dict[str, Any] = {
+            # The memory of card types lives in the plugin's key/value table, shared by every instance.
+            "memory_load": lambda: repository.get_meta(CARD_MEMORY_KEY),
+            "memory_save": lambda text: repository.set_meta(CARD_MEMORY_KEY, text),
+            "spawn": lambda coro: self._spawn(coro, "extended_dashboards:card_memory"),
+            **self._cardpack_options,
+        }
+        self.cardpacks = CardPackRuntime(
+            self.ctx, self.catalog, log=logging.getLogger("Plugin:ExtendedDashboards:cardpacks"), **options
+        )
+        self.cardpacks.start()  # asks the card packages to announce (dash:cards_discover)
         self._started = True
         self._unsubscribe = self.catalog.subscribe(lambda _snapshot: self.request_sync())
         await self.apply_settings()
@@ -250,6 +273,9 @@ class DashboardHost:
             self.release(stream)
         if self.runtime is not None:
             self.runtime.stop()  # empty wants while the connectors still listen
+        if self.cardpacks is not None:
+            self.cardpacks.stop()  # forgets the packages: a reloaded host starts empty and asks again
+            self.cardpacks = None
         if self.demo is not None:
             if self.demo.running:
                 self.demo.stop()
@@ -548,6 +574,16 @@ class DashboardHost:
         status, details = self.runtime.health()
         return status, {"connectors": details, "streams": len(self.book)}
 
+    async def load_card_memory(self) -> bool:
+        """Read the remembered card types now (the database is ready): call it before the first
+        catalog build, so a package type that nobody has announced yet is already "missing" and
+        not "unknown". A no-op when it was read; ``False`` while the host or the database is not up."""
+        return False if self.cardpacks is None else await self.cardpacks.load_memory()
+
+    def card_packs(self) -> list[dict[str, Any]]:
+        """Registered card packages and refused announcements (``GET /cards`` → ``packs``)."""
+        return [] if self.cardpacks is None else self.cardpacks.view()
+
     def status_view(self, *, manage: bool) -> dict[str, Any]:
         """For ``/status``. Problem texts name dashboards and permissions, so
         they are for managers only; readers get the count."""
@@ -574,6 +610,7 @@ class DashboardHost:
                 "demo_connector": self.settings.demo_connector,
                 "connectors": connectors,
                 "registration": registration,
+                "card_packs": self.cardpacks.summary() if self.cardpacks is not None else EMPTY_CARD_PACKS,
                 "nav_entries": None if self.nav is None else len(self.nav),
             }
         }

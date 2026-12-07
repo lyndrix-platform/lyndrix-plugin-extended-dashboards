@@ -286,7 +286,15 @@ Dokumentversion holt sofort neu. `fetched_at` ist der Zeitpunkt der Prüfung, ni
 
 - `GET /connectors` – je Konnektor Name, Version, Zustand, Fähigkeiten und der **eigene** aufgelöste Zugang als
   `{"label", "scope"}` mit Zugangsstatus. Keine Zugangs-IDs, keine Zugänge anderer Benutzer.
-- `GET /cards` – `{"cards": [{type, title, description, schema, attributes}], "features": [ … ]}`.
+- `GET /cards` – `{"cards": [{type, title, description, schema, attributes, plugin, control}], "features": [ … ],
+  "packs": [{plugin, version, types, state, problems}]}`. `plugin` ist `null` bei eingebauten Karten, sonst die ID des
+  Karten-Pakets (`lyndrix.card.<name>`), dessen Bundle der Browser lädt; `control` sagt, ob das Schema irgendwo das
+  Schalten erlaubt (`x-entity` mit `control`). `packs` führt die angemeldeten Pakete (`state` `active` oder
+  `leaving`, `types` sortiert), Pakete, die der Host kennt, die aber gerade nicht geladen sind (`state` `missing`,
+  `version` `null`, `types` die erinnerten Typnamen: „Paket X ist nicht geladen“), und Pakete, deren Anmeldung
+  abgelehnt wurde (`state` `refused`, `version` `null`, `plugin` `null` bei Nachrichten ohne gültige Plugin-ID);
+  `problems` sind `{code, message, types?}`, höchstens 5 je
+  Paket. Siehe `card-contract.md`.
 - `GET /access` (`config:manage`) – `{source, path, content, revision, content_hash, error, registration}`;
   `PUT /access` mit `{"text", "expected_revision"?, "expected_hash"?}` speichert wie `PUT /documents` (Prüfung,
   neue Revision, `409` bei veralteter Revision, `422 invalid_document` bei Fehlern). Danach meldet der Host Rechte
@@ -301,9 +309,13 @@ Unverändert, dazu:
   "running": true, "streams": 2, "demo_connector": false,
   "connectors": [{"connector": "ha", "name": "Home Assistant", "version": "1.0.0", "state": "available"}],
   "registration": {"supported": true, "status": "registered", "permissions": 4, "roles": 1, "problems": 0},
+  "card_packs": {"active": 1, "leaving": 0, "missing": 0, "refused": 0, "types": 2},
   "nav_entries": 1
 }
 ```
+
+`card_packs` zählt die Karten-Pakete dieser Instanz (`missing`: erinnert, aber nicht geladen; `refused`: Plugins, deren
+Anmeldung abgelehnt wurde und die weder angemeldet noch erinnert sind) und die Kartentypen der angemeldeten.
 
 Mit `config:manage` enthält `registration` zusätzlich `problem_list` (und `error`, falls die Anmeldung beim Core
 scheiterte). Auf einem Core ohne Anmeldung von Rechten ist `supported` `false`, `status` `unsupported`, und

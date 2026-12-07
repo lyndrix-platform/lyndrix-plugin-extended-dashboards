@@ -43,6 +43,7 @@ ISSUE_CODES = frozenset(
         "forbidden",
         "too_many_errors",
         "permission_undeclared",
+        "card_pack_missing",
     }
 )
 
