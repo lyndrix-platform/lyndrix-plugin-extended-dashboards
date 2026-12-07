@@ -420,6 +420,163 @@ def test_away_without_the_feature_is_404(api):
     assert (response.status_code, error_of(response)["code"]) == (404, "feature_not_configured")
 
 
+# ── Away: window check (H2e) ─────────────────────────────────────────────────
+
+WINDOW, DOOR = "binary_sensor.window_example", "binary_sensor.door_example"
+OPENINGS = f"""\
+  safety:
+    openings:
+      - {{entity: {WINDOW}, name: Fenster Test}}
+      - {{entity: {DOOR}}}
+"""
+
+
+def with_openings(api, *, check=None, openings=OPENINGS, top=""):
+    text = HOUSE.replace("features:\n", top + "features:\n" + openings, 1)
+    if check is not None:
+        text = text.replace("  away:\n", f"  away:\n    check_openings: {str(check).lower()}\n", 1)
+    store("house", text)
+
+    async def rebuild():
+        api.sources.catalog.request_rebuild()
+        await settle_host(api.host)
+
+    api.run(rebuild)
+
+
+def states_queries(api):
+    return [q for q in api.bus.topics("dash:query") if q["kind"] == "states"]
+
+
+def away(api, user="controller", **body):
+    return api.login(user).post("/dashboards/house/away", json=body or None)
+
+
+def test_away_all_closed_runs_without_any_stream(api):
+    with_openings(api)
+    api.host.demo.override_states({WINDOW: "off", DOOR: "off"})
+    assert len(api.host.runtime._sessions) == 0
+    response = away(api)
+    assert response.status_code == 200, response.text
+    assert response.json()["openings"] == [] and response.json()["ok"] is True
+    asked = states_queries(api)
+    assert len(asked) == 1, "one states query per connector/account"
+    assert asked[0]["params"] == {"entity_ids": [WINDOW, DOOR]} and asked[0]["user"] == "controller"
+    assert len(api.bus.topics("dash:call")) == 2
+    assert all(not want["entities"] for want in api.bus.topics("dash:want")), "no want for the check"
+
+
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        ({WINDOW: "on", DOOR: "off"}, [{"entity": f"demo/{WINDOW}", "name": "Fenster Test", "state": "open"}]),
+        (
+            {WINDOW: "off", DOOR: "unavailable"},
+            [{"entity": f"demo/{DOOR}", "state": "unknown"}],
+        ),
+        ({WINDOW: None, DOOR: "off"}, [{"entity": f"demo/{WINDOW}", "name": "Fenster Test", "state": "unknown"}]),
+        (
+            {WINDOW: "on", DOOR: "unknown"},
+            [
+                {"entity": f"demo/{WINDOW}", "name": "Fenster Test", "state": "open"},
+                {"entity": f"demo/{DOOR}", "state": "unknown"},
+            ],
+        ),
+    ],
+)
+def test_away_open_or_unknown_needs_confirmation_and_runs_nothing(api, override, expected):
+    with_openings(api)
+    api.host.demo.override_states(override)
+    response = away(api)
+    assert response.status_code == 409, response.text
+    error = error_of(response)
+    assert error["code"] == "confirmation_required" and error["openings"] == expected
+    assert api.bus.topics("dash:call") == [], "nothing ran"
+    assert away(api, confirmed=False).status_code == 409
+    assert api.bus.topics("dash:call") == []
+    confirmed = away(api, confirmed=True)
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["openings"] == expected and confirmed.json()["ok"] is True
+    assert [c["entity_id"] for c in api.bus.topics("dash:call")] == ["switch.coffee", "light.hall"]
+
+
+def test_away_with_the_connector_gone_counts_everything_unknown(api):
+    with_openings(api)
+    api.host.demo.stop()
+    api.run(api.bus.settle)
+    response = away(api)
+    assert response.status_code == 409
+    assert [(o["entity"], o["state"]) for o in error_of(response)["openings"]] == [
+        (f"demo/{WINDOW}", "unknown"),
+        (f"demo/{DOOR}", "unknown"),
+    ]
+    assert states_queries(api) == [] and api.bus.topics("dash:call") == []
+    body = away(api, confirmed=True).json()  # leaving is never blocked; the steps fail on their own
+    assert len(body["openings"]) == 2 and {s["error"]["code"] for s in body["steps"]} == {"connector_unavailable"}
+
+
+def test_away_without_the_state_capability_counts_everything_unknown(api):
+    class Stateless(DemoConnector):
+        def hello_payload(self):
+            payload = super().hello_payload()
+            payload["capabilities"] = [c for c in payload["capabilities"] if c != "state"]
+            return payload
+
+    with_openings(api)
+    api.host.demo.stop()
+
+    async def start():
+        demo = Stateless(api.ctx)
+        demo.start()
+        await api.bus.settle()
+        return demo
+
+    demo = api.run(start)
+    response = away(api)
+    assert response.status_code == 409 and {o["state"] for o in error_of(response)["openings"]} == {"unknown"}
+    assert states_queries(api) == [], "no states query to a connector without the capability"
+    demo.stop()
+
+
+def test_away_check_off_or_no_openings_sends_no_states_query(api):
+    response = away(api)  # house as stored: no safety feature
+    assert response.status_code == 200 and response.json()["openings"] == []
+    with_openings(api, check=False)
+    api.host.demo.override_states({WINDOW: "on", DOOR: "on"})
+    response = away(api)
+    assert response.status_code == 200 and response.json()["openings"] == []
+    assert states_queries(api) == []
+    assert len(api.bus.topics("dash:call")) == 4
+
+
+def test_away_rights_and_body_are_checked_before_any_query(api):
+    with_openings(api)
+    response = away(api, "viewer")
+    assert (response.status_code, error_of(response)["code"]) == (403, "feature_control_forbidden")
+    for body in ({"confirmed": True, "entity": "demo/light.kitchen"}, {"confirmed": "yes"}, {"steps": []}):
+        response = api.login("controller").post("/dashboards/house/away", json=body)
+        assert (response.status_code, error_of(response)["code"]) == (400, "invalid_body"), body
+    assert states_queries(api) == [] and api.bus.topics("dash:call") == []
+    for body in (None, {}, {"confirmed": False}):
+        api.host.demo.override_states({WINDOW: "off", DOOR: "off"})
+        assert api.login("controller").post("/dashboards/house/away", json=body).status_code == 200
+
+
+def test_away_personal_connector_without_an_account_is_unknown_not_an_error(api):
+    with_openings(api, top="connectors: {demo: {account: personal}}\n")
+    response = away(api)  # controller has no personal demo account
+    assert response.status_code == 409
+    assert {o["state"] for o in error_of(response)["openings"]} == {"unknown"}
+    assert states_queries(api) == []
+
+
+def test_states_is_not_reachable_over_http(api):
+    for user in ("viewer", "manager"):
+        response = query(api, user, "states", {"entity_ids": [f"demo/{WINDOW}"]})
+        assert (response.status_code, error_of(response)["code"]) == (422, "bad_query")
+    assert api.bus.topics("dash:query") == []
+
+
 # ── Without a stream on this instance (H2d) ──────────────────────────────────
 
 

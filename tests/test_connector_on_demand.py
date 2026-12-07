@@ -340,3 +340,40 @@ def test_twenty_actions_alternating_between_two_instances():
         assert bus_a.errors == [] and bus_b.errors == []
 
     run(scenario())
+
+
+def test_window_check_on_the_instance_without_any_stream():
+    """H2e: the stream lives on A, the away request lands on B. B has no
+    session and wants nothing, yet its ``states`` query connects on demand
+    and gets the states."""
+    from app.logic.host.openings import Opening, check_openings
+
+    async def scenario():
+        instances = []
+        for _ in range(2):
+            bus = MemoryBus()
+            rt = ConnectorRuntime(bus.context("host"), want_debounce=0.01, call_timeout=0.5)
+            demo = DemoConnector(bus.context("demo"), accounts=ACCOUNTS_ALL, clock=lambda: NOW, batch_interval=0.01)
+            rt.start()
+            demo.start()
+            await bus.settle()
+            instances.append((bus, rt, demo))
+        (bus_a, rt_a, _demo_a), (bus_b, rt_b, demo_b) = instances
+        ids = ["binary_sensor.window_example", "binary_sensor.door_example"]
+        reading = make_scope("bob", [], {"demo": ConnectorUse(frozenset(ids))})
+        sink = Sink()
+        session = rt_a.open_session(reading, sink)
+        await until(lambda: sink.frames)
+
+        demo_b.override_states({ids[0]: "on", ids[1]: "off"})
+        openings = [Opening(f"demo/{ids[0]}", "Fenster"), Opening(f"demo/{ids[1]}", None)]
+        report = await check_openings(rt_b, reading, openings)
+        assert report == [{"entity": f"demo/{ids[0]}", "name": "Fenster", "state": "open"}]
+        assert [q["kind"] for q in bus_b.topics(QUERY)] == ["states"]
+        assert bus_b.topics(WANT) == [], "instance B never had a stream"
+        assert rt_b.registry.status("demo", "house").phase == "connected"
+        assert bus_a.topics(QUERY) == []
+        rt_a.close_session(session)
+        assert bus_a.errors == [] and bus_b.errors == []
+
+    run(scenario())

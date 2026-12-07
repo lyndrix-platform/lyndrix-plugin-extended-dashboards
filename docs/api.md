@@ -25,7 +25,7 @@ Kurz:
 | `GET /dashboards/{id}/stream?ticket=` | Ticket | Live-Zustände einer Ansicht (Server-Sent Events) |
 | `POST /dashboards/{id}/action` | read + Schaltrecht des Dashboards | eine Entity schalten |
 | `POST /dashboards/{id}/query` | read (+ Bearbeiten für `registries`) | Verlauf, Kalender, Aufgaben, Bild, Register |
-| `POST /dashboards/{id}/away` | read + Schaltrecht für Features | die konfigurierten „Weg“-Schritte ausführen |
+| `POST /dashboards/{id}/away` | read + Schaltrecht für Features | die konfigurierten „Weg“-Schritte ausführen; prüft vorher offene Fenster (siehe „Weg-Modus“) |
 | `GET /dashboards/{id}/cards/{card_id}/data?view=` | read + Sichtrecht der Ansicht | Daten, die der Host für eine Karte `checks` oder `pipeline` selbst holt |
 | `GET /connectors` | read | Konnektoren und der eigene Zugang (nie Zugangs-IDs) |
 | `GET /cards` | read | Kartentypen und Features mit Schema |
@@ -161,7 +161,7 @@ Aktionen), dann im Konnektor-Host (Zugang, erklärte Aktion, Parameter, Bestäti
 | 403 | `control_forbidden` | kein Schaltrecht für dieses Dashboard / diese Ansicht |
 | 403 | `not_controllable`, `readonly`, `action_not_allowed` | die Konfiguration erlaubt es nicht |
 | 403 | `action_not_declared`, `no_access` | der Konnektor kennt die Aktion nicht; kein Zugang |
-| 409 | `confirmation_required` | die Entity verlangt Bestätigung – erneut mit `"confirmed": true` |
+| 409 | `confirmation_required` | die Entity verlangt Bestätigung – erneut mit `"confirmed": true`; bei `/away`: Fenster offen oder unbekannt (`error.openings`) |
 | 422 | `bad_parameter` | Parameter passen nicht zum Schema der Aktion |
 | 429 | `rate_limited` | mehr als `actions_per_minute` Aufrufe je Benutzer |
 | 503 | `not_connected` | der Konnektor konnte den Zugang nicht verbinden (Verbindungsgrenze erreicht, Dienst nicht erreichbar, Zugangsdaten abgelehnt – dann `detail: auth_failed`); später erneut versuchen |
@@ -187,7 +187,8 @@ Kontingent und bekommt danach `429` statt `403`/`404`. Gezählt wird je Benutzer
 {"kind": "history", "params": {"entity_id": "demo/sensor.power", "from": 0, "to": 3600}}
 ```
 
-- `kind` ist einer von `history`, `calendar`, `todo`, `image`, `registries`; alles andere ist `422 bad_query`.
+- `kind` ist einer von `history`, `calendar`, `todo`, `image`, `registries`; alles andere ist `422 bad_query` –
+  auch `states`, das nur der Host selbst sendet (Weg-Modus).
 - `params.entity_id` darf voll (`demo/sensor.power`) oder kurz (`sensor.power`) sein; kurz gilt `connector` aus
   dem Körper, sonst der Standard-Konnektor des Dashboards. Die Entity muss für den Aufrufer sichtbar sein.
 - `registries` (Bereiche, Geräte, Entities des Konnektors, für den Editor) nur mit Bearbeitungsrecht für das
@@ -201,17 +202,50 @@ Kontingent und bekommt danach `429` statt `403`/`404`. Gezählt wird je Benutzer
 
 ## Weg-Modus
 
-`POST /dashboards/{id}/away` ohne Körper (oder `{}`). Der Host führt die Schritte aus `features.away.steps` in
-ihrer Reihenfolge aus – Entities und Aktionen kommen **nur** aus der Konfiguration, der Browser bestimmt nichts.
-Ein fehlschlagender Schritt hält die anderen nicht auf.
+`POST /dashboards/{id}/away` mit leerem Körper, `{}` oder `{"confirmed": true|false}` – jedes andere Feld oder ein
+anderer Typ ist `400 invalid_body`. Der Host führt die Schritte aus `features.away.steps` in ihrer Reihenfolge aus –
+Entities und Aktionen kommen **nur** aus der Konfiguration, der Browser bestimmt nichts. Ein fehlschlagender
+Schritt hält die anderen nicht auf.
+
+Reihenfolge der Prüfungen: Ratenbegrenzung, Dashboard sichtbar, Schaltrecht für Features
+(`403 feature_control_forbidden`), Folge eingerichtet (sonst `404 feature_not_configured`). Danach die
+**Fensterprüfung**: Ist `features.away.check_openings` nicht `false` und nennt `features.safety.openings`
+Entities, fragt der Host deren Zustand beim Konnektor ab – eine Abfrage `states` je Konnektor und Zugang, alle
+gleichzeitig, mit den üblichen Wartezeiten (10 s verbunden, sonst 25 s). Kein offener Stream nötig.
+
+| Zustand beim Konnektor | Ergebnis |
+|---|---|
+| `on` | `open` |
+| `off` | `closed` (erscheint nicht in der Liste) |
+| alles andere: `unavailable`, `unknown`, Entity fehlt in der Antwort, Konnektor ohne Fähigkeit `state` oder nicht da, kein Zugang für dich, Abfrage abgelehnt oder Zeit abgelaufen | `unknown` |
+
+Gibt es offene oder unbekannte und der Körper trägt nicht `"confirmed": true`, antwortet der Host mit
+`409 confirmation_required` und führt **nichts** aus:
 
 ```json
-{"ok": true, "steps": [{"entity": "demo/switch.coffee", "action": "turn_off", "name": "Kaffee", "ok": true}]}
+{"error": {"code": "confirmation_required",
+           "message": "windows or doors are open or their state is unknown - confirm to leave anyway",
+           "openings": [{"entity": "demo/binary_sensor.window_example", "name": "Fenster Test", "state": "open"},
+                        {"entity": "demo/binary_sensor.door_example", "state": "unknown"}]}}
 ```
 
-Braucht das Schaltrecht für Features (`403 feature_control_forbidden`); ohne `away` im Dashboard
-`404 feature_not_configured`. Kein offener Stream nötig; ein Schritt, dessen Zugang nicht verbunden werden kann,
-steht mit `error.code: not_connected` in `steps`. Eine Prüfung offener Fenster wie beim Wand-Dashboard gibt es hier noch nicht.
+`openings` steht in der Reihenfolge der Konfiguration, `name` nur, wenn eingetragen. Zeig die Liste an und schick
+denselben Aufruf mit `{"confirmed": true}`, wenn der Benutzer trotzdem gehen will. Mit `confirmed: true`, wenn
+alles geschlossen ist, oder ohne Prüfung (`check_openings: false`, keine `safety.openings`) laufen die Schritte;
+die Antwort nennt dieselbe Liste in `openings` (`[]`, wenn nichts offen oder unbekannt war):
+
+```json
+{"ok": true,
+ "steps": [{"entity": "demo/switch.coffee", "action": "turn_off", "name": "Kaffee", "ok": true}],
+ "openings": [{"entity": "demo/binary_sensor.window_example", "name": "Fenster Test", "state": "open"}]}
+```
+
+`confirmed` bestätigt nur die Fenster; die Schritte selbst laufen immer bestätigt (der Druck auf den Knopf ist
+ihre Bestätigung). Den Zustand der Fenster zu lesen erlaubt das Recht, das Dashboard zu sehen (Feature-Entities);
+die Folge auszuführen weiter nur das Schaltrecht für Features. Eine gescheiterte Prüfung hält niemanden auf – sie
+erzwingt nur die Bestätigung. Der Browser darf weiter vorab aus dem Stream warnen; maßgeblich ist die Antwort
+des Hosts. Ein Schritt, dessen Zugang nicht verbunden werden kann, steht mit `error.code: not_connected` in
+`steps`.
 
 ## Kartendaten: `GET /dashboards/{id}/cards/{card_id}/data`
 
