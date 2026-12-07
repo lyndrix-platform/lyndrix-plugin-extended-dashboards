@@ -3,11 +3,13 @@
 //   ?legacy=1                      the old wall, untouched
 //   ?dashboard=<id>[&view=<id>]    a dashboard (add &kiosk=1 for no chrome, fullscreen)
 //   ?overview=1                    the list of dashboards
+//   ?manage=1[&tab=|&doc=|&new=1]  documents, sources and access (needs the manage right)
 //   (nothing)                      the list, or the dashboard itself when the caller sees exactly one
 import React from 'react'
 import PluginApp from '../PluginApp'
 import { installHostApi } from './hostApi'
 import { navigateSearch, needsList, patchSearch, resolveAddress, useSearch } from './location'
+import { ManagePage } from './manage/ManagePage'
 import { DashboardPage } from './pages/DashboardPage'
 import { Overview } from './pages/Overview'
 import { registerCard } from './registry'
@@ -28,6 +30,7 @@ export default function Root() {
   }, [address, search])
 
   if (address.kind === 'legacy') return <PluginApp />
+  if (address.kind === 'manage') return <ManagePage view={address.view} />
   if (address.kind === 'dashboard') return <DashboardPage key={address.id} id={address.id} viewParam={address.view} kiosk={address.kind === 'dashboard' && address.kiosk} />
   return <Overview list={address.kind === 'redirect' ? { phase: 'loading', items: null } : list} retry={retry} />
 }
