@@ -1,9 +1,5 @@
 // The built-in cards. One line per card type: add yours here.
 //
-//   import { weather } from './weather'
-//   …
-//   'weather': weather,
-//
 // A type missing here (and in a loaded card bundle) shows the "not available
 // yet" placeholder.
 import type { CardDefinition } from '../contract'
@@ -17,25 +13,21 @@ import { energy } from './energy'
 import { entities } from './entities'
 import { jarvis } from './jarvis'
 import { light } from './light'
+import { media } from './media'
 import { modeSelect } from './mode-select'
 import { notices } from './notices'
 import { people } from './people'
-import { room } from './room'
-import { sensor } from './sensor'
-import { weather } from './weather'
-import { media } from './media'
-import { quick } from './quick'
-import { sensor } from './sensor'
-import { vacuum } from './vacuum'
-
-export const builtinCards: Record<string, CardDefinition> = {
-  'all-lights': allLights,
 import { pipeline } from './pipeline'
+import { quick } from './quick'
+import { room } from './room'
 import { sensor } from './sensor'
 import { tasks } from './tasks'
 import { timer } from './timer'
+import { vacuum } from './vacuum'
+import { weather } from './weather'
 
 export const builtinCards: Record<string, CardDefinition> = {
+  'all-lights': allLights,
   calendar,
   checks,
   clock,
@@ -45,18 +37,16 @@ export const builtinCards: Record<string, CardDefinition> = {
   entities,
   jarvis,
   light,
+  media,
   'mode-select': modeSelect,
   notices,
   people,
-  room,
-  sensor,
-  weather,
-  media,
-  quick,
-  sensor,
-  vacuum,
   pipeline,
+  quick,
+  room,
   sensor,
   tasks,
   timer,
+  vacuum,
+  weather,
 }
