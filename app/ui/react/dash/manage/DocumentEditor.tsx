@@ -1,0 +1,729 @@
+// One document in the editor: loading, validating while typing, saving with
+// every outcome handled, conflicts, revisions and delete. Used for documents of
+// any source, for a new document (a draft) and for the access.yaml.
+import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { dashApi } from '../api'
+import { navigateSearch, setNavigationGuard } from '../location'
+import type { DocBody, DocIssue, SaveBody, SourceItem, ValidateBody } from '../types'
+import { showToast } from '../uiState'
+import { changedBlock } from './diff'
+import { toApiError, useNow, useRemote } from './hooks'
+import { IssuesPanel } from './IssuesPanel'
+import { readIssues } from './issues'
+import { MIcon } from './icons'
+import { formatBytes } from './relTime'
+import { RevisionsPanel } from './RevisionsPanel'
+import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey } from './ui'
+import { YamlEditor } from './YamlEditor'
+import type { YamlEditorHandle } from './YamlEditor'
+
+const MAX_BYTES = 128 * 1024
+const VALIDATE_DELAY = 400
+
+interface Base {
+  text: string
+  revision: number
+  hash: string | null
+  updatedAt: number | null
+  updatedBy: string
+}
+
+type SaveFailure =
+  | { kind: 'invalid' }
+  | { kind: 'readonly' }
+  | { kind: 'forbidden' }
+  | { kind: 'network' }
+  | { kind: 'starting' }
+  | { kind: 'gone' }
+  | { kind: 'write'; message: string; detail?: string }
+  | { kind: 'other'; message: string; code: string }
+
+interface Conflict {
+  loading: boolean
+  /** the server's current document; null when it could not be read or is gone */
+  server: DocBody | null
+  gone: boolean
+  /** the user chose to keep their text and look at the server's */
+  compare: boolean
+}
+
+interface Check {
+  forText: string
+  issues: DocIssue[]
+  summary: ValidateBody['summary']
+}
+
+const baseOf = (doc: DocBody): Base => ({ text: doc.content, revision: doc.revision, hash: doc.content_hash, updatedAt: doc.updated_at, updatedBy: doc.updated_by })
+
+export interface DocumentEditorProps {
+  source: string
+  path: string
+  kind: 'dashboard' | 'access'
+  /** reads the stored document (also used to refresh it after a save); omitted for a draft */
+  load?: (signal?: AbortSignal) => Promise<DocBody>
+  save: (text: string, expectedRevision: number) => Promise<SaveBody>
+  /** a document that is not stored yet, starting from this text */
+  draft?: string
+  /** extra panels above the problems panel (the access tab's registration) */
+  aside?: React.ReactNode
+  /** after a successful save of a draft the address of the stored document is opened */
+  onCreated?: () => void
+  onSaved?: () => void
+  /** given: the editor offers "delete"; called after the document is gone */
+  onDeleted?: () => void
+  back?: React.ReactNode
+  /** hide the title row's path (the access tab has its own heading) */
+  compactTitle?: boolean
+}
+
+export function DocumentEditor(props: DocumentEditorProps) {
+  const { t } = useTranslation('extended_dashboards')
+  const { load, draft, source, path, kind } = props
+  const key = `${source}/${path}/${draft !== undefined ? 'draft' : 'stored'}`
+  const remote = useRemote<DocBody>((signal) => (load ? load(signal) : Promise.reject(new Error('draft'))), draft !== undefined ? `draft:${key}` : key)
+  const [adopted, setAdopted] = React.useState<{ doc: DocBody; epoch: number } | null>(null)
+
+  if (draft !== undefined) {
+    const doc: DocBody = {
+      source, path, kind, dashboard_id: null, content: draft, revision: 0, content_hash: null, error: null, error_at: null,
+      updated_at: null, updated_by: '', writable: true, editable: true, has_history: false,
+    }
+    return <Session key={key} {...props} initial={doc} isDraft epochDoc={doc} adopt={() => undefined} />
+  }
+  const doc = adopted?.doc ?? remote.data
+  if (!doc) {
+    if (remote.error?.status === 404) {
+      return (
+        <StateBlock icon="description" title={t('dash.manage.editor.missing_title')}>
+          <p>{t('dash.manage.editor.missing_body', { path, source })}</p>
+          <div className="ed-mg-actions ed-mg-actions--center">
+            <ViewLink view={{ page: 'tab', tab: 'documents' }} className="lx-btn lx-btn--primary ed-btn">{t('dash.manage.editor.to_documents')}</ViewLink>
+          </div>
+        </StateBlock>
+      )
+    }
+    if (remote.error) {
+      return (
+        <LoadError
+          error={remote.error}
+          starting={remote.starting}
+          onRetry={remote.reload}
+          back={remote.error.status === 404 ? undefined : props.back}
+        />
+      )
+    }
+    return <EditorSkeleton />
+  }
+  return <Session key={`${key}#${adopted?.epoch ?? 0}`} {...props} initial={doc} epochDoc={doc} adopt={(next) => setAdopted({ doc: next, epoch: (adopted?.epoch ?? 0) + 1 })} />
+}
+
+function EditorSkeleton() {
+  return (
+    <div className="ed-mg-skel" aria-hidden="true">
+      <div className="ed-skel__bar" />
+      <div className="ed-mg-edgrid">
+        <div className="ed-skel__card ed-mg-skel__editor" />
+        <div className="ed-skel__card ed-mg-skel__side" />
+      </div>
+    </div>
+  )
+}
+
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length
+
+interface SessionProps extends DocumentEditorProps {
+  initial: DocBody
+  epochDoc: DocBody
+  isDraft?: boolean
+  /** start over with this server document (after "load current" or a restore) */
+  adopt: (doc: DocBody) => void
+}
+
+function Session(props: SessionProps) {
+  const { t, i18n } = useTranslation('extended_dashboards')
+  const { source, path, kind, load, save, isDraft, initial, adopt, aside, onSaved, onDeleted, onCreated, back, compactTitle } = props
+  useNow()
+
+  const [text, setText] = React.useState(initial.content)
+  const [base, setBase] = React.useState<Base>(() => baseOf(initial))
+  const [meta, setMeta] = React.useState({ writable: initial.writable, editable: initial.editable, hasHistory: initial.has_history, dashboardId: initial.dashboard_id })
+  const [saving, setSaving] = React.useState(false)
+  const [failure, setFailure] = React.useState<SaveFailure | null>(null)
+  const [refused, setRefused] = React.useState<{ forText: string; issues: DocIssue[] } | null>(null)
+  const [conflict, setConflict] = React.useState<Conflict | null>(null)
+  const [viewing, setViewing] = React.useState<{ revision: number; text: string; by: string; at: number | null } | null>(null)
+  const [loadingView, setLoadingView] = React.useState<number | null>(null)
+  const [restoring, setRestoring] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
+  const editor = React.useRef<YamlEditorHandle>(null)
+  const mounted = React.useRef(true)
+  React.useEffect(() => () => { mounted.current = false }, [])
+
+  const dirty = text !== base.text
+  const dirtyRef = React.useRef(dirty)
+  dirtyRef.current = dirty
+  const locked = !meta.writable || !meta.editable
+
+  // ── The source (type, why it is read-only): optional, never blocks ──
+  const sources = useRemote<SourceItem[]>(async (signal) => (await dashApi.sources(signal)).sources, 'sources')
+  const sourceInfo = sources.data?.find((s) => s.name === source) ?? null
+
+  // ── Validation: 400 ms after the last keystroke, stale requests cancelled ──
+  const [check, setCheck] = React.useState<Check | null>(null)
+  const [checking, setChecking] = React.useState(true)
+  const [unreachable, setUnreachable] = React.useState(false)
+  const [recheck, setRecheck] = React.useState(0)
+  const first = React.useRef(true)
+  React.useEffect(() => {
+    if (!meta.editable) {
+      setChecking(false)
+      return
+    }
+    setChecking(true)
+    const controller = new AbortController()
+    const delay = first.current ? 0 : VALIDATE_DELAY
+    first.current = false
+    const timer = setTimeout(() => {
+      dashApi.validate({ text, path, source }, controller.signal).then(
+        (res) => {
+          if (controller.signal.aborted) return
+          setCheck({ forText: text, issues: readIssues(res.issues), summary: res.summary ?? {} })
+          setUnreachable(false)
+          setChecking(false)
+        },
+        (err) => {
+          if (controller.signal.aborted) return
+          const e = toApiError(err)
+          setUnreachable(true)
+          setChecking(false)
+          if (e.status === 403) setFailure({ kind: 'forbidden' })
+        },
+      )
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [text, path, source, meta.editable, recheck])
+
+  const currentCheck = check?.forText === text
+  const shownIssues: DocIssue[] = currentCheck ? check.issues : refused && refused.forText === text ? refused.issues : check?.issues ?? refused?.issues ?? []
+  const errorCount = currentCheck ? check.issues.filter((i) => !(i.severity === 'warning' || i.level === 'warning')).length : 0
+  const phase: 'idle' | 'pending' | 'done' | 'unreachable' = unreachable && !currentCheck ? 'unreachable' : checking || !currentCheck ? 'pending' : 'done'
+
+  // ── Leaving with unsaved changes ──
+  const ownSearch = React.useRef(window.location.search)
+  const asking = React.useRef(false)
+  React.useEffect(() => {
+    const release = setNavigationGuard((next, origin) => {
+      if (!dirtyRef.current || next === ownSearch.current) return false
+      // A back/forward press already changed the address: put it back until the user has answered.
+      if (origin === 'pop') window.history.pushState(window.history.state, '', `${window.location.pathname}${ownSearch.current}${window.location.hash}`)
+      if (!asking.current) {
+        asking.current = true
+        void confirmAction({
+          title: t('dash.manage.leave.title'),
+          body: <p>{t('dash.manage.leave.body', { path })}</p>,
+          confirm: t('dash.manage.leave.yes'),
+          cancel: t('dash.manage.leave.no'),
+          danger: true,
+        }).then((ok) => {
+          asking.current = false
+          if (ok) {
+            dirtyRef.current = false
+            navigateSearch(next, origin === 'replace' ? 'replace' : 'push', true)
+          }
+        })
+      }
+      return true
+    })
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      release()
+      window.removeEventListener('beforeunload', onUnload)
+    }
+  }, [path, t])
+
+  // ── Revisions ──
+  const revisions = useRemote(
+    async (signal) => (meta.hasHistory && !isDraft ? dashApi.revisions(source, path, signal) : []),
+    `rev/${source}/${path}/${meta.hasHistory}`,
+  )
+
+  const refreshMeta = React.useCallback(async (keepText: string) => {
+    if (!load) return
+    try {
+      const fresh = await load()
+      if (!mounted.current) return
+      setBase({ text: keepText, revision: fresh.revision, hash: fresh.content_hash, updatedAt: fresh.updated_at, updatedBy: fresh.updated_by })
+      setMeta((m) => ({ ...m, dashboardId: fresh.dashboard_id }))
+    } catch { /* the save went through; the numbers catch up with the next load */ }
+  }, [load])
+
+  // ── Conflict ──
+  const enterConflict = React.useCallback(async () => {
+    setConflict({ loading: true, server: null, gone: false, compare: false })
+    try {
+      if (!load) throw new Error('no loader')
+      const server = await load()
+      if (mounted.current) setConflict({ loading: false, server, gone: false, compare: false })
+    } catch (err) {
+      const e = toApiError(err)
+      if (mounted.current) setConflict({ loading: false, server: null, gone: e.status === 404, compare: false })
+    }
+  }, [load])
+
+  const failWith = React.useCallback((err: unknown, savedText: string) => {
+    const e = toApiError(err)
+    if (e.code === 'conflict' || e.status === 409) {
+      void enterConflict()
+      return
+    }
+    if (e.code === 'invalid_document') {
+      setRefused({ forText: savedText, issues: readIssues(e.issues) })
+      setFailure({ kind: 'invalid' })
+    } else if (e.code === 'read_only') {
+      setMeta((m) => ({ ...m, writable: false }))
+      setFailure({ kind: 'readonly' })
+    } else if (e.status === 403) setFailure({ kind: 'forbidden' })
+    else if (e.status === 0) setFailure({ kind: 'network' })
+    else if (e.code === 'not_ready') setFailure({ kind: 'starting' })
+    else if (e.status === 404) setFailure({ kind: 'gone' })
+    else if (e.code === 'write_failed') setFailure({ kind: 'write', message: e.message, detail: typeof e.detail === 'string' ? e.detail : undefined })
+    else setFailure({ kind: 'other', message: e.message, code: e.code })
+  }, [enterConflict])
+
+  // ── Save ──
+  const blockedByErrors = currentCheck && errorCount > 0
+  const size = React.useMemo(() => utf8Length(text), [text])
+  const tooBig = size > MAX_BYTES
+  const needsConflictChoice = conflict !== null && !conflict.compare && !conflict.gone
+  const canSave = !locked && !saving && !restoring && !deleting && (isDraft || dirty || conflict?.gone === true) && !needsConflictChoice && !blockedByErrors && !tooBig && !viewing
+
+  const doSave = React.useCallback(async () => {
+    if (saving) return
+    if (conflict?.compare && conflict.server) {
+      const ok = await confirmAction({
+        title: t('dash.manage.save.overwrite_title'),
+        body: <p>{t('dash.manage.save.overwrite_body', { n: conflict.server.revision, by: conflict.server.updated_by || '–' })}</p>,
+        confirm: t('dash.manage.save.overwrite_yes'),
+        danger: true,
+      })
+      if (!ok) return
+    }
+    const savedText = text
+    const expected = conflict?.gone ? 0 : base.revision
+    setSaving(true)
+    setFailure(null)
+    try {
+      const res = await save(savedText, expected)
+      if (!mounted.current) return
+      setRefused(null)
+      setConflict(null)
+      showToast({ tone: 'ok', text: res.status === 'unchanged' ? t('dash.manage.save.unchanged') : t('dash.manage.save.saved', { path }) })
+      setBase((b) => ({ ...b, text: savedText, revision: res.revision ?? b.revision, hash: res.content_hash ?? b.hash }))
+      void refreshMeta(savedText)
+      revisions.reload()
+      onSaved?.()
+      if (isDraft) {
+        dirtyRef.current = false
+        onCreated?.()
+      }
+    } catch (err) {
+      if (mounted.current) failWith(err, savedText)
+    } finally {
+      if (mounted.current) setSaving(false)
+    }
+  }, [saving, conflict, text, base.revision, save, path, t, refreshMeta, revisions, onSaved, isDraft, onCreated, failWith])
+  const saveRef = React.useRef(doSave)
+  saveRef.current = doSave
+
+  // ── Actions ──
+  const loadCurrent = async () => {
+    const server = conflict?.server
+    if (!server) return
+    if (dirty && !(await confirmAction({
+      title: t('dash.manage.conflict.discard_title'),
+      body: <p>{t('dash.manage.conflict.discard_body', { path })}</p>,
+      confirm: t('dash.manage.conflict.discard_yes'),
+      danger: true,
+    }))) return
+    dirtyRef.current = false
+    adopt(server)
+  }
+
+  const keepMine = () => {
+    const server = conflict?.server
+    if (!server) return
+    setBase(baseOf(server))
+    setConflict({ ...conflict, compare: true })
+    setFailure(null)
+  }
+
+  const view = async (revision: number) => {
+    if (viewing?.revision === revision) {
+      setViewing(null)
+      return
+    }
+    setLoadingView(revision)
+    try {
+      const body = await dashApi.revision(source, path, revision)
+      if (mounted.current) setViewing({ revision, text: body.content, by: body.updated_by, at: body.updated_at })
+    } catch (err) {
+      showToast({ tone: 'error', key: errorKey(toApiError(err)) })
+    } finally {
+      if (mounted.current) setLoadingView(null)
+    }
+  }
+
+  const restore = async (revision: number) => {
+    const row = revisions.data?.find((r) => r.revision === revision)
+    const ok = await confirmAction({
+      title: t('dash.manage.revisions.restore_title', { n: revision }),
+      body: (
+        <>
+          <p>{t('dash.manage.revisions.restore_body', { n: revision, path })}</p>
+          {dirty && <p>{t('dash.manage.revisions.restore_dirty')}</p>}
+          {row && <p className="ed-mg-quiet">{t('dash.manage.revisions.restore_note')}</p>}
+        </>
+      ),
+      confirm: t('dash.manage.revisions.restore_yes'),
+    })
+    if (!ok) return
+    setRestoring(true)
+    setFailure(null)
+    try {
+      await dashApi.restoreRevision(source, path, revision, base.revision)
+      if (!mounted.current || !load) return
+      showToast({ tone: 'ok', text: t('dash.manage.revisions.restored', { n: revision }) })
+      dirtyRef.current = false
+      adopt(await load())
+    } catch (err) {
+      if (mounted.current) failWith(err, text)
+    } finally {
+      if (mounted.current) setRestoring(false)
+    }
+  }
+
+  const remove = async () => {
+    const detail = sourceInfo?.type === 'git' ? 'dash.manage.delete.body_git' : sourceInfo?.type === 'path' ? 'dash.manage.delete.body_path' : 'dash.manage.delete.body_db'
+    const ok = await confirmAction({
+      title: t('dash.manage.delete.title', { path }),
+      body: (
+        <>
+          <p>{t('dash.manage.delete.body', { path, source })}</p>
+          <p>{t(detail)}</p>
+        </>
+      ),
+      confirm: t('dash.manage.delete.yes'),
+      danger: true,
+    })
+    if (!ok) return
+    setDeleting(true)
+    setFailure(null)
+    try {
+      await dashApi.deleteDocument(source, path, base.revision)
+      showToast({ tone: 'ok', text: t('dash.manage.delete.done', { path }) })
+      dirtyRef.current = false
+      onDeleted?.()
+    } catch (err) {
+      if (mounted.current) failWith(err, text)
+    } finally {
+      if (mounted.current) setDeleting(false)
+    }
+  }
+
+  const jump = (issue: DocIssue) => {
+    if (viewing) setViewing(null)
+    // After the view switched back the editor is mounted again.
+    window.requestAnimationFrame(() => editor.current?.goto(issue.line ?? 1, issue.column))
+  }
+
+  // ── Derived display ──
+  const sourceError = initial.error && initial.error.length > 0 ? readIssues(initial.error) : []
+  const diff = conflict?.compare && conflict.server ? changedBlock(text, conflict.server.content) : null
+  const showCompare = !!(conflict?.compare && conflict.server)
+  const stateBadge = isDraft ? (
+    <span className="ed-mg-badge ed-mg-badge--new">{t('dash.manage.editor.state_new')}</span>
+  ) : dirty ? (
+    <span className="ed-mg-badge ed-mg-badge--dirty"><span className="ed-mg-dot" aria-hidden="true" />{t('dash.manage.editor.state_dirty')}</span>
+  ) : (
+    <span className="ed-mg-badge ed-mg-badge--ok"><MIcon name="check" size={13} />{t('dash.manage.editor.state_saved', { n: base.revision })}</span>
+  )
+
+  const saveLabel = saving ? t('dash.manage.save.saving') : conflict?.compare ? t('dash.manage.save.overwrite') : isDraft ? t('dash.manage.save.create') : t('dash.manage.save.save')
+  const whySaveBlocked =
+    locked ? null
+    : blockedByErrors ? t('dash.manage.save.blocked_errors', { count: errorCount })
+    : tooBig ? t('dash.manage.save.blocked_size')
+    : needsConflictChoice ? t('dash.manage.save.blocked_conflict')
+    : viewing ? t('dash.manage.save.blocked_viewing')
+    : !isDraft && !dirty ? t('dash.manage.save.blocked_clean')
+    : null
+
+  return (
+    <div className="ed-mg-editorpage">
+      {!compactTitle && (
+        <header className="ed-mg-edhead">
+          <div className="ed-mg-edhead__top">
+            {back}
+            <h1 className="ed-mg-edhead__title ed-mono" title={`${source}/${path}`}>{path}</h1>
+            <span className="ed-mg-badge ed-mg-badge--source">
+              <MIcon name={sourceInfo?.type === 'git' ? 'git' : sourceInfo?.type === 'path' ? 'folder' : 'database'} size={13} />
+              {source}
+            </span>
+            <span className="ed-mg-badge">{t(kind === 'access' ? 'dash.manage.kind.access' : 'dash.manage.kind.dashboard')}</span>
+            {stateBadge}
+          </div>
+          <p className="ed-mg-quiet">
+            {isDraft ? t('dash.manage.editor.draft_note', { source }) : (
+              <>
+                {t('dash.manage.editor.changed')} <Time at={base.updatedAt} />
+                {base.updatedBy ? ` · ${base.updatedBy}` : ''}
+              </>
+            )}
+          </p>
+        </header>
+      )}
+      {compactTitle && <div className="ed-mg-edhead__state">{stateBadge}<span className="ed-mg-quiet">{!isDraft && base.updatedAt ? <>{t('dash.manage.editor.changed')} <Time at={base.updatedAt} />{base.updatedBy ? ` · ${base.updatedBy}` : ''}</> : null}</span></div>}
+
+      <div className="ed-mg-banners">
+        {!meta.editable && (
+          <Banner tone="info" icon="lock" title={t('dash.manage.banner.not_editable_title')}>{t('dash.manage.banner.not_editable')}</Banner>
+        )}
+        {meta.editable && !meta.writable && (
+          <Banner tone="info" icon="lock" title={t('dash.manage.banner.readonly_title')}>
+            <p>{t('dash.manage.banner.readonly', { source })}</p>
+            {sourceInfo?.last_error?.startsWith('write check:') && <p className="ed-mg-quiet ed-mg-reason">{sourceInfo.last_error.replace(/^write check:\s*/, '')}</p>}
+            <p><ViewLink view={{ page: 'tab', tab: 'sources' }} className="ed-mg-link">{t('dash.manage.banner.readonly_next')}</ViewLink></p>
+          </Banner>
+        )}
+        {sourceError.length > 0 && (
+          <Banner tone="warn" icon="warning" title={t('dash.manage.banner.rejected_title', { count: sourceError.length })}>
+            <p>{initial.revision > 0 ? t('dash.manage.banner.rejected_served', { n: initial.revision }) : t('dash.manage.banner.rejected_never')}</p>
+            <p className="ed-mg-quiet">{t('dash.manage.banner.rejected_lines')}</p>
+            <details className="ed-mg-details">
+              <summary>{t('dash.manage.banner.rejected_show')}</summary>
+              <ul className="ed-mg-plain">
+                {sourceError.slice(0, 20).map((issue, i) => (
+                  <li key={i}>{issue.line != null ? `${issue.line}:${issue.column ?? 1} ` : ''}{issue.message}</li>
+                ))}
+              </ul>
+            </details>
+          </Banner>
+        )}
+        {conflict && <ConflictBanner conflict={conflict} onLoad={() => void loadCurrent()} onKeep={keepMine} />}
+        {failure && failure.kind !== 'invalid' && (
+          <FailureBanner failure={failure} onRetry={() => void saveRef.current()} onDismiss={() => setFailure(null)} />
+        )}
+        {failure?.kind === 'invalid' && (
+          <Banner tone="error" icon="error" title={t('dash.manage.banner.invalid_title')}>
+            <p>{t('dash.manage.banner.invalid_body')}</p>
+          </Banner>
+        )}
+      </div>
+
+      <div className="ed-mg-edgrid">
+        <div className="ed-mg-edmain">
+          {viewing && (
+            <div className="ed-mg-viewing" role="status">
+              <MIcon name="preview" size={16} />
+              <span>{t('dash.manage.revisions.viewing', { n: viewing.revision, by: viewing.by || '–' })}</span>
+              <button type="button" className="lx-btn lx-btn--ghost lx-btn--sm ed-btn" onClick={() => setViewing(null)}>{t('dash.manage.revisions.back_to_mine')}</button>
+              {!locked && viewing.revision !== base.revision && (
+                <BusyButton className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" icon="restore" busy={restoring} onClick={() => void restore(viewing.revision)}>
+                  {t('dash.manage.revisions.restore')}
+                </BusyButton>
+              )}
+            </div>
+          )}
+          <div className={`ed-mg-panes${showCompare ? ' ed-mg-panes--two' : ''}`}>
+            <div className="ed-mg-pane">
+              {showCompare && <h2 className="ed-mg-pane__h">{t('dash.manage.conflict.mine')}</h2>}
+              {viewing ? (
+                <YamlEditor value={viewing.text} readOnly label={t('dash.manage.editor.label_revision', { n: viewing.revision })} />
+              ) : (
+                <YamlEditor
+                  ref={editor}
+                  value={text}
+                  onChange={(next) => {
+                    setText(next)
+                    if (failure?.kind === 'invalid') setFailure(null)
+                  }}
+                  readOnly={locked || saving}
+                  label={t('dash.manage.editor.label', { path })}
+                  issues={shownIssues}
+                  bands={diff?.a ? [diff.a] : []}
+                  onSave={() => void saveRef.current()}
+                  describedBy="ed-mg-keys"
+                />
+              )}
+            </div>
+            {showCompare && conflict?.server && (
+              <div className="ed-mg-pane">
+                <h2 className="ed-mg-pane__h">{t('dash.manage.conflict.theirs', { n: conflict.server.revision })}</h2>
+                <YamlEditor value={conflict.server.content} readOnly label={t('dash.manage.conflict.theirs_label', { n: conflict.server.revision })} bands={diff?.b ? [diff.b] : []} />
+              </div>
+            )}
+          </div>
+          <div className="ed-mg-bar">
+            <p className="ed-mg-keys" id="ed-mg-keys">
+              <span>{t('dash.manage.editor.hint_indent', { indent: 'Strg+]', outdent: 'Strg+[' })}</span>
+              <span>{t('dash.manage.editor.hint_save', { key: 'Strg+S' })}</span>
+              <span>{t('dash.manage.editor.hint_tab')}</span>
+            </p>
+            <p className={`ed-mg-size ed-num${tooBig ? ' ed-mg-size--bad' : ''}`} title={t('dash.manage.editor.size_title', { max: formatBytes(MAX_BYTES, i18n.language) })}>
+              {formatBytes(size, i18n.language)} / {formatBytes(MAX_BYTES, i18n.language)}
+            </p>
+          </div>
+          <div className="ed-mg-actions">
+            {onDeleted && !isDraft && !locked && (
+              <BusyButton className="lx-btn lx-btn--ghost ed-btn ed-mg-danger" icon="delete" busy={deleting} disabled={saving || restoring} onClick={() => void remove()}>
+                {t('dash.manage.delete.button')}
+              </BusyButton>
+            )}
+            <span className="ed-mg-actions__grow" />
+            {!isDraft && kind === 'dashboard' && meta.dashboardId && !dirty && (
+              <SearchLink search={`?dashboard=${encodeURIComponent(meta.dashboardId)}`} className="lx-btn lx-btn--secondary ed-btn">
+                <MIcon name="open" size={16} />
+                {t('dash.manage.editor.open_dashboard')}
+              </SearchLink>
+            )}
+            {!locked && (
+              <div className="ed-mg-savewrap">
+                <BusyButton className="lx-btn lx-btn--primary ed-btn" icon="save" busy={saving} disabled={!canSave} onClick={() => void saveRef.current()} aria-describedby={whySaveBlocked ? 'ed-mg-why' : undefined}>
+                  {saveLabel}
+                </BusyButton>
+                {whySaveBlocked && <p className="ed-mg-why" id="ed-mg-why">{whySaveBlocked}</p>}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <aside className="ed-mg-edside">
+          {aside}
+          <IssuesPanel
+            phase={phase}
+            issues={shownIssues}
+            current={currentCheck || (refused?.forText === text)}
+            hasResult={check !== null || refused !== null}
+            summary={check?.summary}
+            kind={kind}
+            onJump={jump}
+            onRetry={() => setRecheck((n) => n + 1)}
+            refused={refused?.forText === text}
+          />
+          {!isDraft && (
+            <RevisionsPanel
+              hasHistory={meta.hasHistory}
+              sourceType={sourceInfo?.type ?? null}
+              items={revisions.data}
+              loading={revisions.loading}
+              failed={revisions.error !== null}
+              currentRevision={base.revision}
+              viewing={viewing?.revision ?? null}
+              loadingView={loadingView}
+              restoring={restoring}
+              canRestore={!locked}
+              onView={(n) => void view(n)}
+              onRestore={(n) => void restore(n)}
+              onRetry={revisions.reload}
+            />
+          )}
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function Banner({ tone, icon, title, children }: { tone: 'info' | 'warn' | 'error'; icon: string; title: string; children?: React.ReactNode }) {
+  return (
+    <div className={`ed-mg-banner ed-mg-banner--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <MIcon name={icon} size={18} />
+      <div className="ed-mg-banner__body">
+        <strong>{title}</strong>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function ConflictBanner({ conflict, onLoad, onKeep }: { conflict: Conflict; onLoad: () => void; onKeep: () => void }) {
+  const { t } = useTranslation('extended_dashboards')
+  if (conflict.loading) {
+    return (
+      <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
+        <p>{t('dash.manage.conflict.loading')}</p>
+      </Banner>
+    )
+  }
+  if (conflict.gone) {
+    return (
+      <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.gone_title')}>
+        <p>{t('dash.manage.conflict.gone_body')}</p>
+      </Banner>
+    )
+  }
+  const server = conflict.server
+  if (!server) {
+    return (
+      <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
+        <p>{t('dash.manage.conflict.unreadable')}</p>
+      </Banner>
+    )
+  }
+  return (
+    <Banner tone="warn" icon="warning" title={t('dash.manage.conflict.title')}>
+      <p>
+        {t('dash.manage.conflict.body', { n: server.revision, by: server.updated_by || '–' })} <Time at={server.updated_at} />. {t('dash.manage.conflict.safe')}
+      </p>
+      {conflict.compare ? (
+        <p>{t('dash.manage.conflict.comparing')}</p>
+      ) : null}
+      <div className="ed-mg-banner__actions">
+        <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={onLoad}>{t('dash.manage.conflict.load')}</button>
+        {!conflict.compare && <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={onKeep}>{t('dash.manage.conflict.keep')}</button>}
+      </div>
+    </Banner>
+  )
+}
+
+function FailureBanner({ failure, onRetry, onDismiss }: { failure: Exclude<SaveFailure, { kind: 'invalid' }>; onRetry: () => void; onDismiss: () => void }) {
+  const { t } = useTranslation('extended_dashboards')
+  const retry = <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={onRetry}>{t('dash.manage.save.retry')}</button>
+  switch (failure.kind) {
+    case 'network':
+      return <Banner tone="error" icon="wifi_off" title={t('dash.manage.failure.network_title')}><p>{t('dash.manage.failure.network')}</p><div className="ed-mg-banner__actions">{retry}</div></Banner>
+    case 'starting':
+      return <Banner tone="error" icon="error" title={t('dash.manage.failure.starting_title')}><p>{t('dash.manage.failure.starting')}</p><div className="ed-mg-banner__actions">{retry}</div></Banner>
+    case 'readonly':
+      return <Banner tone="error" icon="lock" title={t('dash.manage.failure.readonly_title')}><p>{t('dash.manage.failure.readonly')}</p><p><ViewLink view={{ page: 'tab', tab: 'sources' }} className="ed-mg-link">{t('dash.manage.banner.readonly_next')}</ViewLink></p></Banner>
+    case 'forbidden':
+      return <Banner tone="error" icon="lock" title={t('dash.manage.failure.forbidden_title')}><p>{t('dash.manage.failure.forbidden')}</p></Banner>
+    case 'gone':
+      return <Banner tone="error" icon="error" title={t('dash.manage.failure.gone_title')}><p>{t('dash.manage.failure.gone')}</p></Banner>
+    case 'write':
+      return (
+        <Banner tone="error" icon="error" title={t('dash.manage.failure.write_title')}>
+          <p>{t('dash.manage.failure.write')}</p>
+          {failure.message && <p className="ed-mg-quiet ed-mg-reason">{failure.message}</p>}
+          {failure.detail && <pre className="ed-mg-raw">{failure.detail}</pre>}
+          <div className="ed-mg-banner__actions">{retry}<button type="button" className="lx-btn lx-btn--ghost ed-btn" onClick={onDismiss}>{t('dash.common.close')}</button></div>
+        </Banner>
+      )
+    default:
+      return (
+        <Banner tone="error" icon="error" title={t('dash.manage.failure.other_title')}>
+          <p>{t('dash.manage.failure.other')}</p>
+          {failure.message && <p className="ed-mg-quiet ed-mg-reason">{failure.message}{failure.code ? ` (${failure.code})` : ''}</p>}
+          <div className="ed-mg-banner__actions">{retry}</div>
+        </Banner>
+      )
+  }
+}
