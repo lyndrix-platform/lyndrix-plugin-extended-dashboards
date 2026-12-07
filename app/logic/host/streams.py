@@ -23,6 +23,9 @@ from .attributes import filter_states
 
 FRAME_EVENT = "state"
 
+#: Card type -> plugin-wide event a stream with such a card in its view gets.
+FEED_EVENTS = {"timer": "timers", "notices": "notices"}
+
 
 class StreamLimit(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
@@ -45,6 +48,8 @@ class LiveStream:
     entry_key: tuple[Any, ...]
     uses: Mapping[str, ConnectorUse]
     attributes: Mapping[str, tuple[str, ...]]
+    # Plugin-wide events (``timers``, ``notices``) this view has a card for.
+    feeds: frozenset[str] = frozenset()
     subscriber: Subscriber = field(init=False)
     session: Session | None = None
     reload_reason: str | None = None
@@ -65,6 +70,14 @@ class LiveStream:
 
     def resync(self) -> None:
         self.subscriber.offer(("resync", None))
+
+    def feed(self, event: str, body: Any) -> bool:
+        """Offer a plugin-wide event if this view has the card for it and the
+        stream is still open. Nothing goes out after ``release`` or ``end``."""
+        if event not in self.feeds or self.released or self.reload_reason is not None:
+            return False
+        self.subscriber.offer((event, body))
+        return True
 
     # ── Ending ──
 

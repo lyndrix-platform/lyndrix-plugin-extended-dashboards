@@ -357,7 +357,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
     @router.get("/timers")
     async def list_timers(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
         _ensure_ready()
-        return {"now": int(time.time()), "timers": await service.timers()}
+        return await service.timers_body()
 
     @router.post("/timers", status_code=201)
     async def create_timer(
@@ -489,7 +489,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
     @router.get("/notices")
     async def list_notices(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
         _ensure_ready()
-        return {"notices": await service.notices()}
+        return await service.notices_body()
 
     @router.delete("/notices/{notice_id}")
     async def dismiss_notice(
@@ -539,5 +539,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
 
     include_source_routes(router)  # sources and documents (api/sources.py), all config:manage
     if host is not None:
+        service.bind_host(host)
+        host.bind_legacy(service)
         include_dashboard_routes(router, host, sources_service)  # /dashboards/…, /connectors, /cards, /access
     return router

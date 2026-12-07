@@ -39,15 +39,18 @@ from ..access import (
     decide,
     reserved_from_manifest,
 )
+from ..card_data import CheckTarget, PipelineProject, empty_checks, run_checks, run_pipeline
 from ..catalog import Catalog, DashboardEntry, Snapshot
 from ..connectors import ConnectorRuntime, Session, user_groups
 from ..connectors.demo import DemoConnector
+from ..service import ADMIN_TTL_SECONDS, PIPELINE_TTL_SECONDS
 from ..stream import StreamHub
 from ..tickets import TicketSigner
 from .attributes import filter_states
+from .carddata import CardDataCache
 from .ratelimit import RateLimiter
 from .scopes import ScopeTooLarge, connector_uses, view_entities
-from .streams import LiveStream, StreamBook
+from .streams import FEED_EVENTS, LiveStream, StreamBook
 
 try:  # the platform logger in the core, stdlib otherwise (tests)
     from core.api import get_logger
@@ -58,6 +61,8 @@ except Exception:  # pragma: no cover
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 RECHECK_SECONDS = 60.0
+#: Card types whose data the host fetches itself, with the cache lifetime.
+CARD_DATA_TTL = {"checks": ADMIN_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
 DASHBOARD_ROUTE = "/apps/lyndrix-plugin-extended_dashboards/dashboards"
 
 
@@ -190,6 +195,8 @@ class DashboardHost:
         self.hub = StreamHub()
         self.book = StreamBook(self.settings.max_streams_per_user, self.settings.max_streams_total)
         self.limiter = RateLimiter(self.settings.actions_per_minute)
+        self.card_cache = CardDataCache()
+        self.legacy: Any = None  # the wall service (``bind_legacy``): timers, notices, settings
         self.registrar = Registrar()
         self.plan: RegistrationPlan = EMPTY_PLAN
         self.registration: ApplyResult | None = None
@@ -349,6 +356,80 @@ class DashboardHost:
         groups = await self.group_loader(user)
         return checker, frozenset(groups)
 
+    # ── Plugin-wide data: timers and notices on the streams ──
+
+    def bind_legacy(self, service: Any) -> None:
+        """Connect the wall service, the source of timers, notices and the
+        settings the card data needs. Called once when the router is built."""
+        self.legacy = service
+
+    def has_room_card(self, room: str) -> bool:
+        """Is ``room`` the id of a ``room`` card in any dashboard of the catalog?"""
+        return any(
+            card.type == "room" and card.id == room for entry in self.catalog.dashboards() for card in entry.model.cards
+        )
+
+    def wants_feed(self, event: str) -> bool:
+        return any(event in stream.feeds and not stream.released for stream in self.book.all())
+
+    def publish_feed(self, event: str, body: Any) -> None:
+        """Offer ``timers`` / ``notices`` to every open stream whose view has the card."""
+        for stream in self.book.all():
+            stream.feed(event, body)
+
+    async def feed_body(self, event: str) -> dict[str, Any] | None:
+        """The current body of a plugin-wide event (as the old route answers
+        it), or ``None`` when it cannot be read now."""
+        service = self.legacy
+        if service is None:
+            return None
+        try:
+            if event == "timers":
+                return dict(await service.timers_body())
+            if event == "notices":
+                return dict(await service.notices_body())
+        except Exception as exc:
+            log.warning(f"Dashboard host: {event} not readable - {type(exc).__name__}")
+        return None
+
+    # ── Card data ──
+
+    async def card_data(self, entry: DashboardEntry, view_id: str, card: Any) -> dict[str, Any]:
+        """``{type, data, fetched_at}`` for a ``checks`` or ``pipeline`` card,
+        from the card's validated configuration (server-only fields included -
+        they go in, never out). Cached per dashboard revision, view and card."""
+        service = self.legacy
+        if service is None or card.type not in CARD_DATA_TTL:
+            raise RuntimeError("card data is not available")
+        settings = service.settings
+        config = card.config
+        demo = bool(settings.demo_mode)
+
+        async def produce() -> dict[str, Any]:
+            if card.type == "checks":
+                nodes = [CheckTarget(str(c["name"]), str(c["url"])) for c in config.get("nodes") or []]
+                apps = [CheckTarget(str(c["name"]), str(c["url"])) for c in config.get("apps") or []]
+                if not nodes and not apps:
+                    return empty_checks()
+                return await run_checks(nodes, apps, demo=demo)
+            projects = [
+                PipelineProject(**{k: p[k] for k in PipelineProject.__dataclass_fields__})
+                for p in config.get("projects") or []
+            ]
+            if not projects:
+                return {"configured": False, "tasks": []}
+            return await run_pipeline(
+                projects,
+                str(config.get("waiting_label") or ""),
+                demo=demo,
+                vikunja_url=settings.vikunja_url,
+                vikunja_token=settings.vikunja_token,
+            )
+
+        key = (entry.id, entry_key(entry), view_id, card.id, demo)
+        data, fetched_at = await self.card_cache.get(key, CARD_DATA_TTL[card.type], produce)
+        return {"type": card.type, "data": data, "fetched_at": fetched_at}
+
     # ── Streams ──
 
     def new_stream(
@@ -356,6 +437,8 @@ class DashboardHost:
     ) -> LiveStream:
         """A stream object for one view (not yet open). Raises ``ScopeTooLarge``."""
         uses = connector_uses(grant, view_entities(entry.model, grant, view_id))
+        view = entry.model.view(view_id)
+        feeds = frozenset(FEED_EVENTS[c.type] for c in view.cards if c.type in FEED_EVENTS) if view else frozenset()
         return LiveStream(
             hub=self.hub,
             user=user,
@@ -366,6 +449,7 @@ class DashboardHost:
             entry_key=entry_key(entry),
             uses=uses,
             attributes=grant.attributes,
+            feeds=feeds,
         )
 
     def attach(self, stream: LiveStream) -> Session:
