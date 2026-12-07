@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.api.router import PERM_READ, PERM_WRITE, build_plugin_router
 from app.logic import http, repository
 from app.logic.actions import ActionDenied
-from app.logic.service import WallDashboardService
+from app.logic.service import DashboardsService
 from app.model.config import ConfigError, parse_config
 from tests.conftest import HAVE_CORE, FakeCtx
 from tests.core_stub import FakeIdentity
@@ -26,7 +26,7 @@ def _edit(example_yaml, change):
 
 
 async def _service(example_yaml, settings=None):
-    service = WallDashboardService()
+    service = DashboardsService()
     service.hub.window = 0.02
     service.set_context(FakeCtx({"demo_mode": True, **(settings or {})}))
     await service.init_db("test")
@@ -224,7 +224,7 @@ def test_notices_are_replaced_by_key_and_expire(db):
 
 @pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
 def test_notify_webhook_needs_its_own_token(db, example_yaml):
-    service = WallDashboardService()
+    service = DashboardsService()
     service.set_context(FakeCtx({"demo_mode": True}))
     app = FastAPI()
     app.include_router(build_plugin_router(service))
@@ -259,7 +259,7 @@ def test_notify_webhook_needs_its_own_token(db, example_yaml):
 
 @pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
 def test_admin_and_picture_routes(db, example_yaml):
-    service = WallDashboardService()
+    service = DashboardsService()
     service.set_context(FakeCtx({"demo_mode": True}))
     app = FastAPI()
     app.include_router(build_plugin_router(service))

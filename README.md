@@ -1,20 +1,21 @@
-# Lyndrix Wall Dashboard
+# Lyndrix Extended Dashboards
 
-Ein Wand-Tablet-Dashboard für Home Assistant als Lyndrix-Plugin: eine Startseite ohne Scrollen, Räume als
+Dashboards aus YAML mit Berechtigungen je Dashboard, Daten aus Connector-Plugins und Karten aus Karten-Plugins.
+Das Wand-Tablet-Dashboard ist das erste Dashboard und der heutige Funktionsumfang: ein Wand-Tablet-Dashboard für Home Assistant als Lyndrix-Plugin: eine Startseite ohne Scrollen, Räume als
 Popup, ein Nachtmodus. Das Tablet spricht ausschließlich mit Lyndrix. Den Zugang zu Home Assistant hält der
 Core, und geschaltet wird nur, was in der Konfiguration steht.
 
 | | |
 |---|---|
-| Plugin-ID | `lyndrix.plugin.wall_dashboard` |
-| Version | 0.4.0 (Entwicklungsstand, siehe [Stand und Grenzen](#stand-und-grenzen)) |
-| Seite | `/apps/lyndrix-plugin-wall_dashboard/wall` |
-| API | `/api/plugins/lyndrix.plugin.wall_dashboard/…` |
+| Plugin-ID | `lyndrix.plugin.extended_dashboards` |
+| Version | 0.1.0 (Entwicklungsstand, siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
+| API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.7.0, Platzierung `any` |
 
 ## Stand und Grenzen
 
-Version 0.4.0 ist ein Entwicklungsstand. Was geprüft ist und was nicht:
+Version 0.1.0 setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)); der Funktionsumfang ist derselbe. Was geprüft ist und was nicht:
 
 - **Im Betrieb:** Seit 0.1.0 läuft das Plugin in einem Lyndrix-Core mit mehreren Instanzen gegen ein echtes
   Home Assistant; Verbindung, Zustände und Schalten funktionieren dort.
@@ -28,6 +29,28 @@ Version 0.4.0 ist ein Entwicklungsstand. Was geprüft ist und was nicht:
 - **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein abgelaufener Timer wird
   angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt. Die Kachel-Reihenfolge
   je Tablet lässt sich nur über die API setzen.
+
+## Umstieg vom Wall Dashboard
+
+Dies ist ein **neues Plugin** (`lyndrix.plugin.extended_dashboards`), kein Update von
+`lyndrix.plugin.wall_dashboard`. Beim ersten Start übernimmt es einmalig die Daten des alten Plugins aus dessen
+Tabellen `wall_dashboard_config`, `_tablets`, `_timers` und `_notices`:
+
+- Konfiguration (nur, wenn noch kein Dokument `wall.legacy.yaml` existiert), Tablets (je `client_id`, vorhandene
+  bleiben), laufende Timer (dem Tablet über die `client_id` zugeordnet) und nicht abgelaufene Hinweise
+  (vorhandene `key` bleiben).
+- Fertige Timer und abgelaufene Hinweise werden nicht kopiert. Die alten Tabellen bleiben unverändert; das alte
+  Plugin kann weiterlaufen und danach deinstalliert werden.
+- Der Vorgang läuft in einer Transaktion unter der Bootstrap-Sperre des Cores und setzt die Markierung
+  `migrated_from_wall_dashboard` (Zeitpunkt und Anzahlen); danach läuft er nie wieder. Die Markierung steht in
+  `GET /status` unter `migration`.
+
+**Nicht übernommen werden die Einstellungen und Tokens** (`ha_url`, `ha_token`, `jarvis_*`, `vikunja_*`,
+`notify_token`): Sie liegen in Vault je Plugin-ID. Nach dem Umstieg müssen sie in den Einstellungen des neuen
+Plugins neu eingetragen werden. Ebenso ändern sich die Seite (`/apps/lyndrix-plugin-extended_dashboards/dashboards`),
+die API-Pfade (`/api/plugins/lyndrix.plugin.extended_dashboards/…`, auch für `POST /notify` in Automationen),
+die Berechtigungen (`plugin:lyndrix.plugin.extended_dashboards:…`) und die Rollenzuweisungen. Ein Tablet speichert
+seine Kennung im Browser neu: einmal mit `?client=<id>` aufrufen.
 
 ## Einrichtung
 
@@ -49,7 +72,7 @@ Version 0.4.0 ist ein Entwicklungsstand. Was geprüft ist und was nicht:
    (alle Räume, Namen und Entity-IDs darin sind erfunden). Später erreicht man die Seite über das Zahnrad in
    der Kopfzeile; es erscheint nur für Konten mit der Berechtigung `config:manage`.
 4. **Rollen zuweisen** (siehe [Berechtigungen](#berechtigungen)).
-5. **Tablet aufrufen:** `…/apps/lyndrix-plugin-wall_dashboard/wall?kiosk=1&client=tablet-wohnzimmer`.
+5. **Tablet aufrufen:** `…/apps/lyndrix-plugin-extended_dashboards/dashboards?kiosk=1&client=tablet-wohnzimmer`.
 
 Ein abgelehnter Token wird nicht erneut versucht: Home Assistant sperrt nach mehreren Fehlversuchen die
 Adresse des Absenders. Das Plugin wartet dann, bis die Einstellungen geändert werden, und zeigt den Zustand
@@ -89,7 +112,7 @@ Ein Tablet meldet sich mit `?client=<kennung>` (Kleinbuchstaben, Ziffern, `-`, `
 Browser gemerkt. Raum und eigene Kachel-Reihenfolge eines Tablets setzt man über die API:
 
 ```bash
-curl -X PUT "$LYNDRIX/api/plugins/lyndrix.plugin.wall_dashboard/tablets/tablet-wohnzimmer" \
+curl -X PUT "$LYNDRIX/api/plugins/lyndrix.plugin.extended_dashboards/tablets/tablet-wohnzimmer" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Wohnzimmer", "room": "livingroom", "tile_order": ["all_lights", "livingroom", "kitchen"]}'
 ```
@@ -143,7 +166,7 @@ Automationen und andere Dienste können auf allen Tablets einen Hinweis-Chip öf
 Dafür `notify_token` in den Einstellungen setzen und dann:
 
 ```bash
-curl -X POST "$LYNDRIX/api/plugins/lyndrix.plugin.wall_dashboard/notify" \
+curl -X POST "$LYNDRIX/api/plugins/lyndrix.plugin.extended_dashboards/notify" \
   -H "Authorization: Bearer $NOTIFY_TOKEN" -H "Content-Type: application/json" \
   -d '{"text": "Waschmaschine fertig", "key": "washer", "icon": "local_laundry_service", "level": "ok", "minutes": 120}'
 ```
@@ -164,10 +187,10 @@ aufgeht). Auf dem Tablet blendet ein Tipp auf „×“ im Popup „Hinweise“ i
 ```yaml
 rest_command:
   wall_notice:
-    url: "https://lyndrix.example/api/plugins/lyndrix.plugin.wall_dashboard/notify"
+    url: "https://lyndrix.example/api/plugins/lyndrix.plugin.extended_dashboards/notify"
     method: post
     headers:
-      Authorization: !secret wall_dashboard_notify_token   # "Bearer …"
+      Authorization: !secret extended_dashboards_notify_token   # "Bearer …"
     content_type: application/json
     payload: '{"text": "{{ text }}", "key": "{{ key }}", "icon": "{{ icon | default("info") }}", "level": "{{ level | default("info") }}"}'
 ```
@@ -221,9 +244,9 @@ nichts, und die Karte bittet um einen Tipp.
 
 | Berechtigung | erlaubt |
 |---|---|
-| `plugin:lyndrix.plugin.wall_dashboard:api:read` | Dashboard sehen, Zustände und Stream lesen |
-| `plugin:lyndrix.plugin.wall_dashboard:api:write` | schalten, Timer starten und beenden |
-| `plugin:lyndrix.plugin.wall_dashboard:config:manage` | Konfiguration und Tablets verwalten |
+| `plugin:lyndrix.plugin.extended_dashboards:api:read` | Dashboard sehen, Zustände und Stream lesen |
+| `plugin:lyndrix.plugin.extended_dashboards:api:write` | schalten, Timer starten und beenden |
+| `plugin:lyndrix.plugin.extended_dashboards:config:manage` | Konfiguration und Tablets verwalten |
 
 Rollen des Plugins: `admin` (alles), `tablet` (lesen und schalten), `viewer` (nur lesen). Jede Route prüft ihre
 Berechtigung selbst; ein Test schlägt fehl, sobald eine Route ohne Prüfung dazukommt. Einzige Ausnahme ist der
@@ -261,7 +284,7 @@ app/model/               catalog.py (Positivlisten), config.py (YAML → Pydanti
 app/logic/               ha_client.py, state.py, stream.py, tickets.py, actions.py, repository.py, demo.py, service.py
 app/api/router.py        alle Routen, je Route eine Berechtigung
 app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js
-locales/                 wall_dashboard.en.json (Quelle), wall_dashboard.de.json
+locales/                 extended_dashboards.en.json (Quelle), extended_dashboards.de.json
 examples/                dashboard.example.yaml (erfunden)
 dev/                     lokale Vorschau ohne Core und ohne Home Assistant
 tests/                   pytest
@@ -280,8 +303,19 @@ tests/                   pytest
   Entities nur so lange abonniert, wie es offen ist.
   Änderungen werden 150 ms gesammelt und enthalten nur geänderte Felder.
 - **Cluster:** Konfiguration, Tablets, Timer und Hinweise liegen in der gemeinsamen Datenbank (Tabellen
-  `wall_dashboard_config`, `wall_dashboard_tablets`, `wall_dashboard_timers`, `wall_dashboard_notices`);
-  Änderungen gehen als Bus-Ereignis an die anderen Instanzen.
+  `extended_dashboards_sources`, `_documents`, `_meta`, `_tablets`, `_timers`, `_notices`); Änderungen gehen als
+  Bus-Ereignis an die anderen Instanzen.
+- **Dokumente:** Die Konfiguration (noch im Format des Wall Dashboards) ist ein Dokument der eingebauten Quelle
+  `local` (`wall.legacy.yaml`, Art `legacy`). `content` ist immer die letzte gültige Fassung, `revision` steigt
+  nur bei geändertem Inhalt, der ETag ist der SHA-256 des Inhalts. Weitere Quellen (Git, Pfad) und das Format
+  mit mehreren Dashboards folgen in späteren Versionen.
+- **Konnektoren:** `app/logic/connectors/` ist die Host-Seite des Bus-Vertrags mit Konnektor-Plugins (Zugänge,
+  Zustandsspeicher je Zugang, Verbinden bei Bedarf, geprüfte Aktionen), dazu ein Demo-Konnektor (Einstellung
+  `demo_connector`) und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Siehe
+  [Konnektoren schreiben](docs/connector-contract.md).
+- **Dashboard-Host:** `app/logic/host/` und `app/api/dashboards.py` verbinden Katalog, Rechte und Konnektoren zu
+  den Routen `/dashboards…` mit eigenem Live-Stream je Ansicht. Siehe [API der Dashboards](docs/api.md),
+  [Rechte je Dashboard](docs/rechte.md), [Quellen](docs/quellen.md) und [Dashboard-Format](docs/dashboard-format.md).
 
 ### API
 
@@ -302,6 +336,9 @@ tests/                   pytest
 | `GET /admin/status`, `GET /admin/pipeline` | read | Online-Prüfungen (Adressen bleiben im Core), Jarvis-Aufgaben aus Vikunja |
 | `GET /notices`, `DELETE /notices/{id}` | read / write | Hinweise lesen, ausblenden |
 | `POST /notify`, `DELETE /notify/{key}` | `notify_token` | Hinweis-Webhook für Automationen und Dienste |
+
+Die Routen des neuen Formats (`/dashboards…`, `/connectors`, `/cards`, `/access`) beschreibt
+[API der Dashboards](docs/api.md).
 
 ### Performance
 
@@ -351,5 +388,5 @@ Die Vorschau startet die echte Plugin-API mit dem Demo-Backend auf einer SQLite-
 im Demo-Modus sind je Entity erfunden und passen nicht zueinander (eine Gruppe kann „aus“ zeigen, während eine
 ihrer Lampen an ist).
 
-Texte: `locales/wall_dashboard.en.json` ist die Quelle, `…de.json` die Übersetzung; Platzhalter als `{{name}}`.
+Texte: `locales/extended_dashboards.en.json` ist die Quelle, `…de.json` die Übersetzung; Platzhalter als `{{name}}`.
 Code und Kommentare sind englisch, diese Dokumentation deutsch.

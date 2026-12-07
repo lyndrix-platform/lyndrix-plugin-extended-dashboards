@@ -10,7 +10,7 @@ import { Clock } from './Header'
 type NightValueConfig = DashboardConfig['night']['values'][number]
 
 function NightValue({ value }: { value: NightValueConfig }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const state = useEntity(value.entity)
   if (isUnavailable(state)) return null
   let text: string
@@ -39,7 +39,7 @@ function NightValue({ value }: { value: NightValueConfig }) {
 
 /** Black screen, amber clock, at most three values. A tap anywhere wakes the dashboard. */
 export function Night({ config, onWake }: { config: DashboardConfig; onWake: () => void }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const dayKey = useTicking(() => new Date().toDateString())
   const now = new Date(dayKey)
   // The screen stays on all night: move the block a few pixels every minute so
@@ -68,7 +68,7 @@ export function Night({ config, onWake }: { config: DashboardConfig; onWake: () 
 // Jarvis keeps listening behind the night view; the footer says whether it does.
 const LISTENING = new Set(['idle', 'listening', 'recording', 'thinking', 'speaking'])
 function JarvisLine() {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const view = useJarvis()
   const live = LISTENING.has(view.phase) && !view.muted
   const label = view.muted && view.phase !== 'off' && view.phase !== 'error'

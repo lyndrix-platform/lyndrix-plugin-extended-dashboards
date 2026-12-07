@@ -7,6 +7,10 @@ window closes with one ``delta`` event per subscriber. A light fading over two
 seconds produces a dozen frames instead of a hundred, and a scene that touches
 eight lights is one frame.
 
+Dashboard streams (``frame_event="state"``) use ``replace`` instead of
+``publish``: their changes arrive as complete states, so a later state replaces
+an earlier one in the window instead of being merged into it.
+
 A tablet that stops reading (asleep, bad Wi-Fi) must not hold memory: when its
 queue is full, the queue is dropped and replaced by one ``resync`` marker —
 the stream handler then sends a fresh snapshot instead of stale deltas.
@@ -51,10 +55,12 @@ class Subscriber:
         room: str | None = None,
         client_id: str | None = None,
         max_queue: int = MAX_QUEUE,
+        frame_event: str = "delta",
     ) -> None:
         self.entity_ids = entity_ids
         self.room = room
         self.client_id = client_id
+        self.frame_event = frame_event
         self.queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=max_queue)
         self.pending: dict[str, dict[str, Any] | None] = {}
 
@@ -86,10 +92,20 @@ class StreamHub:
         return list(self._subscribers)
 
     def subscribe(
-        self, entity_ids: frozenset[str], *, room: str | None = None, client_id: str | None = None
+        self,
+        entity_ids: frozenset[str],
+        *,
+        room: str | None = None,
+        client_id: str | None = None,
+        frame_event: str = "delta",
     ) -> Subscriber:
-        subscriber = Subscriber(entity_ids, room=room, client_id=client_id)
-        self._subscribers.append(subscriber)
+        return self.add(Subscriber(entity_ids, room=room, client_id=client_id, frame_event=frame_event))
+
+    def add(self, subscriber: Subscriber) -> Subscriber:
+        """Register a subscriber made elsewhere (a dashboard stream creates its own
+        and joins the hub only once it is really open)."""
+        if subscriber not in self._subscribers:
+            self._subscribers.append(subscriber)
         return subscriber
 
     def unsubscribe(self, subscriber: Subscriber) -> None:
@@ -109,15 +125,24 @@ class StreamHub:
         if touched and self._timer is None:
             self._timer = asyncio.get_running_loop().call_later(self.window, self.flush)
 
+    def replace(self, subscriber: Subscriber, changes: dict[str, dict[str, Any] | None]) -> None:
+        """Queue complete states for one subscriber's next frame: a later state
+        of an entity replaces the earlier one, ``None`` (removed) included."""
+        if subscriber not in self._subscribers or not changes:
+            return
+        subscriber.pending.update(changes)
+        if self._timer is None:
+            self._timer = asyncio.get_running_loop().call_later(self.window, self.flush)
+
     def flush(self) -> None:
-        """Close the window: one ``delta`` event per subscriber with changes."""
+        """Close the window: one frame event (``delta`` or ``state``) per subscriber with changes."""
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
         for subscriber in self._subscribers:
             if subscriber.pending:
                 frame, subscriber.pending = subscriber.pending, {}
-                subscriber.offer(("delta", frame))
+                subscriber.offer((subscriber.frame_event, frame))
 
     def broadcast(self, event: str, data: Any) -> None:
         """Send a non-entity event (status, timers, config) to everyone at once."""

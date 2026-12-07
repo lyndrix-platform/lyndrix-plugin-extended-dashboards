@@ -1,0 +1,27 @@
+# Extended Dashboards — example access document (one per source).
+#
+# Declares the permissions dashboards refer to (`access.view` / `access.control`
+# on a dashboard or a view) and roles that bundle them. Ids are local; the core
+# shows them as `plugin:lyndrix.plugin.extended_dashboards:<id>`. Groups and
+# who gets which role stay in the core's user management; `auto_map_groups`
+# only names the groups a role is handed to automatically.
+#
+# Everything here is invented.
+
+permissions:
+  - { id: dash.wall.view, label: Wandtablet ansehen }
+  - { id: dash.wall.control, label: Wandtablet schalten }
+  - { id: dash.wall.admin, label: Admin-Ansicht des Wandtablets, description: Server- und Anwendungsstatus }
+
+roles:
+  - id: wall-viewer
+    label: Wandtablet (nur Ansicht)
+    permissions: [dash.wall.view]
+  - id: wall-operator
+    label: Wandtablet (Bedienung)
+    permissions: [dash.wall.view, dash.wall.control]
+    description: Sehen und schalten, ohne Admin-Ansicht.
+  - id: wall-admin
+    label: Wandtablet (Administration)
+    permissions: [dash.wall.view, dash.wall.control, dash.wall.admin]
+    auto_map_groups: [INT_ADMIN]

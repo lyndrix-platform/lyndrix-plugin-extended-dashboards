@@ -56,7 +56,7 @@ const patch = (change: Partial<JarvisView>) => {
   jarvisView.set({ ...current, ...change })
 }
 
-const MUTE_KEY = 'wall_dashboard_jarvis_muted'
+const MUTE_KEY = 'extended_dashboards_jarvis_muted'
 const TARGET_RATE = 16000
 const BACKOFF_MS = [1000, 2000, 5000, 10000, 30000]
 const SILENCE_MS = 45000

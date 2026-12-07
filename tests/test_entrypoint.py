@@ -12,7 +12,7 @@ import pytest
 
 from tests.conftest import REPO_ROOT
 
-_PKG = "_wall_dashboard_under_test"
+_PKG = "_extended_dashboards_under_test"
 
 
 def _get(obj, key):
@@ -35,7 +35,7 @@ class SetupCtx:
         self.routers = []
         self.tasks = []
         self.events = []
-        self.log = logging.getLogger("test.wall_dashboard.setup")
+        self.log = logging.getLogger("test.extended_dashboards.setup")
 
     def subscribe(self, topic):
         assert topic in _declared(self.manifest, "subscribe"), f"undeclared subscribe: {topic}"
@@ -80,9 +80,9 @@ def entrypoint(db, monkeypatch):
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
     module = sys.modules[f"{_PKG}.entrypoint"]
-    from app.logic.service import WallDashboardService
+    from app.logic.service import DashboardsService
 
-    monkeypatch.setattr(module, "svc", WallDashboardService())
+    monkeypatch.setattr(module, "svc", DashboardsService())
     return module
 
 
@@ -102,7 +102,7 @@ def test_installer_can_read_id_and_version_without_importing():
         for kw in call.keywords
         if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
     }
-    assert literals.get("id") == "lyndrix.plugin.wall_dashboard"
+    assert literals.get("id") == "lyndrix.plugin.extended_dashboards"
     # The literal the installer records is the manifest's version, in x.y.z form.
     assert re.fullmatch(r"\d+\.\d+\.\d+", literals.get("version", ""))
 
@@ -110,7 +110,7 @@ def test_installer_can_read_id_and_version_without_importing():
 def test_manifest_basics(entrypoint):
     assert entrypoint.manifest.id == entrypoint.PLUGIN_ID
     manifest = entrypoint.manifest
-    assert manifest.id == "lyndrix.plugin.wall_dashboard"
+    assert manifest.id == "lyndrix.plugin.extended_dashboards"
     assert re.fullmatch(r"\d+\.\d+\.\d+", manifest.version)
     assert manifest.placement == "any"
     assert manifest.react_ui is True
@@ -130,7 +130,7 @@ def test_tablet_role_cannot_manage(entrypoint):
     roles = {_get(role, "id"): _get(role, "permissions") for role in entrypoint.manifest.roles}
     assert not any(p.endswith(":config:manage") for p in roles["tablet"])
     assert any(p.endswith(":api:write") for p in roles["tablet"])
-    assert roles["viewer"] == ["plugin:lyndrix.plugin.wall_dashboard:api:read"]
+    assert roles["viewer"] == ["plugin:lyndrix.plugin.extended_dashboards:api:read"]
     assert any(p.endswith(":config:manage") for p in roles["admin"])
 
 
@@ -142,11 +142,12 @@ def test_setup_registers_one_public_router_and_only_declared_topics(entrypoint):
         "db:connected",
         "vault:ready_for_data",
         "plugin:settings_changed",
-        "wall_dashboard:config_changed",
-        "wall_dashboard:timers_changed",
-        "wall_dashboard:notices_changed",
+        "extended_dashboards:config_changed",
+        "extended_dashboards:timers_changed",
+        "extended_dashboards:notices_changed",
+        "extended_dashboards:documents_changed",
     }
-    assert "wall_dashboard:settings" in ctx.tasks
+    assert "extended_dashboards:settings" in ctx.tasks
 
 
 def test_peer_config_change_reloads_and_own_change_does_not(entrypoint, example_yaml):
@@ -159,12 +160,11 @@ def test_peer_config_change_reloads_and_own_change_does_not(entrypoint, example_
         assert service.is_ready and service.settings.demo_mode
         # A peer stored a configuration: this instance must pick it up.
         from app.logic import repository
-        from app.model.config import parse_config
 
-        repository.save_config_doc(example_yaml, parse_config(example_yaml).etag(), "peer")
-        await ctx.handlers["wall_dashboard:config_changed"]({"etag": "x"})
+        repository.save_config_doc(example_yaml, "peer")
+        await ctx.handlers["extended_dashboards:config_changed"]({"etag": "x"})
         own = service.config
-        await ctx.handlers["wall_dashboard:config_changed"]({"etag": "x", "_origin": "core-b"})
+        await ctx.handlers["extended_dashboards:config_changed"]({"etag": "x", "_origin": "core-b"})
         return own, service.config
 
     own, after_peer = asyncio.run(scenario())
@@ -204,7 +204,9 @@ def test_health_states(entrypoint, example_yaml, monkeypatch):
 
     before_db, unconfigured, no_ha, ready = asyncio.run(scenario())
     assert (before_db.status, before_db.details["reason"]) == ("error", "tables_not_initialized")
-    assert (unconfigured.status, unconfigured.details["reason"]) == ("degraded", "no_configuration")
-    assert (no_ha.status, no_ha.details["reason"]) == ("degraded", "home_assistant_not_configured")
+    # Nothing set up yet is healthy with a note (CONTRACTS §5), not degraded.
+    assert (unconfigured.status, unconfigured.details["reason"]) == ("ok", "no_configuration")
+    assert (no_ha.status, no_ha.details["reason"]) == ("ok", "home_assistant_not_configured")
+    assert unconfigured.details["note"] == no_ha.details["note"] == "not_configured"
     # No tablet connected → no link → still healthy.
     assert ready.status == "ok" and ready.details["ha"] == "idle"

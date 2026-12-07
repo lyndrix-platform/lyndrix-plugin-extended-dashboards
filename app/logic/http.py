@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 MAX_BODY_BYTES = 2_000_000
-USER_AGENT = "lyndrix-wall-dashboard"
+USER_AGENT = "lyndrix-extended-dashboards"
 
 
 class HttpError(Exception):

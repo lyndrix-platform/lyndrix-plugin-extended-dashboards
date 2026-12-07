@@ -136,7 +136,7 @@ class DemoBackend:
         self.status = BackendStatus("demo")
         self._on_status(self.status)
         if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._ticker(), name="wall_dashboard:demo")
+            self._task = asyncio.create_task(self._ticker(), name="extended_dashboards:demo")
 
     async def stop(self) -> None:
         task, self._task = self._task, None
@@ -253,7 +253,10 @@ class DemoBackend:
                 }
             }
         if (domain, service) == ("calendar", "get_events"):
-            today = datetime.now().replace(minute=0, second=0, microsecond=0)
+            # Late in the evening the appointment stays at 22:00, so it never
+            # slips into tomorrow next to the all-day entry.
+            now = datetime.now().replace(minute=0, second=0, microsecond=0)
+            today = now.replace(hour=min(now.hour, 20))
             return {
                 key: {
                     "events": [

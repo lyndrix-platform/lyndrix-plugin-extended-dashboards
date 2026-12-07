@@ -1,6 +1,6 @@
 """REST and SSE API of the wall dashboard.
 
-Mounted by the core at ``/api/plugins/lyndrix.plugin.wall_dashboard/``.
+Mounted by the core at ``/api/plugins/lyndrix.plugin.extended_dashboards/``.
 
 The router is registered ``public=True`` because one route — the SSE stream —
 cannot carry an ``Authorization`` header (``EventSource`` has none) and
@@ -34,10 +34,14 @@ from pydantic import BaseModel, Field
 from ..logic import repository
 from ..logic.actions import ActionDenied
 from ..logic.ha_client import BackendError
-from ..logic.service import NotConfigured, WallDashboardService
+from ..logic.host import DashboardHost
+from ..logic.service import DashboardsService, NotConfigured
+from ..logic.sources import sources_service
 from ..model.config import MAX_YAML_BYTES, ConfigError, parse_config
+from .dashboards import include_dashboard_routes
+from .sources import include_source_routes
 
-PLUGIN_ID = "lyndrix.plugin.wall_dashboard"
+PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 PERM_READ = f"plugin:{PLUGIN_ID}:api:read"
 PERM_WRITE = f"plugin:{PLUGIN_ID}:api:write"
 PERM_MANAGE = f"plugin:{PLUGIN_ID}:config:manage"
@@ -89,12 +93,14 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'), ensure_ascii=False)}\n\n"
 
 
-def build_plugin_router(service: WallDashboardService) -> APIRouter:
-    router = APIRouter(tags=["Wall Dashboard"])
+def build_plugin_router(service: DashboardsService, host: DashboardHost | None = None) -> APIRouter:
+    """The plugin's routes. With ``host`` also the dashboard host's routes
+    (``api/dashboards.py``) and its part of ``/status``."""
+    router = APIRouter(tags=["Extended Dashboards"])
 
     def _ensure_ready() -> None:
         if not service.is_ready:
-            raise HTTPException(status_code=503, detail="Wall Dashboard database not ready — retry shortly.")
+            raise HTTPException(status_code=503, detail="Extended Dashboards database not ready — retry shortly.")
 
     def _not_configured(exc: NotConfigured) -> HTTPException:
         return HTTPException(status_code=409, detail=str(exc))
@@ -103,7 +109,10 @@ def build_plugin_router(service: WallDashboardService) -> APIRouter:
 
     @router.get("/status")
     async def status(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
-        return service.status_view()
+        out = {**service.status_view(), **await sources_service.status_extra()}
+        if host is not None:
+            out.update(host.status_view(manage=identity.allows(PERM_MANAGE)))
+        return out
 
     # ── Configuration ────────────────────────────────────────────────────────
 
@@ -348,7 +357,7 @@ def build_plugin_router(service: WallDashboardService) -> APIRouter:
     @router.get("/timers")
     async def list_timers(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
         _ensure_ready()
-        return {"now": int(time.time()), "timers": await service.timers()}
+        return await service.timers_body()
 
     @router.post("/timers", status_code=201)
     async def create_timer(
@@ -480,7 +489,7 @@ def build_plugin_router(service: WallDashboardService) -> APIRouter:
     @router.get("/notices")
     async def list_notices(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
         _ensure_ready()
-        return {"notices": await service.notices()}
+        return await service.notices_body()
 
     @router.delete("/notices/{notice_id}")
     async def dismiss_notice(
@@ -528,4 +537,9 @@ def build_plugin_router(service: WallDashboardService) -> APIRouter:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"status": "ok"}
 
+    include_source_routes(router)  # sources and documents (api/sources.py), all config:manage
+    if host is not None:
+        service.bind_host(host)
+        host.bind_legacy(service)
+        include_dashboard_routes(router, host, sources_service)  # /dashboards/…, /connectors, /cards, /access
     return router

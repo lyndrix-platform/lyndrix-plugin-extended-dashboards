@@ -25,7 +25,7 @@ export function dimScreen(level: number) {
     if (savedBrightness === null && f.getScreenBrightness) savedBrightness = f.getScreenBrightness()
     f.setScreenBrightness(level)
   } catch (err) {
-    console.warn('wall-dashboard: Fully brightness not set', err)
+    console.warn('extended-dashboards: Fully brightness not set', err)
   }
 }
 
@@ -35,7 +35,7 @@ export function restoreScreen() {
   try {
     f.setScreenBrightness(savedBrightness)
   } catch (err) {
-    console.warn('wall-dashboard: Fully brightness not restored', err)
+    console.warn('extended-dashboards: Fully brightness not restored', err)
   }
   savedBrightness = null
 }
@@ -50,7 +50,7 @@ export function onMotion(handler: () => void): () => void {
     // Fully takes a string of code to evaluate, not a function.
     fully()?.bind?.('onMotion', `window.${MOTION_HOOK} && window.${MOTION_HOOK}()`)
   } catch (err) {
-    console.warn('wall-dashboard: Fully motion events not bound', err)
+    console.warn('extended-dashboards: Fully motion events not bound', err)
   }
   return () => {
     if (w[MOTION_HOOK] === handler) delete w[MOTION_HOOK]

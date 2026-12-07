@@ -76,7 +76,7 @@ class FakeCtx:
     def __init__(self, settings=None):
         self.settings = dict(settings or {})
         self.events = []
-        self.log = logging.getLogger("test.wall_dashboard")
+        self.log = logging.getLogger("test.extended_dashboards")
 
     def emit(self, topic, payload, cluster=False):
         self.events.append((topic, payload, cluster))
@@ -91,3 +91,12 @@ class FakeCtx:
 @pytest.fixture()
 def fake_ctx():
     return FakeCtx({"demo_mode": True})
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_legacy_hook():
+    """The legacy-save hook is module state; one test's wiring must not leak into the next."""
+    yield
+    from app.logic import repository
+
+    repository.set_legacy_saved_hook(None)

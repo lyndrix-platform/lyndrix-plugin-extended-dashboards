@@ -15,7 +15,7 @@ const PIPELINE_REFRESH_MS = 60 * 1000
 
 /** A value with its unit; on/off sensors read as words. */
 function Value({ entity }: { entity: string }) {
-  const { t, i18n } = useTranslation('wall_dashboard')
+  const { t, i18n } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   if (isUnavailable(state)) return <span className="wd-quiet">–</span>
   if (entity.startsWith('binary_sensor.')) {
@@ -30,7 +30,7 @@ function Value({ entity }: { entity: string }) {
 }
 
 function Temperature({ entity }: { entity: string }) {
-  const { i18n } = useTranslation('wall_dashboard')
+  const { i18n } = useTranslation('extended_dashboards')
   const state = useEntity(entity)
   const value = isUnavailable(state) ? null : Number(state!.s)
   if (value === null || !Number.isFinite(value)) return null
@@ -43,7 +43,7 @@ function Temperature({ entity }: { entity: string }) {
 }
 
 function CheckRow({ check, result }: { check: CheckView; result: CheckResult | undefined }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = result === undefined ? 'wait' : result.ok ? 'up' : 'down'
   return (
     <div className={`wd-hrow wd-hrow--${state === 'down' ? 'down' : 'plain'}`}>
@@ -74,7 +74,7 @@ function GroupCard({ group }: { group: AdminGroupConfig }) {
 const PIPELINE_ICON: Record<PipelineStatus, string> = { waiting: 'notifications', work: 'progress', open: 'circle', review: 'check_circle' }
 
 function PipelineColumn() {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const { data, failed } = usePolled(api.pipeline, PIPELINE_REFRESH_MS)
   // Only there when there is something to show (or something to fix).
   if (!data && !failed) return null
@@ -97,7 +97,7 @@ function PipelineColumn() {
 }
 
 export function AdminPanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const { nodes, apps, groups, jarvis } = config.admin
   const checks = nodes.length + apps.length > 0
   const { data } = usePolled(api.adminStatus, STATUS_REFRESH_MS, checks)

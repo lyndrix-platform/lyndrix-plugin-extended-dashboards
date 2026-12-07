@@ -29,7 +29,7 @@ function coverStatus(state: ReturnType<typeof useEntity>, t: (k: string, o?: Rec
 }
 
 function CoverCard({ cover, room }: { cover: EntityRef; room: string | null }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(cover.entity)
   const busy = useBusy(cover.entity)
   const dead = isUnavailable(state)
@@ -61,7 +61,7 @@ function CoverCard({ cover, room }: { cover: EntityRef; room: string | null }) {
 }
 
 export function CoversPanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const all = config.house.covers
   const seen = new Set<string>()
   const covers: { cover: EntityRef; room: string | null }[] = []
@@ -115,7 +115,7 @@ function SceneChip({ scene, active }: { scene: SceneRef; active: boolean }) {
 }
 
 export function ScenesPanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   // A scene has no state of its own: the one belonging to the current house
   // mode is highlighted.
   const mode = useEntity(config.header.system_mode?.entity)
@@ -143,7 +143,7 @@ export function ScenesPanel({ config, client, onClose }: { config: DashboardConf
 const VOLUME_STEP = 0.05
 
 function PlayerCard({ player }: { player: EntityRef }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const state = useEntity(player.entity)
   const busy = useBusy(player.entity)
   const dead = isUnavailable(state)
@@ -208,7 +208,7 @@ function PlayerCard({ player }: { player: EntityRef }) {
 }
 
 export function MediaPanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   return (
     <Sheet title={t('media.panel')} icon="music_note" scope="panel:media" client={client} onClose={onClose}>
       <div className="wd-pls">{config.media.players.map((player) => <PlayerCard key={player.entity} player={player} />)}</div>
@@ -219,7 +219,7 @@ export function MediaPanel({ config, client, onClose }: { config: DashboardConfi
 // ─── Guests ──────────────────────────────────────────────────────────────────
 
 function QrCard({ entity, title, icon }: { entity: string; title: string; icon: string }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const [url, setUrl] = React.useState<string | null>(null)
   const [failed, setFailed] = React.useState(false)
   React.useEffect(() => {
@@ -251,7 +251,7 @@ function QrCard({ entity, title, icon }: { entity: string; title: string; icon: 
 }
 
 export function GuestsPanel({ config, client, onClose }: { config: DashboardConfig; client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const guests = config.guests!
   return (
     <Sheet title={t('guests.title')} icon="groups" size="mid" client={client} onClose={onClose}>
@@ -267,7 +267,7 @@ export function GuestsPanel({ config, client, onClose }: { config: DashboardConf
 // ─── Everybody out ───────────────────────────────────────────────────────────
 
 export function AwayDialog({ config }: { config: DashboardConfig }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const away = config.away!
   // Read once when the dialog opens: a list that changes under the finger is worse.
   const [open] = React.useState(() => (away.check_openings ? openNow(config) : []))
@@ -317,7 +317,7 @@ export function AwayDialog({ config }: { config: DashboardConfig }) {
 export const NOTICE_TONE: Record<NoticeItem['level'], string> = { info: '', ok: 'ok', warn: 'warn', alert: 'down' }
 
 function NoticeRow({ notice }: { notice: NoticeItem }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const minutes = useTicking(() => minutesSince(notice.created_at, serverNow()) ?? 0)
   const age = minutes < 1 ? t('sensor.just_now') : minutes < 90 ? t('sensor.minutes_ago', { count: minutes }) : t('sensor.hours_ago', { count: Math.round(minutes / 60) })
   const dismiss = () => {
@@ -337,7 +337,7 @@ function NoticeRow({ notice }: { notice: NoticeItem }) {
 }
 
 export function NoticesPanel({ client, onClose }: { client: string | null; onClose: () => void }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const notices = useNotices()
   React.useEffect(() => {
     if (!notices.length) onClose()

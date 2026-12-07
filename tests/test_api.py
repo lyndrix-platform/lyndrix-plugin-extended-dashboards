@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.router import PERM_MANAGE, PERM_READ, PERM_WRITE, TICKET_ROUTES, TOKEN_ROUTES, build_plugin_router
-from app.logic.service import WallDashboardService
+from app.logic.service import DashboardsService
 from tests.conftest import HAVE_CORE, FakeCtx
 from tests.core_stub import FakeIdentity
 
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.ap
 
 @pytest.fixture()
 def api(db, example_yaml):
-    service = WallDashboardService()
+    service = DashboardsService()
     service.set_context(FakeCtx({"demo_mode": True}))
     app = FastAPI()
     app.include_router(build_plugin_router(service))

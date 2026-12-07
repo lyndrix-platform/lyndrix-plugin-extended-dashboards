@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.logic import repository
 from app.model import database
+from app.model.migration import content_hash
 from app.model.models import Tablet, Timer, utcnow
 
 
@@ -133,10 +134,11 @@ def test_touch_records_last_seen_only_for_known_tablets(db):
 
 def test_config_document_round_trip(db):
     assert repository.load_config_doc() is None
-    repository.save_config_doc("version: 1\n", "etag-1", "alex")
-    repository.save_config_doc("version: 1\ntitle: B\n", "etag-2", "sam")
+    repository.save_config_doc("version: 1\n", "alex")
+    repository.save_config_doc("version: 1\ntitle: B\n", "sam")
     doc = repository.load_config_doc()
-    assert (doc["yaml"], doc["etag"], doc["updated_by"]) == ("version: 1\ntitle: B\n", "etag-2", "sam")
+    assert (doc["yaml"], doc["updated_by"]) == ("version: 1\ntitle: B\n", "sam")
+    assert doc["etag"] == content_hash("version: 1\ntitle: B\n")
 
 
 def test_ensure_tables_is_idempotent(db):

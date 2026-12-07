@@ -16,6 +16,7 @@ needs.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections import Counter
 from collections.abc import AsyncIterator, Mapping
@@ -25,8 +26,10 @@ from datetime import UTC
 from typing import Any
 
 from ..model.config import ActionRule, ConfigError, DashboardConfig, parse_config
+from ..model.migration import MARKER_KEY as MIGRATION_MARKER
 from . import http, repository
 from .actions import ActionDenied, authorize
+from .card_data import CheckTarget, PipelineProject, empty_checks, run_checks, run_pipeline
 from .demo import DemoBackend
 from .ha_client import BackendError, BackendStatus, HAClient
 from .jarvis import JarvisConfig
@@ -37,15 +40,15 @@ from .tickets import TicketSigner
 try:  # the platform logger when running in the core, stdlib otherwise (tests)
     from core.api import get_logger
 
-    log = get_logger("Plugin:WallDashboard")
+    log = get_logger("Plugin:ExtendedDashboards")
 except Exception:  # pragma: no cover - exercised only outside the core
     import logging
 
-    log = logging.getLogger("Plugin:WallDashboard")
+    log = logging.getLogger("Plugin:ExtendedDashboards")
 
-CONFIG_CHANGED_TOPIC = "wall_dashboard:config_changed"
-TIMERS_CHANGED_TOPIC = "wall_dashboard:timers_changed"
-NOTICES_CHANGED_TOPIC = "wall_dashboard:notices_changed"
+CONFIG_CHANGED_TOPIC = "extended_dashboards:config_changed"
+TIMERS_CHANGED_TOPIC = "extended_dashboards:timers_changed"
+NOTICES_CHANGED_TOPIC = "extended_dashboards:notices_changed"
 
 HOME_SCOPE = "home"
 IDLE_SECONDS = 60.0
@@ -56,7 +59,6 @@ MAX_ITEMS = 30
 IMAGE_TTL_SECONDS = 60.0
 ADMIN_TTL_SECONDS = 20.0
 PIPELINE_TTL_SECONDS = 60.0
-MAX_PIPELINE_TASKS = 30
 
 
 class NotConfigured(Exception):
@@ -92,14 +94,15 @@ def _as_bool(value: Any, default: bool) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
-class WallDashboardService:
+class DashboardsService:
     def __init__(self, *, idle_seconds: float = IDLE_SECONDS) -> None:
         self.ctx: Any = None
         self.is_ready = False  # tables exist
         self.settings = Settings()
         self.jarvis = JarvisConfig.from_settings("", "")
         self.config: DashboardConfig | None = None
-        self.config_etag: str | None = None
+        self.config_etag: str | None = None  # content hash of the stored configuration document
+        self.migration: dict[str, Any] | None = None  # marker of the wall dashboard takeover
         self.config_errors: list[str] = []
         self.config_meta: dict[str, Any] = {}
         self.rules: dict[str, ActionRule] = {}
@@ -115,11 +118,18 @@ class WallDashboardService:
         self._known: frozenset[str] = frozenset()
         self._cache: dict[str, tuple[float, Any]] = {}
         self._lock = asyncio.Lock()
+        # The dashboard host (``bind_host``): receives timers and notices for its
+        # own streams and knows the rooms of every dashboard in the catalog.
+        self.host: Any = None
 
     # ── Wiring ───────────────────────────────────────────────────────────────
 
     def set_context(self, ctx: Any) -> None:
         self.ctx = ctx
+
+    def bind_host(self, host: Any) -> None:
+        """Connect the dashboard host (once, when the router is built)."""
+        self.host = host
 
     def _emit(self, topic: str, payload: dict[str, Any]) -> None:
         if self.ctx is not None:
@@ -132,11 +142,21 @@ class WallDashboardService:
         try:
             await asyncio.to_thread(database.ensure_tables)
             self.is_ready = True
+            self.migration = await asyncio.to_thread(self._read_migration)
             await self.reload_config()
-            log.info(f"Wall Dashboard: database ready ({reason})")
+            log.info(f"Extended Dashboards: database ready ({reason})")
         except Exception as exc:
             self.is_ready = False
-            log.error(f"Wall Dashboard: database bootstrap failed — {exc}")
+            log.error(f"Extended Dashboards: database bootstrap failed — {exc}")
+
+    @staticmethod
+    def _read_migration() -> dict[str, Any] | None:
+        raw = repository.get_meta(MIGRATION_MARKER)
+        try:
+            value = json.loads(raw) if raw else None
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
 
     # ── Settings ─────────────────────────────────────────────────────────────
 
@@ -163,17 +183,17 @@ class WallDashboardService:
         try:
             new = await asyncio.to_thread(self._read_settings)
         except Exception as exc:
-            log.warning(f"Wall Dashboard: settings not readable — {exc}")
+            log.warning(f"Extended Dashboards: settings not readable — {exc}")
             return
         if new == self.settings:
             return
         old, self.settings = self.settings, new
         self.jarvis = JarvisConfig.from_settings(new.jarvis_url, new.jarvis_tokens)
         if self.jarvis.error:
-            log.warning(f"Wall Dashboard: Jarvis settings ignored — {self.jarvis.error}")
+            log.warning(f"Extended Dashboards: Jarvis settings ignored — {self.jarvis.error}")
         if new.link_key() == old.link_key():
             return  # only the Jarvis values changed: the Home Assistant link stays
-        log.info("Wall Dashboard: settings changed — rebuilding the Home Assistant link")
+        log.info("Extended Dashboards: settings changed — rebuilding the Home Assistant link")
         await self._restart_backend()
 
     # ── Configuration ────────────────────────────────────────────────────────
@@ -197,13 +217,13 @@ class WallDashboardService:
             # Stored by an older version or edited behind our back: keep running
             # on the previous good configuration and say so.
             self.config_errors = exc.errors
-            log.error(f"Wall Dashboard: stored configuration is invalid — {exc}")
+            log.error(f"Extended Dashboards: stored configuration is invalid — {exc}")
             return
-        await self._apply_config(config)
+        await self._apply_config(config, doc["etag"])
 
-    async def _apply_config(self, config: DashboardConfig) -> None:
+    async def _apply_config(self, config: DashboardConfig, etag: str) -> None:
         self.config = config
-        self.config_etag = config.etag()
+        self.config_etag = etag
         self.config_errors = []
         self.rules = config.action_rules()
         self._known = config.all_entities()
@@ -235,10 +255,10 @@ class WallDashboardService:
     async def save_config(self, yaml_text: str, username: str) -> DashboardConfig:
         """Validate, store and apply a new configuration; tell the peers."""
         config = parse_config(yaml_text)  # raises ConfigError
-        await asyncio.to_thread(repository.save_config_doc, yaml_text, config.etag(), username)
+        doc = await asyncio.to_thread(repository.save_config_doc, yaml_text, username)
         self.config_meta = {"updated_by": username}
-        await self._apply_config(config)
-        log.info(f"Wall Dashboard: configuration saved by {username} (etag {self.config_etag})")
+        await self._apply_config(config, doc["content_hash"])
+        log.info(f"Extended Dashboards: configuration saved by {username} (etag {self.config_etag})")
         self._emit(CONFIG_CHANGED_TOPIC, {"etag": self.config_etag})
         if self.ctx is None:
             self.announce_config()
@@ -357,12 +377,12 @@ class WallDashboardService:
     def _idle_expired(self) -> None:
         self._idle_handle = None
         if not self._refs:
-            asyncio.get_running_loop().create_task(self._idle_stop(), name="wall_dashboard:idle_stop")
+            asyncio.get_running_loop().create_task(self._idle_stop(), name="extended_dashboards:idle_stop")
 
     async def _idle_stop(self) -> None:
         async with self._lock:
             if not self._refs:
-                log.info("Wall Dashboard: no tablet connected — closing the Home Assistant link")
+                log.info("Extended Dashboards: no tablet connected — closing the Home Assistant link")
                 await self._stop_backend()
 
     @asynccontextmanager
@@ -445,7 +465,7 @@ class WallDashboardService:
             try:
                 await asyncio.to_thread(repository.touch_tablet, client_id)
             except Exception as exc:  # last-seen is a nicety
-                log.debug(f"Wall Dashboard: last-seen not recorded — {exc}")
+                log.debug(f"Extended Dashboards: last-seen not recorded — {exc}")
         return subscriber
 
     async def close_stream(self, subscriber: Subscriber) -> None:
@@ -482,11 +502,11 @@ class WallDashboardService:
             if call.service == "select_option":
                 self._check_option(call.entity_id, call.data["option"])
         except ActionDenied as exc:
-            log.warning(f"Wall Dashboard: action refused for {username} — {exc.code}: {exc}")
+            log.warning(f"Extended Dashboards: action refused for {username} — {exc.code}: {exc}")
             raise
         async with self.link() as backend:
             await backend.call_service(call.domain, call.service, call.data, entity_id=call.entity_id)
-        log.info(f"Wall Dashboard: {call.domain}.{call.service} on {call.entity_id} by {username}")
+        log.info(f"Extended Dashboards: {call.domain}.{call.service} on {call.entity_id} by {username}")
         return {"ok": True, "entity_id": call.entity_id, "action": call.service}
 
     def _check_option(self, entity_id: str, option: str) -> None:
@@ -514,7 +534,8 @@ class WallDashboardService:
                 except BackendError as exc:
                     results.append({"entity": step.entity, "action": step.action, "ok": False, "error": str(exc)[:120]})
         log.info(
-            f"Wall Dashboard: away button by {username} — {sum(1 for r in results if r['ok'])}/{len(results)} steps"
+            f"Extended Dashboards: away button by {username} — "
+            f"{sum(1 for r in results if r['ok'])}/{len(results)} steps"
         )
         return {"ok": all(r["ok"] for r in results), "steps": results}
 
@@ -554,20 +575,14 @@ class WallDashboardService:
         config = self.require_config()
 
         async def _load() -> dict[str, Any]:
-            checks = config.admin.checks()
-            if self.settings.demo_mode:
-                results = [{"ok": index % 5 != 3, "ms": 4 + index, "detail": None} for index, _ in enumerate(checks)]
-            else:
-                results = await asyncio.gather(*(http.probe(check.url) for check in checks))
-            named = [{"name": c.name, **r} for c, r in zip(checks, results, strict=True)]
-            return {
-                "now": int(time.time()),
-                "nodes": named[: len(config.admin.nodes)],
-                "apps": named[len(config.admin.nodes) :],
-            }
+            return await run_checks(
+                [CheckTarget(c.name, c.url) for c in config.admin.nodes],
+                [CheckTarget(c.name, c.url) for c in config.admin.apps],
+                demo=self.settings.demo_mode,
+            )
 
         if not config.admin.checks():
-            return {"now": int(time.time()), "nodes": [], "apps": []}
+            return empty_checks()
         result: dict[str, Any] = await self._cached("admin", ADMIN_TTL_SECONDS, _load)
         return result
 
@@ -579,43 +594,13 @@ class WallDashboardService:
             return {"configured": False, "tasks": []}
 
         async def _load() -> dict[str, Any]:
-            if self.settings.demo_mode:
-                return {"configured": True, "tasks": _demo_pipeline()}
-            if not (self.settings.vikunja_url and self.settings.vikunja_token):
-                return {"configured": False, "tasks": [], "error": "vikunja_not_set"}
-            tasks: list[dict[str, Any]] = []
-            errors: list[str] = []
-            for project in pipeline.projects:
-                url = f"{self.settings.vikunja_url}/api/v1/projects/{project.project}/views/{project.view}/tasks"
-                try:
-                    buckets = await http.get_json(url, token=self.settings.vikunja_token)
-                except http.HttpError as exc:
-                    errors.append(f"{project.name}: {exc}")
-                    continue
-                status_of = {project.open: "open", project.work: "work", project.review: "review"}
-                for bucket in buckets if isinstance(buckets, list) else []:
-                    if not isinstance(bucket, dict):
-                        continue
-                    status = status_of.get(int(bucket.get("id") or 0))
-                    if status is None:
-                        continue
-                    for task in bucket.get("tasks") or []:
-                        if not isinstance(task, dict) or task.get("done"):
-                            continue
-                        labels = {
-                            str(label.get("title")) for label in task.get("labels") or [] if isinstance(label, dict)
-                        }
-                        tasks.append(
-                            {
-                                "title": str(task.get("title") or "")[:120],
-                                "status": "waiting" if pipeline.waiting_label in labels else status,
-                                "project": project.name,
-                                "updated": str(task.get("updated") or ""),
-                            }
-                        )
-            order = {"waiting": 0, "work": 1, "open": 2, "review": 3}
-            tasks.sort(key=lambda t: (order[t["status"]], t["updated"]), reverse=False)
-            return {"configured": True, "tasks": tasks[:MAX_PIPELINE_TASKS], "errors": errors}
+            return await run_pipeline(
+                [PipelineProject(p.name, p.project, p.view, p.open, p.work, p.review) for p in pipeline.projects],
+                pipeline.waiting_label,
+                demo=self.settings.demo_mode,
+                vikunja_url=self.settings.vikunja_url,
+                vikunja_token=self.settings.vikunja_token,
+            )
 
         result: dict[str, Any] = await self._cached("pipeline", PIPELINE_TTL_SECONDS, _load)
         return result
@@ -624,6 +609,10 @@ class WallDashboardService:
 
     async def notices(self) -> list[dict[str, Any]]:
         return await asyncio.to_thread(repository.list_notices)
+
+    async def notices_body(self) -> dict[str, Any]:
+        """Body of ``GET /notices`` and of the ``notices`` stream event."""
+        return {"notices": await self.notices()}
 
     async def put_notice(self, **fields: Any) -> dict[str, Any]:
         room = fields.get("room")
@@ -644,14 +633,18 @@ class WallDashboardService:
             await self.broadcast_notices()
 
     async def broadcast_notices(self) -> None:
-        if not len(self.hub):
+        host_wants = self.host is not None and self.host.wants_feed("notices")
+        if not len(self.hub) and not host_wants:
             return
         try:
             notices = await self.notices()
         except Exception as exc:
-            log.warning(f"Wall Dashboard: notices not readable — {exc}")
+            log.warning(f"Extended Dashboards: notices not readable — {exc}")
             return
-        self.hub.broadcast("notices", {"notices": notices})
+        body = {"notices": notices}
+        self.hub.broadcast("notices", body)
+        if host_wants:
+            self.host.publish_feed("notices", body)
 
     # ── Tasks and calendar (read-only service calls, cached) ─────────────────
 
@@ -772,6 +765,10 @@ class WallDashboardService:
     async def timers(self) -> list[dict[str, Any]]:
         return await asyncio.to_thread(repository.list_timers)
 
+    async def timers_body(self) -> dict[str, Any]:
+        """Body of ``GET /timers`` and of the ``timers`` stream event."""
+        return {"now": int(time.time()), "timers": await self.timers()}
+
     async def start_timer(
         self,
         *,
@@ -782,7 +779,7 @@ class WallDashboardService:
         username: str,
         source: str = "tablet",
     ) -> dict[str, Any]:
-        if room is not None and (self.config is None or self.config.room(room) is None):
+        if room is not None and not self._knows_room(room):
             raise repository.Invalid(f"room '{room}' is not in the dashboard configuration")
         timer = await asyncio.to_thread(
             repository.create_timer,
@@ -795,6 +792,13 @@ class WallDashboardService:
         )
         await self._timers_changed("created", timer["id"])
         return timer
+
+    def _knows_room(self, room: str) -> bool:
+        """A room of the old configuration, or the id of a ``room`` card in any
+        dashboard of the catalog."""
+        if self.config is not None and self.config.room(room) is not None:
+            return True
+        return self.host is not None and self.host.has_room_card(room)
 
     async def cancel_timer(self, timer_id: int) -> None:
         await asyncio.to_thread(repository.delete_timer, timer_id)
@@ -809,14 +813,18 @@ class WallDashboardService:
 
     async def broadcast_timers(self) -> None:
         """Send the current timer list to this instance's home-screen tablets."""
-        if not len(self.hub):
+        host_wants = self.host is not None and self.host.wants_feed("timers")
+        if not len(self.hub) and not host_wants:
             return
         try:
             timers = await self.timers()
         except Exception as exc:
-            log.warning(f"Wall Dashboard: timers not readable — {exc}")
+            log.warning(f"Extended Dashboards: timers not readable — {exc}")
             return
-        self.hub.broadcast("timers", {"now": int(time.time()), "timers": timers})
+        body = {"now": int(time.time()), "timers": timers}
+        self.hub.broadcast("timers", body)
+        if host_wants:
+            self.host.publish_feed("timers", body)
 
     # ── Status / health ──────────────────────────────────────────────────────
 
@@ -825,6 +833,7 @@ class WallDashboardService:
             "ready": self.is_ready,
             "configured": self.config is not None,
             "config_etag": self.config_etag,
+            "migration": self.migration,
             "config_errors": list(self.config_errors),
             "settings": {
                 "ha_url_set": bool(self.settings.ha_url),
@@ -866,12 +875,4 @@ def _demo_qr(entity_id: str) -> bytes:
     ).encode()
 
 
-def _demo_pipeline() -> list[dict[str, Any]]:
-    return [
-        {"title": "Sample task waiting for an answer", "status": "waiting", "project": "Demo", "updated": ""},
-        {"title": "Sample task in progress", "status": "work", "project": "Demo", "updated": ""},
-        {"title": "Sample task to review", "status": "review", "project": "Demo", "updated": ""},
-    ]
-
-
-wall_dashboard_service = WallDashboardService()
+dashboards_service = DashboardsService()

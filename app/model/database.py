@@ -1,4 +1,4 @@
-"""Database helpers for the wall dashboard.
+"""Database helpers for Extended Dashboards.
 
 Cluster notes (core API ≥ 1.7): N core instances share one MariaDB. Bootstrap
 DDL runs under ``db_instance.advisory_lock("lyndrix_bootstrap")`` and treats
@@ -18,11 +18,14 @@ from contextlib import contextmanager, nullcontext
 from typing import TypeVar
 
 from core.api import db_instance, get_logger
+from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .models import _Base
+from .migration import LEGACY_SOURCE, migrate_from_wall_dashboard
+from .models import Source, _Base
 
-log = get_logger("Plugin:WallDashboard:DB")
+log = get_logger("Plugin:ExtendedDashboards:DB")
 
 T = TypeVar("T")
 
@@ -75,9 +78,10 @@ def _bootstrap_lock():
 
 
 def ensure_tables() -> None:
-    """Create the plugin's tables. Idempotent and safe when several instances
+    """Create the plugin's tables, the built-in source and take over the wall
+    dashboard plugin's data once. Idempotent and safe when several instances
     boot at once: serialized by the core bootstrap lock, and a lost race
-    ("table already exists") counts as success."""
+    ("table already exists", duplicate source) counts as success."""
     if not db_instance.is_connected or not db_instance.engine:
         raise RuntimeError("Database engine not ready — call after db:connected")
     with _bootstrap_lock():
@@ -86,9 +90,70 @@ def ensure_tables() -> None:
         except Exception as exc:
             if not is_already_exists(exc):
                 raise
-            log.info("DB: a peer created the wall dashboard tables concurrently — re-checking")
+            log.info("DB: a peer created the Extended Dashboards tables concurrently — re-checking")
             _Base.metadata.create_all(db_instance.engine, checkfirst=True)
-    log.info("DB: wall dashboard tables ready")
+        _ensure_columns()
+        _ensure_local_source()
+        _take_over_predecessor_data()
+    log.info("DB: Extended Dashboards tables ready")
+
+
+# Columns added after the first release of a table; create_all never alters one.
+_ADDED_COLUMNS = (("extended_dashboards_documents", "error_hash", "VARCHAR(64) NULL"),)
+
+
+def _ensure_columns() -> None:
+    """Add columns that older installations of a table lack. Idempotent: a peer
+    that added one first ("duplicate column") counts as success."""
+    inspector = inspect(db_instance.engine)
+    for table, column, ddl in _ADDED_COLUMNS:
+        if column in {c["name"] for c in inspector.get_columns(table)}:
+            continue
+        try:
+            with db_instance.engine.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+        except Exception as exc:
+            if not is_already_exists(exc):
+                raise
+        log.info(f"DB: added column {table}.{column}")
+
+
+def _ensure_local_source() -> None:
+    """The built-in database source ``local`` exists exactly once."""
+
+    def _write() -> None:
+        with get_session() as session:
+            if session.scalar(select(Source.id).where(Source.name == LEGACY_SOURCE)) is not None:
+                return
+            session.add(Source(name=LEGACY_SOURCE, type="db", config="{}", writable=True))
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()  # a peer inserted it between our check and the insert
+
+    retry_write(_write)
+
+
+def _take_over_predecessor_data() -> None:
+    """Never blocks the bootstrap: when the old tables cannot be read (say, a
+    much older schema), the plugin starts empty and the next start tries again,
+    because the marker is only written together with a complete copy."""
+
+    def _write() -> None:
+        with get_session() as session:
+            result = migrate_from_wall_dashboard(session)
+        if result is not None:
+            log.info(
+                "DB: took over the wall dashboard data — "
+                f"config {result['config']}, tablets {result['tablets']}, "
+                f"timers {result['timers']}, notices {result['notices']} (old tables found: "
+                f"{', '.join(result['found']) or 'none'})"
+            )
+
+    try:
+        retry_write(_write)
+    except Exception as exc:
+        log.error(f"DB: taking over the wall dashboard data failed, will retry on the next start — {exc}")
 
 
 @contextmanager

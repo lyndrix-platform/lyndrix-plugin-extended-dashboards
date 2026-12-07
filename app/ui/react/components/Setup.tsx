@@ -10,7 +10,7 @@ import { Icon } from '../lib/icons'
  * `config:manage` permission — a tablet account never gets here.
  */
 export function Setup({ onDone, canClose }: { onDone: () => void; canClose: boolean }) {
-  const { t } = useTranslation('wall_dashboard')
+  const { t } = useTranslation('extended_dashboards')
   const [yaml, setYaml] = React.useState('')
   const [status, setStatus] = React.useState<StatusView | null>(null)
   const [allowed, setAllowed] = React.useState<boolean | null>(null)

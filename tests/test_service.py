@@ -7,12 +7,12 @@ import pytest
 from app.logic import repository
 from app.logic.actions import ActionDenied
 from app.logic.ha_client import BackendError
-from app.logic.service import CONFIG_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC, NotConfigured, WallDashboardService
+from app.logic.service import CONFIG_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC, DashboardsService, NotConfigured
 from app.model.config import ConfigError
 
 
 async def make_service(example_yaml, ctx=None, *, idle_seconds=60.0, window=0.02):
-    service = WallDashboardService(idle_seconds=idle_seconds)
+    service = DashboardsService(idle_seconds=idle_seconds)
     service.hub.window = window
     if ctx is not None:
         service.set_context(ctx)
@@ -294,7 +294,7 @@ def test_stored_invalid_configuration_keeps_the_previous_one(db, fake_ctx, examp
     async def scenario():
         service = await make_service(example_yaml, fake_ctx)
         etag = service.config_etag
-        repository.save_config_doc("version: 2\n", "x", "someone-with-db-access")
+        repository.save_config_doc("version: 2\n", "someone-with-db-access")
         await service.reload_config()
         return service, etag
 

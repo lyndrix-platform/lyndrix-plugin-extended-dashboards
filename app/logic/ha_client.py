@@ -27,7 +27,7 @@ import ssl
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
-log = logging.getLogger("Plugin:WallDashboard:HA")
+log = logging.getLogger("Plugin:ExtendedDashboards:HA")
 
 # (scope, added, changed, removed, initial) — in Home Assistant's compressed form.
 StatesCallback = Callable[[str, Mapping[str, Any], Mapping[str, Any], list[str], bool], None]
@@ -123,7 +123,7 @@ class HAClient:
     async def start(self) -> None:
         if self._task is None or self._task.done():
             self._stopping = False
-            self._task = asyncio.create_task(self._run(), name="wall_dashboard:ha_client")
+            self._task = asyncio.create_task(self._run(), name="extended_dashboards:ha_client")
 
     async def stop(self) -> None:
         self._stopping = True
@@ -224,7 +224,7 @@ class HAClient:
         self._set_status("connected")
         # Subscriptions wait for results the read loop below delivers, so they
         # run beside it instead of in front of it.
-        subscribe = asyncio.create_task(self._subscribe_all(), name="wall_dashboard:ha_subscribe")
+        subscribe = asyncio.create_task(self._subscribe_all(), name="extended_dashboards:ha_subscribe")
         try:
             async for raw in ws:
                 self._handle(json.loads(raw))

@@ -3,78 +3,92 @@
 Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/); die Version entspricht der `version` im Manifest.
 
-## [0.4.0] - 2026-12-06
+## [Unreleased]
 
 ### Hinzugefügt
-- Hausmodus aus einem `input_select` (`header.system_mode`): Die Kopfzeile zeigt immer den echten Stand und wählt
-  per `select_option`; der Server lässt nur Optionen zu, die die Entity anbietet. Schalter wie „Kind schläft“
-  stehen daneben. Die Nachtansicht kann dem Hausmodus folgen (`night.system_modes`), der Hintergrund ebenfalls.
-- „Zuhause“-Popup hinter Personen und Schild: wer wo ist und seit wann, Alarmanlage, Rauchmelder, Fenster und
-  Türen. Offene Fenster/Türen als Chip in der Kopfzeile.
-- Rauchmelder (`safety.smoke`): Flamme auf „Alle Lichter“ in Grün, Gelb (Problem) oder Rot; bei Rauch wird der
-  ganze Bildschirm rot, auch über der Nachtansicht.
-- Licht-Automatik je Raum (`rooms.auto_light`): „Automatik“ / „Dauerlicht“ im Raum-Popup, Hinweis auf der Kachel.
-- Thermostat je Raum (`rooms.climate`, `set_temperature`).
-- Rollläden-Popup mit allen Rollläden als kleine Steuerkacheln.
-- Kachel „Schnellzugriff“ (`quick`): Szenen nach Raum, Medien (alle Player), Gäste (QR-Codes aus
-  `image`-Entities, über den Core geladen) und „Alle weg“ (Schritte laufen im Core, vorher Warnung bei offenen
-  Fenstern).
-- Admin-Bereich: Online-Prüfung von Servern und Anwendungen per HTTP (Adressen bleiben im Core), Temperaturen,
-  Wertegruppen, Jarvis-Pipeline aus Vikunja (Einstellungen `vikunja_url`, `vikunja_token`).
-- Hinweis-Chips per Webhook (`POST /notify` mit eigenem `notify_token`, Ersetzen per `key`, Ablaufzeit), auf
-  allen Tablets und Core-Instanzen gleich; Ausblenden am Tablet.
-- Timer mit eigener Dauer.
+- Fensterprüfung im Host vor der Abwesenheitsfolge (H2e, `docs/api.md` „Weg-Modus“): `POST /dashboards/{id}/away`
+  fragt die Kontakte aus `features.safety.openings` beim Konnektor ab (wenn `features.away.check_openings` nicht
+  `false` ist) und antwortet bei offenen oder unbekannten ohne `{"confirmed": true}` mit
+  `409 confirmation_required` und `error.openings`, ohne etwas auszuführen; die Erfolgsantwort nennt `openings`.
+  Bisher prüfte nur der Browser, und der wertete einen unbekannten Zustand als „geschlossen“.
+- Konnektor-Vertrag: Abfrage `states` (`{entity_ids: [1–50]}` → `{states: {<entity_id>: {s, lc?}}}`), Teil der
+  Fähigkeit `state`, nur vom Host gesendet und über `POST …/query` nicht erreichbar. Demo-Konnektor und
+  Prüf-Suite kennen sie (`docs/connector-contract.md`).
+- Karte `entities`: Feld `entities[].device_class` (nur Anzeige) – ersetzt die Geräteklasse der Entity, etwa
+  `problem` oder `connectivity` für einen Binärsensor ohne Klasse.
+- Dokument-API für den Editor (`docs/quellen.md`): `writable` bleibt `null`, solange der Schreibzugriff nie geprüft
+  wurde; `rejected_content` / `rejected_hash` liefern den Text einer nie gültigen `git`-/`path`-Datei (nur bei
+  passendem Hash); `error.current` bei jedem Konflikt geprüft; `level` auf jeder Meldung und Warnungen
+  (`permission_undeclared`) bei `POST /documents/validate` und als `warnings` nach dem Speichern.
+- Sperre über alle Core-Instanzen für die Arbeit an einer Quelle (`edash_src:<name>` in der gemeinsamen
+  Datenbank). Der Git-Checkout liegt im gemeinsamen Speicher; zwei Instanzen, die gleichzeitig abriefen oder
+  speicherten, scheiterten an `index.lock` oder schoben aneinander vorbei. Hält die andere Instanz die Quelle
+  länger als 30 Sekunden, antwortet die Route mit `503 source_busy`.
+- Laufzeitdaten auf der neuen API (H2c): Stream-Ereignisse `timers` und `notices` für Ansichten mit einer Karte
+  `timer` bzw. `notices` (Körper wie `GET /timers` / `GET /notices`, nach dem `snapshot` und bei jeder Änderung);
+  `GET /dashboards/{id}/cards/{card_id}/data?view=` liefert die Daten der Karten `checks` und `pipeline`
+  (Adressen und Projekt-IDs bleiben im Host, ein einheitliches `404 card_not_found`, Zwischenspeicher je Revision,
+  eigene Ratenbegrenzung). Die Berechnung liegt jetzt in `app/logic/card_data.py` und dient auch den alten Routen.
+- Timer: `room` darf auch die ID einer `room`-Karte in einem beliebigen Dashboard des Katalogs sein.
+- Dashboard-Host (`docs/api.md`): Routen `GET /dashboards`, `GET /dashboards/{id}` (ETag, 304),
+  `POST /dashboards/{id}/stream/ticket` und `GET /dashboards/{id}/stream` (Server-Sent Events je Ansicht mit
+  `snapshot`, `state`, `status`, `reload`; Ticket an Benutzer, Dashboard, Ansicht und Rechte gebunden; Neuprüfung
+  jede Minute und sofort bei Änderungen), `POST …/action`, `POST …/query`, `POST …/away`, `GET /connectors`,
+  `GET /cards`, `GET`/`PUT /access`; `/status` meldet `dashboards_host`. Ein Konnektor-Host je Prozess, Anmeldung
+  von Rechten und Rollen beim Core nach jeder Änderung, Seitenleisten-Einträge für Dashboards ohne `access.view`.
+- Einstellungen `demo_connector`, `max_streams_per_user`, `max_streams_total`, `actions_per_minute`.
+- Quellen `git` und `path`: `allow_group_mapping` (Standard aus), damit `auto_map_groups` wirkt.
+- Quellen `db`, `git` und `path` (`docs/quellen.md`): Einlesen, Prüfen und Ablegen als Revision, Versionsverlauf
+  der `db`-Quelle, Abruf von Git über die Git-Komponente des Cores (Zugangsdaten nur in Vault), erlaubte
+  Wurzelordner für `path`, Katalog aller Dokumente (`app/logic/catalog.py`), Schreiben mit optimistischer
+  Sperre, Wand-Dashboard als `local/wall.yaml`; Routen `/sources…` und `/documents…`; Ereignis
+  `extended_dashboards:documents_changed`; `/status` meldet `problems` und `catalog_version`.
+- Serverseitige Regeln aus dem Schema: `x-entity` mit `control` (nur anzeigen ist der Standard), Geschwister-
+  `actions` / `attributes`, `DashboardModel.entity_rules()` und `entity_attributes()`; `x-server-only` ersetzt die
+  feste Liste der nur dem Host sichtbaren Felder; `minItems` im Schema-Dialekt (stellt die Mindestlängen von
+  `mode-select.options`, `away.steps`, `pipeline.projects` wieder her).
+- Dashboard-Format als reine Bibliothek unter `app/model/` (noch nicht im Service, Router oder in der Oberfläche
+  verdrahtet): YAML mit Positionen, Kartenschemas (`app/cards.json`: 22 Karten, 4 Features), Prüfung eines
+  Dashboards und von `access.yaml`, verlustfreier Umsetzer vom alten Wand-Format (`convert_legacy`, `to_legacy`).
+  Beschreibung: `docs/dashboard-format.md`; Beispiele `examples/dashboard.wall.yaml`, `examples/access.example.yaml`.
 
 ### Geändert
-- Szenen stehen nicht mehr im Raum-Popup, sondern im Popup „Szenen“. `mode` einer Szene ist jetzt die Option des
-  Hausmodus (z. B. `Abend`).
-- Die Wetterbeschreibung in der Kopfzeile ist nur noch für Screenreader da (das Symbol zeigt sie).
-
-## [0.3.0] - 2026-12-06
-
-### Hinzugefügt
-- Jarvis auf dem Tablet: Die Karte streamt das Mikrofon (16 kHz PCM16 in 20-ms-Frames über `wss://`) an den
-  Jarvis-Client des Tablets und spielt die Antworten ab. Zustand, letzter Wortwechsel (nur angezeigt) und
-  Stummschalten; Neuverbindung mit Backoff, bei abgelehntem Token oder Übernahme durch ein anderes Gerät
-  stattdessen eine Meldung mit „Neu verbinden“.
-- Einstellungen `jarvis_url` (Vorlage oder je Tablet) und `jarvis_tokens` (Secret, ein Token je Tablet) sowie
-  `POST /jarvis/session`.
-- Die Nachtansicht zeigt, ob Jarvis zuhört.
-- Vorschau: `dev/serve.py --jarvis` mit nachgebauter Jarvis-Gegenstelle.
-
-## [0.2.0] - 2026-12-06
+- Konnektor-Vertrag (H2d): Ein Aufruf oder eine Abfrage ist selbst Bedarf. `POST …/action`, `…/query` und
+  `…/away` brauchen keinen offenen Stream mehr auf derselben Instanz; hinter einem Lastverteiler ohne
+  Sitzungsbindung scheiterte vorher etwa jede zweite Aktion. Der Host sendet unabhängig vom Verbindungszustand
+  und wartet 10 s bei verbundenem, sonst 25 s; ein frisch gemeldetes `auth_failed` (jünger als 60 s) lehnt er ohne
+  Anfrage ab. Ein vom Konnektor gemeldetes `not_connected` kommt als `503 not_connected` an, nicht mehr als
+  `502 rejected`. Der Demo-Konnektor verbindet für einen Aufruf, prüft vorher Zugang, Besitzer, Entity-ID,
+  Aktion und Parameter, sendet ohne `dash:want` keinen Zustand und trennt 60 s nach leerer Menge und letztem
+  Aufruf; die Ablehnung `unknown_entity` („nicht angefordert“) entfällt, eine ungültige Entity-ID heißt
+  `bad_entity`. Die Prüf-Suite prüft das (`linger`, `connection_cap`).
+- `health()`: Ohne Konfiguration oder ohne Home Assistant ist der Zustand `ok` mit `note: not_configured` statt
+  `degraded`; der Zustand der Konnektoren steht unter `details.dashboards`.
 
 ### Behoben
-- Ein Tablet, das beim Speichern einer neuen Konfiguration verbunden blieb, filterte weiter auf die Entities der
-  alten Konfiguration: Nur Entities, die in beiden vorkamen, zeigten einen Zustand, alle anderen „nicht
-  erreichbar“. Offene Streams übernehmen jetzt die neue Entity-Liste und erhalten einen frischen Snapshot.
-- Kalendereinträge, die in zwei Kalendern stehen, erscheinen nur noch einmal.
-- Die Uhrzeitspalte im Kalender war für „10:30 AM“ zu schmal; Uhrzeit und Titel überlagerten sich.
-
-### Hinzugefügt
-- Farbsteuerung: Lampen mit Farbunterstützung bekommen im Lichtpanel einen Reiter „Farbe“ mit Farbrad
-  (`@uiw/react-color-wheel`) und sechs Vorgaben. Jede dimmbare Einzellampe lässt sich über ihr Regler-Symbol ins
-  Panel holen. Farbige Lampen färben Regler, Panelrand und Kachel.
-- Lebendiger Hintergrund: drei langsam wandernde Lichtfelder, deren Farben dem Hausmodus oder der Tageszeit folgen.
-- Demo-Backend: jede zweite Lampe kann Farben, `rgb_color` und `color_temp_kelvin` setzen `color_mode`.
-
-### Geändert
-- Der Kalender steht in der Seitenspalte unter den Timern, als Agenda nach Tagen gruppiert. Die Infoleiste zeigt
-  Strom, Geräte und Saugroboter.
+- Ein während des Sendens abgebrochener Aufruf (etwa ein zu großer Körper) hinterließ gelegentlich einen
+  Traceback im Log; er endet jetzt als gewöhnliche Ablehnung.
+- Demo-Konnektor antwortete nach Deaktivieren und Aktivieren des Plugins nicht mehr (Aufrufe liefen in `504 timeout`):
+  Der Host baut ihn nach einem Neustart des Plugins neu auf.
+- Eine `access.yaml` mit falschem Typ (z. B. `permissions: 5`) führte beim Prüfen zu einem Absturz statt zu einer
+  Fehlermeldung.
 
 ## [0.1.0] - 2026-12-06
 
-Erster Entwicklungsstand. Noch nicht gegen ein echtes Home Assistant und nicht in einem laufenden Core
-betrieben (siehe README, „Stand und Grenzen“).
+Neues Plugin `lyndrix.plugin.extended_dashboards`; setzt das Wall Dashboard 0.4.0 fort (dessen Verlauf steht im
+Repository `lyndrix-plugin-wall-dashboard`).
+
+### Geändert
+- Neue Identität: Plugin-ID, Name „Extended Dashboards“, Seite `/dashboards`, Bus-Ereignisse
+  `extended_dashboards:*`, Sprachdateien `extended_dashboards.{en,de}.json`, Datenbanktabellen
+  `extended_dashboards_*`. Funktionsumfang unverändert.
+- Die Konfiguration liegt als Dokument (`wall.legacy.yaml`, Art `legacy`) der eingebauten Quelle `local`; der ETag
+  ist der Inhalts-Hash.
 
 ### Hinzugefügt
-- Manifest `lyndrix.plugin.wall_dashboard` (Platzierung `any`, React-Oberfläche, keine Selbstaktivierung),
-  Einstellungen `ha_url`, `ha_token` (geheim), `ha_verify_tls`, `demo_mode`; Rollen `admin`, `tablet`, `viewer`.
-- Dashboard-Konfiguration als YAML mit strenger Prüfung, Räume mit `readonly` und `confirm`.
-- Home-Assistant-Anbindung über WebSocket (`subscribe_entities` mit Entity-Liste, Wiederverbindung, kein
-  Wiederholen bei abgelehntem Token) und ein Demo-Backend.
-- Positivliste für Dienste, Parameter und Attribute.
-- Live-Stream über Server-Sent Events mit Ticket, 150 ms Bündelung, nur geänderte Felder.
-- Timer und Tablets in der Datenbank, clusterweit abgeglichen.
-- Oberfläche: Startseite ohne Scrollen, Raum-Popup, Nachtmodus, Einrichtungsseite; Texte deutsch und englisch.
-- Lokale Vorschau (`dev/serve.py`) ohne Core und ohne Home Assistant.
+- Speichermodell für die nächsten Schritte: Tabellen `_sources`, `_documents` (Revision, letzte gültige Fassung,
+  Fehlerstand), `_meta`; Tablets mit `dashboard` und `view` (noch ungenutzt).
+- Einmalige Übernahme der Daten des Wall Dashboards (Konfiguration, Tablets, laufende Timer, aktuelle Hinweise)
+  mit Markierung `migrated_from_wall_dashboard`, sichtbar in `GET /status`. Einstellungen und Tokens werden nicht
+  übernommen.
+- Manifest: `kind="app"`, `tags` (optionale Felder, ältere Cores ignorieren sie).
