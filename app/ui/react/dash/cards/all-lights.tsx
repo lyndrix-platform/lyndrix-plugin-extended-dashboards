@@ -4,6 +4,7 @@ import React from 'react'
 import type { CardDefinition, CardProps } from '../contract'
 import { isUnavailable, nameOf } from '../format'
 import { call, canDo, Icon, useBusy, useEntity, useLinkOpen } from '../hostApi'
+import { SmokeBadge } from '../features/safety'
 import { useWords } from '../useWords'
 import { allLightsStatusKey, refsOf, type Ref } from './house/logic'
 import { useTileClass } from './house/parts'
@@ -28,7 +29,7 @@ function GroupChip({ group }: { group: Ref }) {
   )
 }
 
-function AllLights({ config, readonly }: CardProps) {
+function AllLights({ config, dashboard, readonly }: CardProps) {
   const { t } = useWords()
   const entity = String(config.entity)
   const state = useEntity(entity)
@@ -54,9 +55,7 @@ function AllLights({ config, readonly }: CardProps) {
       <h3 className="ed-htile__name ed-clip">{String(config.name ?? t('tile.all_lights'))}</h3>
       <div className="ed-htile__st ed-htile__st--row ed-live">
         <span className="ed-clip">{t(allLightsStatusKey(state))}</span>
-        {
-          // SAFETY-BADGE: smoke status badge of the `safety` feature (old SmokeBadge: ok / problem / fire), shown after the status text
-        }
+        <SmokeBadge features={dashboard.features} />
       </div>
       {groups.length > 0 && (
         <div className="ed-htile__actions">
