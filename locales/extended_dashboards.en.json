@@ -551,7 +551,7 @@
       "generic": "That did not work."
     },
     "stream": {
-      "lead": "No live values:",
+      "lead": "No live updates:",
       "not_available": "this login only gets the stored state, for example a restricted API key.",
       "needs_user": "a system key belongs to no user. Sign in with your account.",
       "too_many": "you already have too many live connections open. It will try again later.",

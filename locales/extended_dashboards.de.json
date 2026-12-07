@@ -551,7 +551,7 @@
       "generic": "Das hat nicht geklappt."
     },
     "stream": {
-      "lead": "Keine Live-Werte:",
+      "lead": "Keine Live-Aktualisierung:",
       "not_available": "mit diesem Zugang gibt es nur den gespeicherten Stand, zum Beispiel bei einem eingeschränkten API-Schlüssel.",
       "needs_user": "ein Systemschlüssel gehört keinem Benutzer. Melde dich mit deinem Konto an.",
       "too_many": "du hast schon zu viele Live-Verbindungen offen. Es wird später erneut versucht.",

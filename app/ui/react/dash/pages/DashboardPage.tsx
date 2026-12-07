@@ -197,7 +197,8 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   }, [full, kiosk])
 
   const skin: Skin = data?.dashboard.layout.type === 'stage' ? 'stage' : 'grid'
-  const stale = link.phase === 'retrying' || (state.phase === 'ready' && state.offline)
+  // `unavailable` (a stream limit) keeps the last values too, see stream.ts `STALE_LIMIT_MS`.
+  const stale = link.phase === 'retrying' || link.phase === 'unavailable' || (state.phase === 'ready' && state.offline)
   const shownCards = view ? arrange(view.header).length + arrange(view.cards).length + arrange(view.side).length : 0
   const views = data?.dashboard.views ?? []
 
