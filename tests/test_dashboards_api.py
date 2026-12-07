@@ -150,6 +150,7 @@ def test_every_new_route_declares_a_permission_except_the_ticket_stream(api):
     assert unguarded == []
     paths = {r.path for r in api.app.routes}
     assert TICKET_ROUTES <= paths and "/dashboards/{dashboard_id}/action" in paths
+    assert "/dashboards/{dashboard_id}/cards/{card_id}/data" in paths
 
 
 NEW_ROUTES = [
@@ -159,6 +160,7 @@ NEW_ROUTES = [
     ("post", "/dashboards/house/action"),
     ("post", "/dashboards/house/query"),
     ("post", "/dashboards/house/away"),
+    ("get", "/dashboards/house/cards/anything/data"),
     ("get", "/connectors"),
     ("get", "/cards"),
     ("get", "/access"),

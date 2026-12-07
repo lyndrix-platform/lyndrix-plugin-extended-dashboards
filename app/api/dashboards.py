@@ -47,6 +47,7 @@ from ..logic.connectors.calls import ERRORS
 from ..logic.connectors.limits import valid_connector
 from ..logic.connectors.protocol import QUERY_KINDS
 from ..logic.host import (
+    CARD_DATA_TTL,
     DashboardHost,
     ScopeTooLarge,
     StreamLimit,
@@ -86,6 +87,9 @@ MAX_AWAY_BODY = 1024
 MAX_ENTITY_REF = 300
 MAX_ACTION = 64
 MAX_VIEW_ID = 48
+#: The one body for every reason a card's data is not served: unknown or
+#: invisible dashboard, invisible view, unknown card, a card without host data.
+CARD_NOT_FOUND = AccessDenied(404, "card_not_found", "card not found")
 
 
 @dataclass(frozen=True)
@@ -216,6 +220,37 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
 
         return await guarded(run)
 
+    @router.get("/dashboards/{dashboard_id}/cards/{card_id}/data")
+    async def card_data(
+        dashboard_id: str,
+        card_id: str,
+        view: str | None = Query(default=None, max_length=MAX_VIEW_ID),
+        identity: ApiIdentity = read,
+    ) -> Any:
+        """Data the host fetches for a card (``checks``, ``pipeline``): names and
+        results only; the card's URLs and ids stay on the server. Same rights as
+        ``GET /dashboards/{id}``; every refusal is the same 404."""
+
+        async def run() -> Any:
+            caller = caller_of(identity)
+            throttle("carddata", caller)
+            try:
+                entry, grant = visible(dashboard_id, caller.checker)
+                view_id = require_view(grant, view)
+            except AccessDenied:
+                raise AccessDenied(CARD_NOT_FOUND.status, CARD_NOT_FOUND.code, CARD_NOT_FOUND.message) from None
+            # Only now the full model: the view passed, so the card must be one of it.
+            model_view = entry.model.view(view_id)
+            card = next((c for c in model_view.cards if c.id == card_id), None) if model_view else None
+            if card is None or card.type not in CARD_DATA_TTL:
+                raise AccessDenied(CARD_NOT_FOUND.status, CARD_NOT_FOUND.code, CARD_NOT_FOUND.message)
+            if host.legacy is None:
+                raise _Reply(503, "not_ready", "the dashboard host is starting - retry shortly")
+            body = await host.card_data(entry, view_id, card)
+            return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+        return await guarded(run)
+
     # ── Stream ───────────────────────────────────────────────────────────────
 
     @router.post("/dashboards/{dashboard_id}/stream/ticket")
@@ -256,7 +291,8 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
         view: str | None = Query(default=None, max_length=MAX_VIEW_ID),
     ) -> Any:
         """Live states of one view as Server-Sent Events: ``snapshot``, then
-        ``state`` / ``status``, ``ping`` every 15 s, ``reload`` when rights or
+        ``state`` / ``status`` (``timers`` / ``notices`` where the view has such a
+        card), ``ping`` every 15 s, ``reload`` when rights or
         the dashboard changed (the stream ends; fetch a new ticket)."""
 
         async def run() -> Any:
@@ -520,6 +556,14 @@ def _image(result: dict[str, Any]) -> Response:
     )
 
 
+async def _feed_frames(host: DashboardHost, stream: Any) -> AsyncIterator[str]:
+    """``timers`` / ``notices`` right after a snapshot, for the cards this view has."""
+    for event in sorted(stream.feeds):
+        body = await host.feed_body(event)
+        if body is not None and not stream.released and stream.reload_reason is None:
+            yield _sse(event, body)
+
+
 async def _events(host: DashboardHost, stream: Any, request: Request) -> AsyncIterator[str]:
     """The SSE body. Opens the runtime session itself, so a response that is
     never iterated holds nothing; releases it on every way out."""
@@ -535,6 +579,8 @@ async def _events(host: DashboardHost, stream: Any, request: Request) -> AsyncIt
         yield "retry: 3000\n\n"
         stream.subscriber.reset()
         yield _sse("snapshot", host.snapshot(stream))
+        async for frame in _feed_frames(host, stream):
+            yield frame
         while True:
             if stream.reload_reason is not None:
                 yield _sse("reload", {"reason": stream.reload_reason})
@@ -553,6 +599,8 @@ async def _events(host: DashboardHost, stream: Any, request: Request) -> AsyncIt
                     continue  # ended meanwhile: no empty snapshot before the reload
                 stream.subscriber.reset()
                 yield _sse("snapshot", host.snapshot(stream))
+                async for frame in _feed_frames(host, stream):
+                    yield frame
             else:
                 yield _sse(event, data)
     finally:
