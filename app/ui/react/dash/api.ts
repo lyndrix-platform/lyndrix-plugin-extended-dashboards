@@ -193,11 +193,14 @@ export const dashApi = {
     }
   },
 
-  /** Is the old wall configured (`GET /config` answers 200)? Never throws. */
+  /**
+   * Is the old wall configured? Read from `GET /status` (`configured`), which
+   * answers 200 either way: asking `GET /config` would log a 409 in the console
+   * of every installation without the old wall. Never throws.
+   */
   legacyConfigured: async (): Promise<boolean> => {
     try {
-      await request('/config')
-      return true
+      return ((await (await request('/status')).json()) as { configured?: boolean }).configured === true
     } catch {
       return false
     }
