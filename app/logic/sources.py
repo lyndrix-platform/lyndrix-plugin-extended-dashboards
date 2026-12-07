@@ -24,6 +24,8 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC as _UTC
 from typing import Any
@@ -46,6 +48,7 @@ from ..model.sources import (
 from . import files as fs
 from . import repository, wall
 from .catalog import Catalog
+from .cluster_lock import Busy, cluster_lock
 from .git_bridge import GitBridge
 from .ingest import SyncReport, ingest, issues_json, validate_text
 
@@ -377,7 +380,7 @@ class SourcesService:
         row = await self._source(name)
         if name == LOCAL_SOURCE:
             raise SourceError("invalid_source", "the built-in source 'local' cannot be deleted", 400)
-        async with self._lock(name):
+        async with self._guard(name):
             removed = await asyncio.to_thread(repository.delete_source, name)
         if row["config"].get("has_secret"):
             try:
@@ -412,6 +415,20 @@ class SourcesService:
     def _lock(self, name: str) -> asyncio.Lock:
         return self._locks.setdefault(name, asyncio.Lock())
 
+    @asynccontextmanager
+    async def _guard(self, name: str) -> AsyncIterator[None]:
+        """One piece of work on a source at a time: in this process, and — where
+        the instances share a database — across all of them. A checkout and a
+        folder are shared storage; without this two instances collide in git."""
+        async with self._lock(name):
+            try:
+                async with cluster_lock(name):
+                    yield
+            except Busy:
+                raise SourceError(
+                    "source_busy", "another instance is working on this source - retry in a moment", 503
+                ) from None
+
     async def _credentials(self, config: dict[str, Any], name: str) -> tuple[str, str | None]:
         auth = config.get("auth_type", "none")
         if auth == "none":
@@ -441,7 +458,7 @@ class SourcesService:
 
     async def sync_source(self, name: str, *, reason: str = "manual") -> SyncReport:
         """Read the source and ingest it. ``db`` sources have nothing to read."""
-        async with self._lock(name):
+        async with self._guard(name):
             return await self._sync_locked(await self._source(name), reason)
 
     async def _sync_locked(
@@ -581,7 +598,7 @@ class SourcesService:
         if row["type"] == "db":
             result = await self._save_db(source, path, text, user, expected_revision, expected_hash)
         else:
-            async with self._lock(source):
+            async with self._guard(source):
                 result = await self._save_file(row, path, text, user, expected_revision, expected_hash)
         if result.ok and result.status == "saved":
             if source == LEGACY_SOURCE and path == wall.WALL_PATH:
@@ -723,7 +740,7 @@ class SourcesService:
         row = await self._source(source)
         if expected_revision is None and expected_hash is None:
             raise SourceError("revision_required", "say which revision you are deleting (expected_revision)", 400)
-        async with self._lock(source):
+        async with self._guard(source):
             current = await asyncio.to_thread(repository.get_document, source, path)
             if current is None:
                 raise SourceError("not_found", f"document '{source}/{path}' does not exist", 404)
@@ -769,7 +786,7 @@ class SourcesService:
 
     async def check_write(self, name: str) -> dict[str, Any]:
         row = await self._source(name)
-        async with self._lock(name):
+        async with self._guard(name):
             return await self._check_write_locked(row)
 
     async def _check_write_locked(self, row: dict[str, Any]) -> dict[str, Any]:
