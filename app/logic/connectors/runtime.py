@@ -248,6 +248,11 @@ class ConnectorRuntime:
         """Run one query of the closed list (CONTRACTS §3). Raises ``ConnectorError``."""
         return await self._gate.query(_scope_of(scope), connector, kind, params)
 
+    async def states(self, scope: AccessScope | Session, connector: str, entity_ids: Any) -> dict[str, Any]:
+        """Host-internal ``states`` query (never over HTTP): ``{entity_id: {s,
+        lc?}}``, a missing id is unknown. Raises ``ConnectorError``."""
+        return await self._gate.states(_scope_of(scope), connector, entity_ids)
+
     # ── Read-only views for H2b ──────────────────────────────────────────────
 
     def describe(self, scope: AccessScope | None = None) -> list[dict[str, Any]]:

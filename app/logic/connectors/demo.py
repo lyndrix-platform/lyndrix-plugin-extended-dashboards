@@ -19,6 +19,8 @@ What a real connector does, this one does too:
 * ``full`` state after a (re)connect, then changes, batched at most every
   ``batch_interval`` seconds per connector, only for wanted entities — never a
   state for an account whose want is empty; ``null`` when an entity vanishes,
+* answer the host-internal ``states`` query (capability ``state``) from the
+  same invented states, without a want — no attributes in that reply,
 * check every call and query again before connecting — account known, the
   personal account's owner is the calling user, entity id well-formed, action
   declared, parameters valid,
@@ -130,6 +132,9 @@ class DemoConnector:
         self._specs = parse_actions(self._actions, frozenset(self._domains()))
         self._subscribed = False
         self._running = False
+        # Test hook (``override_states``): entity → state string, or None for
+        # "missing from a ``states`` reply". Survives reconnects.
+        self._states_override: dict[str, str | None] = {}
         self._reset()
 
     def _reset(self) -> None:
@@ -365,6 +370,12 @@ class DemoConnector:
         if entity_id in self._wants.get(account, ()):
             self._queue(account, {entity_id: current})
 
+    def override_states(self, overrides: dict[str, str | None]) -> None:
+        """Test hook for ``states`` replies only: an entity mapped to a string
+        reports that state (e.g. ``unavailable``), one mapped to ``None`` is
+        left out of the reply. Replaces earlier overrides; ``{}`` clears."""
+        self._states_override = dict(overrides)
+
     def remove_entity(self, account: str, entity_id: str) -> None:
         """Test hook: the entity was deleted at the service → ``null``."""
         self._states.get(account, {}).pop(entity_id, None)
@@ -496,6 +507,8 @@ class DemoConnector:
 
     def _answer(self, account: str, kind: str, params: dict[str, Any]) -> Any:
         now = self._clock()
+        if kind == "states":
+            return {"states": self._states_reply(account, params["entity_ids"])}
         if kind == "registries":
             return {"areas": [{"id": "living_room", "name": "Wohnzimmer"}]}
         if kind == "history":
@@ -510,6 +523,20 @@ class DemoConnector:
             return [{"summary": s, "uid": f"demo-{i}", "status": "needs_action"} for i, s in enumerate(items)]
         return {"content_type": "image/png", "data": base64.b64encode(PIXEL_PNG).decode("ascii")}
 
+    def _states_reply(self, account: str, entity_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """``{entity_id: {s, lc}}`` for the requested ids — never attributes,
+        never an id that was not asked for."""
+        out: dict[str, dict[str, Any]] = {}
+        for entity_id in entity_ids:
+            if entity_id in self._states_override:
+                forced = self._states_override[entity_id]
+                if forced is not None:
+                    out[entity_id] = {"s": forced, "lc": self._clock()}
+                continue
+            state = self._state(account, entity_id)
+            out[entity_id] = {"s": state["s"], "lc": state["lc"]}
+        return out
+
     async def aclose(self) -> None:
         """Stop and wait for the ticker task (tests)."""
         ticker = self._ticker
@@ -523,6 +550,8 @@ def _query_refusal(kind: Any, params: dict[str, Any]) -> tuple[str, str] | None:
     """The connector's own parameter check for a query (the host checked too)."""
     if kind == "registries":
         return None if not params else ("bad_parameter", "registries takes no parameters")
+    if kind == "states":
+        return _states_refusal(params)
     if kind not in ("history", "calendar", "todo", "image"):
         return ("bad_query", "unknown query kind")
     if not limits.valid_entity_id(params.get("entity_id")):
@@ -531,6 +560,19 @@ def _query_refusal(kind: Any, params: dict[str, Any]) -> tuple[str, str] | None:
         start, end = params.get("from"), params.get("to")
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (start, end)):
             return ("bad_parameter", "from/to must be numbers")
+    return None
+
+
+def _states_refusal(params: dict[str, Any]) -> tuple[str, str] | None:
+    ids = params.get("entity_ids")
+    if set(params) != {"entity_ids"} or not isinstance(ids, list):
+        return ("bad_parameter", "states takes exactly: entity_ids")
+    if not 0 < len(ids) <= limits.MAX_STATES_PER_QUERY:
+        return ("bad_parameter", f"states takes 1-{limits.MAX_STATES_PER_QUERY} entity ids")
+    if not all(limits.valid_entity_id(e) for e in ids):
+        return ("bad_parameter", "entity id is malformed")
+    if len(set(ids)) != len(ids):
+        return ("bad_parameter", "states takes every entity id once")
     return None
 
 

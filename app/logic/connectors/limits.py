@@ -81,6 +81,10 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 IMAGE_CONTENT_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})  # never SVG
 MAX_HISTORY_SPAN_SECONDS = 7 * 86_400
 MAX_CALENDAR_SPAN_SECONDS = 62 * 86_400
+# ``states`` (host-internal, CONTRACTS §3): ids per query and the reply budget —
+# 50 × (id + state string + overhead) fits comfortably.
+MAX_STATES_PER_QUERY = 50
+MAX_STATES_RESULT_CHARS = 64 * 1024
 
 # ── Timing ───────────────────────────────────────────────────────────────────
 

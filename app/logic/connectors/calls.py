@@ -14,6 +14,10 @@ then sent with ``ctx.request`` and the reply checked. Queries follow the same
 pattern with the closed list of kinds from CONTRACTS §3. The request carries
 only values rebuilt from validated input.
 
+``states`` is the one host-internal kind (``HOST_QUERY_KINDS``): ``query``
+refuses it like any unknown kind, only ``states`` sends it — after checking
+every named entity exactly as a single-entity query checks its one.
+
 A call is demand (CONTRACTS §3): the account need not be connected on this
 instance — behind a load balancer the stream that made the connector connect
 may live on another one. The phase only decides how long to wait
@@ -48,7 +52,7 @@ from . import limits
 from .accounts import Resolution
 from .actionspec import ParamError, validate_call
 from .bus import BusPort
-from .protocol import CALL, CALL_RESULT, QUERY, QUERY_KINDS, QUERY_RESULT, Reply, parse_reply
+from .protocol import CALL, CALL_RESULT, QUERY, QUERY_KINDS, QUERY_RESULT, Reply, parse_reply, parse_states_result
 from .registry import ConnectorRegistry
 from .sanitize import ProtocolError, is_number
 from .sessions import AccessScope
@@ -263,6 +267,37 @@ class CallGate:
             return check_query_result(kind, reply.result)
         except ProtocolError as exc:
             raise _fail("bad_reply", f"connector sent a malformed {kind} result") from exc
+
+    async def states(self, scope: AccessScope, connector: str, entity_ids: Any) -> dict[str, dict[str, Any]]:
+        """The current state of up to 50 entities, ``{entity_id: {s, lc?}}``.
+        Host-internal (the window check before the away sequence), never
+        reachable over HTTP. Every id passes the same check as the one entity of
+        a single-entity query; one that fails refuses the whole query. An id
+        missing from the result is unknown. Needs the capability ``state``."""
+        target = self._access(scope, connector)
+        requested = self._states_params(scope, connector, entity_ids)
+        self._capable(connector, "state")
+        budget = self._budget(target)
+        payload = {
+            "connector": target.connector,
+            "account": target.account,
+            "kind": "states",
+            "params": {"entity_ids": list(requested)},
+            "user": scope.user,
+        }
+        reply = await self._send(QUERY, QUERY_RESULT, payload, limits.MAX_STATES_RESULT_CHARS, budget)
+        try:
+            return parse_states_result(reply.result, frozenset(requested))
+        except ProtocolError as exc:
+            raise _fail("bad_reply", "connector sent a malformed states result") from exc
+
+    def _states_params(self, scope: AccessScope, connector: str, entity_ids: Any) -> tuple[str, ...]:
+        if not isinstance(entity_ids, (list, tuple)) or not 0 < len(entity_ids) <= limits.MAX_STATES_PER_QUERY:
+            raise _fail("bad_parameter", f"states takes 1-{limits.MAX_STATES_PER_QUERY} entity ids")
+        clean = tuple(self._entity(scope, connector, entity_id) for entity_id in entity_ids)
+        if len(set(clean)) != len(clean):
+            raise _fail("bad_parameter", "states takes every entity id once")
+        return clean
 
     def _query_params(self, scope: AccessScope, connector: str, kind: str, params: dict[str, Any]) -> dict[str, Any]:
         if kind == "registries":
