@@ -11,6 +11,11 @@ for screenshots — not a way to run the plugin for real.
 
     /                              the old wall dashboard (as before)
     /?overview=1                   the new runtime: list of dashboards
+    /?manage=1                     management: documents, sources (&tab=sources), access (&tab=access)
+                                   &doc=local/demo-haus.yaml opens the editor, &new=1 a new document
+                                   git sources talk to a simulated git component (see PreviewGit); a URL
+                                   containing "unreachable" fails its sync, one containing "readonly" cannot push.
+                                   Path sources need STORAGE_DIR=<tmp> and a folder under <tmp>/plugins/<id>/sources.
     /?dashboard=demo-haus          a grid dashboard over the demo connector (two views)
     /?dashboard=wall               the converted wall example as a stage dashboard
     add &as=viewer                 browse as a user who may only look (cookie, stays until &as=manager)
@@ -24,7 +29,10 @@ import argparse
 import asyncio
 import contextvars
 import logging
+import os
+import shutil
 import sys
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -153,6 +161,72 @@ class PreviewCtx:
         return dict(self._settings)
 
 
+class PreviewGit:
+    """A stand-in for the core's git component, so the source screens have something to talk to.
+
+    Simulated, nothing like a real repository: a "remote" is a temp folder with two
+    synthetic documents; ``git:sync`` copies it to the checkout. The URL steers the
+    outcome (so every state can be looked at): a URL containing ``unreachable`` fails
+    the sync, one containing ``readonly`` is not pushable, anything else works.
+    """
+
+    def __init__(self, ctx: HostCtx, base: Path) -> None:
+        self.ctx, self.base = ctx, base
+        self.remote = base / "_remote"
+        self.urls: dict[str, str] = {}  # repo_id -> url of the last sync, so a later check knows what it is about
+        self.remote.mkdir(parents=True, exist_ok=True)
+        (self.remote / "garage.yaml").write_text(
+            "id: garage\ntitle: Garage\ndefaults: {connector: demo}\nviews:\n  - id: main\n    title: Garage\n"
+            "    cards:\n      - {type: light, id: tor, name: Tor, entity: light.garage}\n",
+            encoding="utf-8",
+        )
+        (self.remote / "kaputt.yaml").write_text(
+            "id: kaputt\ntitle: Kaputt\nviews:\n  - id: main\n    title: X\n    cards:\n      - {type: no_such_card}\n",
+            encoding="utf-8",
+        )
+        for topic in ("git:sync", "git:commit_push", "git:check_write"):
+            ctx.subscribe(topic)(lambda payload, topic=topic: self.handle(topic, payload))
+
+    def handle(self, topic: str, payload: dict) -> None:
+        repo = payload["repo_id"]
+        url = str(payload.get("url") or self.urls.get(repo, ""))
+        self.urls[repo] = url
+        reply = {"repo_id": repo, "request_id": payload["request_id"]}
+        checkout = self.base / repo
+        if topic == "git:sync":
+            if "unreachable" in url:
+                reply |= {"status": "error", "error": "fatal: unable to access the repository: Could not resolve host"}
+            else:
+                shutil.rmtree(checkout, ignore_errors=True)
+                shutil.copytree(self.remote, checkout)
+                reply |= {"status": "synced"}
+        elif topic == "git:check_write":
+            reply |= {"status": "write_checked", "can_push": "readonly" not in url}
+            if "readonly" in url:
+                reply["error"] = "Permission denied: the key has read access only"
+        else:
+            reply |= {"status": "pushed"}
+        self.ctx.emit("git:status_update", reply)
+
+
+class PreviewHostCtx(HostCtx):
+    """``HostCtx`` plus the vault the source screens need for credentials (in memory)."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.secrets: dict[str, str] = {}
+
+    async def aget_all_settings(self) -> dict:
+        return dict(self.settings)
+
+    async def aget_secret(self, key: str) -> str | None:
+        return self.secrets.get(key)
+
+    async def aset_secret(self, key: str, value: str) -> bool:
+        self.secrets[key] = value
+        return True
+
+
 PREVIEW_NOTIFY_TOKEN = "preview-notify-token-not-real"  # noqa: S105 — local preview only, not a secret
 
 
@@ -173,7 +247,9 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     service.set_context(PreviewCtx(service, settings))
 
     # The new runtime: sources, the dashboard host and the built-in demo connector.
-    ctx = HostCtx(MemoryBus(), {"demo_connector": "true"})
+    git_base = Path(os.environ.setdefault("GIT_STORAGE_DIR", tempfile.mkdtemp(prefix="edash-preview-git-")))
+    ctx = PreviewHostCtx(MemoryBus(), {"demo_connector": "true"})
+    PreviewGit(ctx, git_base)
     sources = SourcesService(Catalog(CardRegistry.builtin()))
     sources.set_context(ctx)
     router_module.sources_service = sources
