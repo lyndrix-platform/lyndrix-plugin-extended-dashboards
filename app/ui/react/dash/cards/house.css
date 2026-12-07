@@ -347,7 +347,7 @@
   color: var(--ed-muted);
   font-size: 0.93em;
 }
-/* The card is two rows high: the buttons sit beside the title, not under the rows. */
+/* The buttons sit beside the title, not under the rows: the wall's bottom edge belongs to the page dock, and a grid card is only two rows high. */
 .ed-root .ed-vacuum__btns {
   grid-area: btns;
   display: flex;
@@ -358,28 +358,7 @@
   background: var(--ed-hglass2);
 }
 
-/* The wall has room for the old arrangement: the buttons under the rows, wide. */
-.ed-root.ed-root--stage .ed-vacuum {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'head' 'rows' 'btns';
-  align-items: stretch;
-}
-.ed-root.ed-root--stage .ed-vacuum > .ed-hhead {
-  margin: 0 0 4px;
-}
-.ed-root.ed-root--stage .ed-vacuum__row {
-  padding: 3px 0;
-}
-.ed-root.ed-root--stage .ed-vacuum__btns {
-  gap: 8px;
-  margin-top: 8px;
-}
-.ed-root.ed-root--stage .ed-vacuum__btns .ed-hbtn {
-  flex: 1;
-  width: auto;
-  min-height: 46px;
-}
+/* The wall has room for taller device buttons. */
 .ed-root.ed-root--stage .ed-devices__b {
   min-height: 48px;
 }
@@ -416,8 +395,8 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: 16px;
   background: color-mix(in srgb, var(--ed-ink) 3%, transparent);
   border: 1px solid var(--ed-soft);
@@ -465,7 +444,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 4px;
 }
 .ed-root .ed-media__ctl > .ed-hbtn {
   width: 44px;
@@ -473,14 +452,14 @@
 .ed-root .ed-media__vol {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
 }
 .ed-root .ed-media__vol .ed-hbtn {
   width: 44px;
 }
 .ed-root .ed-media__vol b {
-  width: 34px;
+  width: 30px;
   font-size: 0.9375em;
   text-align: center;
 }
@@ -492,6 +471,18 @@
   gap: 6px;
   color: var(--ed-muted);
   font-size: 0.875em;
+}
+.ed-root .ed-covers__all--body {
+  display: none;
+}
+@media (max-width: 640px) {
+.ed-root .ed-covers__all--head {
+    display: none;
+  }
+.ed-root .ed-covers__all--body {
+    display: flex;
+    padding: 0 2px;
+  }
 }
 .ed-root .ed-covers__all span {
   margin-right: 4px;
@@ -662,8 +653,9 @@
   padding-left: 20px;
   line-height: 1.6;
 }
-.ed-root .ed-away__steps li {
-  padding-left: 2px;
+.ed-root .ed-away__steps.is-result {
+  padding-left: 0;
+  list-style: none;
 }
 .ed-root .ed-away__steps li.is-ok,
 .ed-root .ed-away__steps li.is-failed {

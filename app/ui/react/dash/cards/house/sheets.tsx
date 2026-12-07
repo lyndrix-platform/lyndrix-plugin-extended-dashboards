@@ -45,14 +45,17 @@ function CoversSheet({ all, dashboard }: { all: string | null; dashboard: Dashbo
   const { t } = useWords()
   // Hidden rooms count: a room tile that is not on the page still has shutters.
   const groups = groupByRoom(dashboard.cards('room'), 'covers')
-  const head = all ? (
-    <div className="ed-covers__all" role="group" aria-label={t('cover.all')}>
-      <span>{t('cover.all')}</span>
-      <CoverButtons entity={all} name={t('cover.all')} down={false} className="ed-hbtn ed-hbtn--chip ed-hpress" />
-    </div>
-  ) : null
+  // The group of "all shutters" buttons sits in the title row; on a narrow screen it would squeeze the title out, so a copy opens the body instead (CSS shows one of them).
+  const allButtons = (where: 'head' | 'body') =>
+    all ? (
+      <div className={`ed-covers__all ed-covers__all--${where}`} role="group" aria-label={t('cover.all')}>
+        <span>{t('cover.all')}</span>
+        <CoverButtons entity={all} name={t('cover.all')} down={false} className="ed-hbtn ed-hbtn--chip ed-hpress" />
+      </div>
+    ) : null
   return (
-    <Sheet title={t('cover.title')} icon="blinds" head={head}>
+    <Sheet title={t('cover.title')} icon="blinds" head={allButtons('head')}>
+      {allButtons('body')}
       {groups.length ? (
         groups.map((group) => (
           <Section key={group.id} title={group.name} icon={group.icon}>
@@ -207,8 +210,8 @@ function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
       <div className="ed-scrim" onClick={closeSheet} />
       <div ref={dialog} className="ed-dialog ed-away" role="alertdialog" aria-modal="true" aria-labelledby="ed-away-title" tabIndex={-1}>
         <h3 id="ed-away-title">{t('away.title')}</h3>
-        <p>{t('away.body')}</p>
-        <ul className="ed-away__steps">
+        <p>{results ? t('away.partly', { count: results.filter((step) => !step.ok).length }) : t('away.body')}</p>
+        <ul className={`ed-away__steps${results ? ' is-result' : ''}`}>
           {(results ?? steps).map((step) => {
             const done = results && 'ok' in step ? step.ok : null
             return (
