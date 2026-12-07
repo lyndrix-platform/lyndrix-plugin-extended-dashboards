@@ -9,6 +9,8 @@ import type {
   NoticesBody, ValidateBody,
 } from './types'
 
+import { parseRetryAfter } from './backoff'
+
 export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
 export const API_BASE = `/api/plugins/${PLUGIN_ID}`
 // Same key the shell and lib/api.ts use.
@@ -29,6 +31,8 @@ export class DashApiError extends Error {
   issues?: unknown[]
   /** the whole `error` object of the body (a conflict carries `current` there) */
   body?: Record<string, unknown>
+  /** `Retry-After` of the answer in ms (429, 503), when it sent one */
+  retryAfterMs?: number | null
   constructor(status: number, code: string, message: string, detail?: unknown, issues?: unknown[], body?: Record<string, unknown>) {
     super(message)
     this.body = body
@@ -64,7 +68,9 @@ export async function errorFromResponse(res: Response): Promise<DashApiError> {
       message = body.detail
     }
   } catch { /* not JSON */ }
-  return new DashApiError(res.status, code, message, detail, issues, errorBody)
+  const error = new DashApiError(res.status, code, message, detail, issues, errorBody)
+  error.retryAfterMs = parseRetryAfter(res.headers.get('Retry-After'))
+  return error
 }
 
 function authHeaders(): Record<string, string> {
@@ -173,6 +179,13 @@ export const dashApi = {
   /**
    * May this caller open a Jarvis session for `client`? Only a 403 says no; any
    * other failure is left to the satellite client, which reports it itself.
+   *
+   * This is a probe and costs one extra `POST /jarvis/session` before the
+   * satellite makes its own. It stays because lib/jarvis.ts (read-only) throws
+   * the error of its session call away and shows every failure, a 403 included,
+   * as `connecting` / `network` with endless retries, so "forbidden" cannot be
+   * read from the satellite. The route keeps no server state (it returns the
+   * address and the token of the settings), so the probe leaves nothing behind.
    */
   jarvisAllowed: async (client: string): Promise<boolean> => {
     try {

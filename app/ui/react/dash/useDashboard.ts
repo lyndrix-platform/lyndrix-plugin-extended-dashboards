@@ -1,38 +1,52 @@
 // Loading the dashboard document and the dashboard list.
 import * as React from 'react'
 import { DashApiError, dashApi } from './api'
+import { isTransient, persistentRetry, planDocumentRetry } from './backoff'
+import type { Failure, Random } from './backoff'
 import type { DashboardResponse, DashboardSummary } from './types'
 
 export type DocState =
   | { phase: 'loading' }
   /** `offline`: the last good document stays on screen while the server cannot be reached */
   | { phase: 'ready'; data: DashboardResponse; offline: boolean }
-  /** nothing to show and nothing came: network or server trouble */
-  | { phase: 'offline' }
-  /** the server said no: 403, 404, … (`code` is the host's code) */
-  | { phase: 'error'; status: number; code: string }
+  /** nothing to show and nothing came: network or server trouble; `nextAt` (epoch ms) is the next automatic try */
+  | { phase: 'offline'; nextAt?: number }
+  /** the server said no: 403, 404, … (`code` is the host's code); `nextAt` as above, absent when no try is planned */
+  | { phase: 'error'; status: number; code: string; nextAt?: number }
 
-const RETRY_MS = 5000
+export interface DocOptions {
+  /** a kiosk keeps trying whatever the server says; other pages only while the tab is visible */
+  kiosk?: boolean
+  /** random source of the retry jitter (tests) */
+  random?: Random
+}
 
-/** An error worth retrying: no answer, or the server is unwell. */
-const transient = (err: unknown): boolean => !(err instanceof DashApiError) || err.status === 0 || err.status >= 500
+const failureOf = (err: unknown): Failure =>
+  err instanceof DashApiError ? { status: err.status, code: err.code, retryAfterMs: err.retryAfterMs } : { status: 0, code: 'network' }
 
-export function useDashboardDoc(id: string): { state: DocState; refresh: () => Promise<void>; retry: () => void } {
+export function useDashboardDoc(id: string, options: DocOptions = {}): { state: DocState; refresh: () => Promise<void>; retry: () => void } {
   const [state, setState] = React.useState<DocState>({ phase: 'loading' })
   const etag = React.useRef<string | null>(null)
   const current = React.useRef(id)
   const inflight = React.useRef<Promise<void> | null>(null)
   const timer = React.useRef<ReturnType<typeof setTimeout>>()
   const alive = React.useRef(true)
+  const failures = React.useRef(0)
+  // A refused read waits for the tab to show again instead of a timer.
+  const waiting = React.useRef(false)
+  const opts = React.useRef(options)
+  opts.current = options
 
   const load = React.useCallback((): Promise<void> => {
     if (inflight.current) return inflight.current
     const forId = current.current
     const job = (async () => {
       clearTimeout(timer.current)
+      waiting.current = false
       try {
         const result = await dashApi.dashboard(forId, etag.current)
         if (!alive.current || forId !== current.current) return
+        failures.current = 0
         if (result.status === 'ok') {
           etag.current = result.httpEtag
           setState({ phase: 'ready', data: result.data, offline: false })
@@ -41,12 +55,24 @@ export function useDashboardDoc(id: string): { state: DocState; refresh: () => P
         }
       } catch (err) {
         if (!alive.current || forId !== current.current) return
-        if (transient(err)) {
-          setState((old) => (old.phase === 'ready' ? { ...old, offline: true } : { phase: 'offline' }))
-          timer.current = setTimeout(() => void load(), RETRY_MS)
+        const failure = failureOf(err)
+        // 401 has already sent the page to the login.
+        if (failure.code === 'unauthorized') return
+        const plan = planDocumentRetry(failure, failures.current, persistentRetry(opts.current.kiosk === true), opts.current.random)
+        failures.current += 1
+        const nextAt = plan ? Date.now() + plan.delayMs : undefined
+        if (plan) {
+          timer.current = setTimeout(() => {
+            if (!isTransient(failure) && !persistentRetry(opts.current.kiosk === true)) waiting.current = true
+            else void load()
+          }, plan.delayMs)
         } else {
-          const e = err as DashApiError
-          setState({ phase: 'error', status: e.status, code: e.code })
+          waiting.current = true
+        }
+        if (isTransient(failure)) {
+          setState((old) => (old.phase === 'ready' ? { ...old, offline: true } : { phase: 'offline', nextAt }))
+        } else {
+          setState({ phase: 'error', status: failure.status, code: failure.code ?? 'http_error', nextAt })
         }
       } finally {
         inflight.current = null
@@ -61,11 +87,17 @@ export function useDashboardDoc(id: string): { state: DocState; refresh: () => P
     current.current = id
     etag.current = null
     inflight.current = null
+    failures.current = 0
     setState({ phase: 'loading' })
     void load()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && waiting.current) void load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       alive.current = false
       clearTimeout(timer.current)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [id, load])
 

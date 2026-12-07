@@ -551,7 +551,7 @@
       "generic": "Das hat nicht geklappt."
     },
     "stream": {
-      "lead": "Keine Live-Werte:",
+      "lead": "Keine Live-Aktualisierung:",
       "not_available": "mit diesem Zugang gibt es nur den gespeicherten Stand, zum Beispiel bei einem eingeschränkten API-Schlüssel.",
       "needs_user": "ein Systemschlüssel gehört keinem Benutzer. Melde dich mit deinem Konto an.",
       "too_many": "du hast schon zu viele Live-Verbindungen offen. Es wird später erneut versucht.",
@@ -602,7 +602,10 @@
       "enter_full": "Vollbild",
       "leave_full": "Vollbild verlassen",
       "offline_title": "Server nicht erreichbar",
-      "offline_body": "Das Dashboard konnte nicht geladen werden. Es wird in wenigen Sekunden erneut versucht.",
+      "offline_body": "Das Dashboard konnte nicht geladen werden.",
+      "keeps_trying": "Es wird von selbst weiter versucht.",
+      "next_try": "Nächster Versuch in {{time}}.",
+      "trying_now": "Neuer Versuch läuft …",
       "stale_note": "Keine Verbindung zum Server. Gezeigt wird der letzte Stand, es wird erneut versucht.",
       "not_found_title": "Dashboard nicht gefunden oder kein Zugriff",
       "not_found_body": "Es gibt kein Dashboard mit dieser Kennung, oder du darfst es nicht sehen. Prüfe die Adresse oder wähle eines aus der Übersicht.",

@@ -551,7 +551,7 @@
       "generic": "That did not work."
     },
     "stream": {
-      "lead": "No live values:",
+      "lead": "No live updates:",
       "not_available": "this login only gets the stored state, for example a restricted API key.",
       "needs_user": "a system key belongs to no user. Sign in with your account.",
       "too_many": "you already have too many live connections open. It will try again later.",
@@ -602,7 +602,10 @@
       "enter_full": "Full screen",
       "leave_full": "Leave full screen",
       "offline_title": "Server not reachable",
-      "offline_body": "The dashboard could not be loaded. It will try again in a few seconds.",
+      "offline_body": "The dashboard could not be loaded.",
+      "keeps_trying": "It keeps trying by itself.",
+      "next_try": "Next attempt in {{time}}.",
+      "trying_now": "Trying again now …",
       "stale_note": "No connection to the server. Showing the last state, trying again.",
       "not_found_title": "Dashboard not found or no access",
       "not_found_body": "There is no dashboard with this identifier, or you may not see it. Check the address or pick one from the overview.",

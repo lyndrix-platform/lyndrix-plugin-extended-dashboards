@@ -4,58 +4,92 @@
 //   ticket ──► GET …/stream?ticket= ──► snapshot / state / status / ping /
 //                                        timers / notices ──► reload | end | error
 //                    ▲                                              │
-//                    └── re-read the dashboard, new ticket ◄── back off 1 s … 30 s
+//                    └── re-read the dashboard, new ticket ◄── back off 1 s … 30 s (jittered)
 //
 // EventSource is not used: it hides the HTTP status of a failed connect and
 // cannot tell "forbidden" from "network". fetch gives both.
+import { STABLE_MS, STREAM_SCHEDULE, grow, jittered } from './backoff'
+import type { Random } from './backoff'
 import { API_BASE, DashApiError, dashApi, errorFromResponse } from './api'
 import { STREAM_BUSY_CODES, STREAM_FINAL_CODES } from './errors'
 import { noticesFeed, timersFeed } from './feeds'
 import { SseParser } from './sse'
 import type { SseMessage } from './sse'
 import { EntityFeed, connectorsStore, linkStore, setServerNow } from './store'
-import type { PingEvent, SnapshotEvent, StateEvent, StatusEvent, StreamErrorEvent } from './types'
+import type { PingEvent, ReloadEvent, SnapshotEvent, StateEvent, StatusEvent, StreamErrorEvent } from './types'
 
-export const BACKOFF_MIN_MS = 1000
-export const BACKOFF_MAX_MS = 30_000
+export const BACKOFF_MIN_MS = STREAM_SCHEDULE.minMs
+export const BACKOFF_MAX_MS = STREAM_SCHEDULE.maxMs
 /** Pings come every 15 s; no event for this long means the link is dead. */
 export const SILENCE_MS = 50_000
 /** How long a 429 / 503 stream limit waits before it tries again. */
 export const BUSY_RETRY_MS = 30_000
-/** `409 grant_changed` retries at once, but not forever. */
+/**
+ * Stale values: when the link is down (network, server restart, 429/503
+ * stream limit, reload event) the last values stay on screen, dimmed by the
+ * page (`ed-stale`), because a smoke alarm that disappears from the wall is
+ * worse than one that is a few minutes old. They go after this long without
+ * any event, or at once when the server says the rights changed
+ * (`grant_changed`, `reload` with `access_changed`), when the login can never
+ * stream (`stream_not_available`, `stream_needs_user`), and when the stream
+ * stops (another view, another dashboard, the page closes).
+ */
+export const STALE_LIMIT_MS = 5 * 60_000
+/** `409 grant_changed` retries at once (the document is read again first), but not forever. */
 export const MAX_CONFLICTS = 3
 
 export type Plan =
   | { kind: 'retry'; delayMs: number; refresh: boolean; backoff: number }
   | { kind: 'unavailable'; code: string; retryMs: number | null }
 
-const doubled = (ms: number) => Math.min(ms * 2, BACKOFF_MAX_MS)
 
-/** What to do after the stream ended without an error (reload event, or the connection just closed). */
-export const planAfterEnd = (backoff: number): Plan => ({ kind: 'retry', delayMs: backoff, refresh: true, backoff: doubled(backoff) })
+/**
+ * What to do after the stream ended without an error (reload event, or the
+ * connection just closed). The wait is `backoff` spread by +/- 25 %; the next
+ * base wait doubles. `rnd` is injectable for tests.
+ */
+export const planAfterEnd = (backoff: number, rnd: Random = Math.random): Plan => ({
+  kind: 'retry',
+  delayMs: jittered(backoff, rnd),
+  refresh: true,
+  backoff: grow(backoff, STREAM_SCHEDULE),
+})
 
 /**
  * What to do after a failure. `backoff` is the current wait, `conflicts` how
  * many `grant_changed` answers came in a row. Pure; the loop applies it.
  */
-export function planAfterFailure(err: { status: number; code: string }, backoff: number, conflicts: number): Plan {
+export function planAfterFailure(
+  err: { status: number; code: string; retryAfterMs?: number | null },
+  backoff: number,
+  conflicts: number,
+  rnd: Random = Math.random,
+): Plan {
   if (err.code === 'grant_changed' && conflicts < MAX_CONFLICTS) {
     // Rights changed since the ticket: re-read the document, new ticket, no wait.
     return { kind: 'retry', delayMs: 0, refresh: true, backoff }
   }
   if (STREAM_FINAL_CODES.has(err.code)) return { kind: 'unavailable', code: err.code, retryMs: null }
   if (err.code === 'unauthorized') return { kind: 'unavailable', code: err.code, retryMs: null }
-  if (STREAM_BUSY_CODES.has(err.code)) return { kind: 'unavailable', code: err.code, retryMs: BUSY_RETRY_MS }
-  return { kind: 'retry', delayMs: backoff, refresh: true, backoff: doubled(backoff) }
+  if (STREAM_BUSY_CODES.has(err.code)) {
+    return { kind: 'unavailable', code: err.code, retryMs: Math.max(jittered(BUSY_RETRY_MS, rnd), err.retryAfterMs ?? 0) }
+  }
+  return planAfterEnd(backoff, rnd)
 }
 
-type Outcome = { kind: 'ended' } | { kind: 'reload' } | { kind: 'error'; code: string }
+type Outcome = { kind: 'ended' } | { kind: 'reload'; reason: string | null } | { kind: 'error'; code: string }
 
 export interface ViewStreamOptions {
   dashboardId: string
   view: string
   /** Re-read the dashboard document (rights or content may have changed). Never rejects. */
   refreshDocument: () => Promise<void>
+  /** random source of the jitter (tests) */
+  random?: Random
+  /** get a stream ticket; default `dashApi.ticket` */
+  openTicket?: (signal: AbortSignal) => Promise<string>
+  /** open the stream connection; default `fetch` of the stream route */
+  connect?: (ticket: string, signal: AbortSignal) => Promise<Response>
 }
 
 export class ViewStream {
@@ -66,17 +100,33 @@ export class ViewStream {
   private backoff = BACKOFF_MIN_MS
   private conflicts = 0
   private lastEvent = 0
+  /** when the open connection delivered its snapshot; null while none is open */
+  private openedAt: number | null = null
   private reading = false
   private watchdogFired = false
+  private dropTimer: ReturnType<typeof setTimeout> | undefined
   private watchdog: ReturnType<typeof setInterval> | undefined
   private wake: (() => void) | null = null
 
   constructor(private readonly opts: ViewStreamOptions) {}
 
+  private get rnd(): Random {
+    return this.opts.random ?? Math.random
+  }
+
+  /** A connection that stayed open long enough counts as a success: the waits start over. */
+  private settle(): void {
+    if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_MS) {
+      this.backoff = BACKOFF_MIN_MS
+      this.conflicts = 0
+    }
+    this.openedAt = null
+  }
+
   start(): void {
     linkStore.set({ phase: 'connecting' })
     this.watchdog = setInterval(this.checkSilence, 10_000)
-    document.addEventListener('visibilitychange', this.onVisible)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible)
     void this.run()
   }
 
@@ -85,11 +135,10 @@ export class ViewStream {
     if (this.stopped) return
     this.stopped = true
     clearInterval(this.watchdog)
-    document.removeEventListener('visibilitychange', this.onVisible)
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible)
     this.life.abort()
     this.wake?.()
-    this.feed.drop()
-    connectorsStore.set([])
+    this.dropValues()
     linkStore.set({ phase: 'connecting' })
   }
 
@@ -102,7 +151,7 @@ export class ViewStream {
 
   // A hidden tab's timers are throttled; look again when it comes back.
   private onVisible = () => {
-    if (document.visibilityState === 'visible') this.checkSilence()
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') this.checkSilence()
   }
 
   private sleep(ms: number): Promise<void> {
@@ -123,25 +172,33 @@ export class ViewStream {
   private async run(): Promise<void> {
     const { dashboardId, view, refreshDocument } = this.opts
     while (!this.stopped) {
-      let plan: Plan
+      // Every way a round can fail ends in ONE failure value and goes through the planner.
+      let failure: { status: number; code: string; retryAfterMs?: number | null } | null = null
+      let accessChanged = false
       try {
-        const ticket = await dashApi.ticket(dashboardId, view, this.life.signal)
+        const ticket = this.opts.openTicket
+          ? await this.opts.openTicket(this.life.signal)
+          : (await dashApi.ticket(dashboardId, view, this.life.signal)).ticket
         if (this.stopped) return
-        const outcome = await this.consume(ticket.ticket)
+        const outcome = await this.consume(ticket)
         if (this.stopped) return
-        plan = outcome.kind === 'error'
-          ? planAfterFailure({ status: 0, code: outcome.code }, this.backoff, this.conflicts)
-          : planAfterEnd(this.backoff)
+        this.settle()
+        if (outcome.kind === 'error') failure = { status: 0, code: outcome.code }
+        else if (outcome.kind === 'reload') accessChanged = outcome.reason === 'access_changed'
       } catch (err) {
         if (this.stopped) return
-        const failure = err instanceof DashApiError ? err : new DashApiError(0, 'network', 'network')
-        if (failure.code === 'grant_changed') this.conflicts += 1
-        plan = planAfterFailure(failure, this.backoff, this.conflicts)
+        failure = err instanceof DashApiError
+          ? { status: err.status, code: err.code, retryAfterMs: err.retryAfterMs }
+          : { status: 0, code: 'network' }
       }
+      if (failure?.code === 'grant_changed') this.conflicts += 1
+
+      const plan = failure ? planAfterFailure(failure, this.backoff, this.conflicts, this.rnd) : planAfterEnd(this.backoff, this.rnd)
+      // What the values may still be trusted for, see `Stale values` in the header.
+      if (accessChanged || failure?.code === 'grant_changed' || (plan.kind === 'unavailable' && plan.retryMs === null)) this.dropValues()
+      else this.markLost()
 
       if (plan.kind === 'unavailable') {
-        this.feed.drop()
-        connectorsStore.set([])
         linkStore.set({ phase: 'unavailable', code: plan.code })
         if (plan.retryMs === null) return
         await this.sleep(plan.retryMs)
@@ -154,6 +211,33 @@ export class ViewStream {
     }
   }
 
+  /** Remove what this stream showed (and the connector list that went with it). */
+  private dropValues(): void {
+    clearTimeout(this.dropTimer)
+    this.dropTimer = undefined
+    this.feed.drop()
+    connectorsStore.set([])
+  }
+
+  /**
+   * The link is down: keep the last values (the page dims them) and arm the
+   * limit after which they go. Measured from the last event that arrived.
+   */
+  private markLost(): void {
+    if (this.dropTimer !== undefined) return
+    const left = Math.max(0, this.lastEvent + STALE_LIMIT_MS - Date.now())
+    this.dropTimer = setTimeout(() => {
+      this.dropTimer = undefined
+      this.dropValues()
+    }, left)
+  }
+
+  private connectDefault = (ticket: string, signal: AbortSignal): Promise<Response> =>
+    fetch(`${API_BASE}/dashboards/${encodeURIComponent(this.opts.dashboardId)}/stream?ticket=${encodeURIComponent(ticket)}`, {
+      headers: { Accept: 'text/event-stream' },
+      signal,
+    })
+
   /** Read one connection to its end. Throws DashApiError when it could not be opened. */
   private async consume(ticket: string): Promise<Outcome> {
     const controller = new AbortController()
@@ -165,10 +249,7 @@ export class ViewStream {
     try {
       let res: Response
       try {
-        res = await fetch(`${API_BASE}/dashboards/${encodeURIComponent(this.opts.dashboardId)}/stream?ticket=${encodeURIComponent(ticket)}`, {
-          headers: { Accept: 'text/event-stream' },
-          signal: controller.signal,
-        })
+        res = await (this.opts.connect ?? this.connectDefault)(ticket, controller.signal)
       } catch {
         if (this.stopped || this.watchdogFired) return { kind: 'ended' }
         throw new DashApiError(0, 'network', 'network')
@@ -217,10 +298,12 @@ export class ViewStream {
     switch (message.event) {
       case 'snapshot': {
         const snapshot = data as SnapshotEvent
+        // The snapshot replaces everything: values are current again.
+        clearTimeout(this.dropTimer)
+        this.dropTimer = undefined
         this.feed.applySnapshot(snapshot.states ?? {})
         connectorsStore.set(snapshot.connectors ?? [])
-        this.backoff = BACKOFF_MIN_MS
-        this.conflicts = 0
+        this.openedAt = Date.now()
         linkStore.set({ phase: 'open' })
         return null
       }
@@ -241,7 +324,7 @@ export class ViewStream {
         noticesFeed.accept(data)
         return null
       case 'reload':
-        return { kind: 'reload' }
+        return { kind: 'reload', reason: (data as Partial<ReloadEvent> | null)?.reason ?? null }
       case 'error':
         return { kind: 'error', code: (data as StreamErrorEvent).code ?? 'stream_error' }
       default:
