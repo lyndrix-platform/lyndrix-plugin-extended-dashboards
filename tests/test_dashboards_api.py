@@ -4,6 +4,7 @@ body caps, rate limits, actions, queries, away, connectors, cards, access."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from types import SimpleNamespace
 
@@ -18,6 +19,7 @@ from app.api.router import TICKET_ROUTES as LEGACY_TICKET_ROUTES
 from app.api.router import TOKEN_ROUTES, build_plugin_router
 from app.logic import repository
 from app.logic.catalog import Catalog
+from app.logic.connectors.demo import DemoConnector
 from app.logic.host import DashboardHost
 from app.logic.service import DashboardsService
 from app.logic.sources import SourcesService
@@ -120,20 +122,6 @@ async def connect(api, ticket_value, dashboard="house", request=None):
     reader = Reader(response)
     assert await reader.next() == ("retry", None)
     return reader
-
-
-def warm_up(api, user="controller"):
-    """Open a stream so the demo connector connects the account, then close it.
-    The demo keeps the account connected for a minute after the last want."""
-
-    async def run():
-        reader = await connect(api, value)
-        await reader.until("snapshot")
-        await asyncio.sleep(0.25)
-        await reader.close()
-
-    value = ticket(api, user)
-    api.run(run)
 
 
 # ── Guards ───────────────────────────────────────────────────────────────────
@@ -254,9 +242,8 @@ def act(api, user, entity, action, dashboard="house", **extra):
     return api.login(user).post(f"/dashboards/{dashboard}/action", json=body)
 
 
-def test_action_happy_path_after_a_stream_connected_the_account(api):
-    assert error_of(act(api, "controller", "demo/light.kitchen", "turn_on"))["code"] == "not_connected"
-    warm_up(api)
+def test_action_happy_path_without_any_stream(api):
+    # No stream anywhere: the action is demand of its own (CONTRACTS §3).
     assert act(api, "controller", "demo/light.kitchen", "turn_on", data={"brightness_pct": 40}).json() == {"ok": True}
     calls = api.bus.topics("dash:call")
     assert calls[-1]["entity_id"] == "light.kitchen" and calls[-1]["user"] == "controller"
@@ -283,7 +270,6 @@ def test_action_happy_path_after_a_stream_connected_the_account(api):
     ],
 )
 def test_action_rejections(api, user, entity, action, extra, status, code):
-    warm_up(api)
     response = act(api, user, entity, action, **extra)
     assert (response.status_code, error_of(response)["code"]) == (status, code)
 
@@ -294,23 +280,11 @@ def test_action_other_runtime_codes(api):
     assert (response.status_code, error_of(response)["code"]) == (403, "no_access")
     response = act(api, "controller", "ha/light.attic", "turn_on", dashboard="ghost")
     assert (response.status_code, error_of(response)["code"]) == (503, "connector_unavailable")
-    warm_up(api)
     ok = act(api, "controller", "demo/light.garage", "turn_on", confirmed=True)
     assert ok.status_code == 200
-    # Not wanted by any open stream: the connector itself refuses (it only
-    # serves what it was asked for), and the host reports that as such.
-    refused = act(api, "manager", "demo/light.server_room", "turn_on")
-    assert (refused.status_code, error_of(refused)["code"], error_of(refused)["detail"]) == (
-        502,
-        "rejected",
-        "unknown_entity",
-    )
-    # With the admin view open it works; config:manage never switches, api:write does.
-    reader = api.run(connect, api, ticket(api, "manager", view="admin"))
-    api.run(reader.until, "snapshot")
-    api.run(asyncio.sleep, 0.2)
+    # No stream wants the admin view's entity: it is switched all the same (a
+    # call is demand); config:manage never switches, api:write does.
     assert act(api, "manager", "demo/light.server_room", "turn_on").status_code == 200
-    api.run(reader.close)
 
 
 @pytest.mark.parametrize(
@@ -360,7 +334,6 @@ def query(api, user, kind, params, dashboard="house", **extra):
 
 
 def test_queries(api):
-    warm_up(api)
     history = query(api, "viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 3600})
     assert history.status_code == 200 and len(history.json()["result"]) == 4
     assert set(history.json()["result"][0]) <= {"s", "lc", "lu", "a", "registry_id"}
@@ -401,13 +374,11 @@ def test_query_rejections(api, user, kind, params, extra, status, code):
 
 
 def test_registries_only_for_editors(api):
-    warm_up(api)
     response = query(api, "manager", "registries", {})
     assert response.status_code == 200 and response.json()["result"]["areas"]
 
 
 def test_query_history_is_filtered(api, monkeypatch):
-    warm_up(api)
     leaky = [{"s": "1", "lc": 1, "a": {"access_token": "t0k", "friendly_name": "Power", "x": 1}, "secret": "y"}]
 
     async def fake_query(scope, connector, kind, params):
@@ -427,7 +398,6 @@ def test_away_runs_only_the_configured_steps(api):
         "invalid_body"
     )
     assert error_of(api.login("controller").post("/dashboards/tech/away"))["code"] == "dashboard_not_found"
-    warm_up(api)
     before = len(api.bus.topics("dash:call"))
     response = api.login("controller").post("/dashboards/house/away")
     assert response.status_code == 200, response.text
@@ -448,6 +418,148 @@ def test_away_runs_only_the_configured_steps(api):
 def test_away_without_the_feature_is_404(api):
     response = api.login("controller").post("/dashboards/ghost/away")
     assert (response.status_code, error_of(response)["code"]) == (404, "feature_not_configured")
+
+
+# ── Without a stream on this instance (H2d) ──────────────────────────────────
+
+
+def _no_stream_round(api):
+    """Action, query and away as the one route set a browser uses."""
+    assert act(api, "controller", "demo/light.kitchen", "turn_on").json() == {"ok": True}
+    history = query(api, "viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 3600})
+    assert history.status_code == 200 and len(history.json()["result"]) == 4
+    image = query(api, "viewer", "image", {"entity_id": "demo/image.guest_wifi"})
+    assert image.status_code == 200 and image.content.startswith(b"\x89PNG")
+    away = api.login("controller").post("/dashboards/house/away")
+    assert away.status_code == 200 and away.json()["ok"] is True, away.text
+
+
+def test_action_query_away_without_any_stream(api):
+    assert len(api.host.runtime._sessions) == 0
+    _no_stream_round(api)
+    assert all(not want["entities"] for want in api.bus.topics("dash:want")), "nothing was wanted"
+    assert api.bus.topics("dash:state") == [], "no state for an account nobody here wants"
+
+
+class Drain:
+    """Reads a stream in the background into ``frames`` (a timeout on the
+    reader itself would cancel, and so end, the stream)."""
+
+    def __init__(self, api, reader):
+        self.api, self.reader, self.frames = api, reader, []
+
+        async def start():
+            async def pump():
+                while True:
+                    self.frames.append(await reader.next(30))
+
+            return asyncio.get_running_loop().create_task(pump())
+
+        self.task = api.run(start)
+
+    def states(self, wait=0.3):
+        self.api.run(asyncio.sleep, wait)
+        out = {}
+        for name, data in self.frames:
+            if name == "snapshot":
+                out.update(data["states"])
+            elif name == "state":
+                out.update(data)
+        return out
+
+    def wait_for(self, predicate, timeout=3.0):
+        """Poll ``states()`` until ``predicate(states)`` holds; returns the states."""
+        for _ in range(int(timeout / 0.05)):
+            states = self.states(0.05)
+            if predicate(states):
+                return states
+        raise AssertionError("stream never reached the expected state")
+
+    def state_keys(self):
+        return {key for name, data in self.frames if name == "state" for key in data}
+
+    def close(self):
+        async def stop():
+            self.task.cancel()  # cancels the pending read, which ends the stream
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.task
+            await self.reader.close()
+            await asyncio.sleep(0.05)
+
+        self.api.run(stop)
+        assert len(self.api.host.runtime._sessions) == 0, "the stream released its runtime session"
+
+
+def test_same_with_a_stream_of_another_user_on_other_entities(api):
+    # viewer watches tech (sensor.cpu) on the same shared account.
+    drain = Drain(api, api.run(connect, api, ticket(api, "viewer", dashboard="tech"), "tech"))
+    drain.states()
+    _no_stream_round(api)
+    drain.states()
+    assert drain.state_keys() <= {"demo/sensor.cpu"}, f"leaked into viewer's stream: {drain.state_keys()}"
+    # The forged case: a state for the kitchen nobody here wants is not delivered.
+    api.bus.emit(
+        "dash:state",
+        {
+            "connector": "demo",
+            "account": "default",
+            "full": False,
+            "changes": {"light.kitchen": {"s": "on", "a": {}, "lc": 1}},
+        },
+    )
+    assert "demo/light.kitchen" not in drain.states()
+    drain.close()
+
+
+def test_stream_of_another_user_showing_the_entity_still_gets_the_state(api):
+    drain = Drain(api, api.run(connect, api, ticket(api, "viewer")))  # house/main shows the kitchen
+    before = drain.wait_for(lambda states: "demo/light.kitchen" in states)["demo/light.kitchen"]["s"]
+    action = "turn_off" if before == "on" else "turn_on"
+    assert act(api, "controller", "demo/light.kitchen", action).status_code == 200
+    drain.wait_for(lambda states: states["demo/light.kitchen"]["s"] != before)
+    drain.close()
+
+
+def _replace_demo(api, **kwargs):
+    api.host.demo.stop()
+
+    async def start():
+        demo = DemoConnector(api.ctx, **kwargs)
+        demo.start()
+        await asyncio.sleep(0)
+        return demo
+
+    return api.run(start)
+
+
+def test_connector_not_connected_is_503_on_every_route(api):
+    demo = _replace_demo(api, max_connections=0)
+    response = act(api, "controller", "demo/light.kitchen", "turn_on")
+    assert (response.status_code, error_of(response)["code"]) == (503, "not_connected")
+    response = query(api, "viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 3600})
+    assert (response.status_code, error_of(response)["code"]) == (503, "not_connected")
+    away = api.login("controller").post("/dashboards/house/away").json()
+    assert away["ok"] is False and {s["error"]["code"] for s in away["steps"]} == {"not_connected"}
+    demo.stop()
+
+
+def test_personal_dashboard_calls_only_the_callers_own_account(api):
+    owned = {"id": "p-c1", "label": "Controller privat", "scope": "personal", "owner": "controller", "groups": []}
+    demo = _replace_demo(api, accounts=[{**owned, "default": False}])
+    assert act(api, "controller", "demo/light.desk", "turn_on", dashboard="mine").status_code == 200
+    # manager has no personal account: no_access, and nothing reaches controller's account.
+    calls_before = len(api.bus.topics("dash:call"))
+    response = act(api, "manager", "demo/light.desk", "turn_on", dashboard="mine")
+    assert (response.status_code, error_of(response)["code"]) == (403, "no_access")
+    assert len(api.bus.topics("dash:call")) == calls_before
+    # manager gets one of their own: the call goes there.
+    mine = {"id": "p-m1", "label": "Manager privat", "scope": "personal", "owner": "manager", "groups": []}
+    demo.set_accounts([{**owned, "default": False}, {**mine, "default": False}])
+    api.run(asyncio.sleep, 0)
+    assert act(api, "manager", "demo/light.desk", "turn_on", dashboard="mine").status_code == 200
+    sent = {(c["account"], c["user"]) for c in api.bus.topics("dash:call")}
+    assert sent == {("p-c1", "controller"), ("p-m1", "manager")}
+    demo.stop()
 
 
 # ── Status and access ────────────────────────────────────────────────────────

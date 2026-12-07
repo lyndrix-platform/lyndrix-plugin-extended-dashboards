@@ -2,7 +2,7 @@
 
 Dashboards sind YAML-Dokumente (Format: `dashboard-format.md`). Sie kommen aus **Quellen**. Ausgeliefert wird
 **immer aus der Datenbank**: jede Quelle wird eingelesen, geprüft und als Revision abgelegt. Eine Quelle ist
-also nur der Ort, an dem Sie Dokumente pflegen — nicht der Ort, aus dem die Tablets lesen.
+also nur der Ort, an dem du Dokumente pflegst — nicht der Ort, aus dem die Tablets lesen.
 
 | Typ | Gelesen von | Schreiben aus Lyndrix | Cluster |
 |---|---|---|---|
@@ -95,6 +95,58 @@ Fehler in der Liste.
   Lyndrix wird eine bereits vergebene `id` abgelehnt.
 - Ändert sich die Menge der Kartentypen, werden gespeicherte Dokumente neu geprüft; eines, das nicht mehr gültig
   ist, wird nicht ausgeliefert und als Problem „invalid“ gemeldet.
+
+## Dokument-API für den Editor
+
+Alle Routen verlangen `config:manage`. Die Beispiele sind erfunden.
+
+- **`writable` ist dreiwertig** (`GET /documents/{source}/{path}`, wie in `GET /sources`): `true`, `false` oder
+  `null` = der Schreibzugriff einer `git`- oder `path`-Quelle wurde noch nie geprüft. `null` heißt nicht
+  „schreibgeschützt“: Ein Speichern prüft dann selbst. `db`-Quellen melden immer `true`.
+
+  ```json
+  {"source": "team", "path": "tech.yaml", "writable": null, "has_history": false}
+  ```
+
+- **Abgelehnter Text:** Hat ein Dokument einer `git`- oder `path`-Quelle einen `error`, ist `content` die letzte
+  gültige Revision (oder `""`). Der Text, auf den sich die Fehler beziehen, steht nicht in der Datenbank, nur sein
+  Hash. `rejected_content` liest deshalb die eine Datei von der Platte (gleicher sicherer Leser wie der Abruf: keine
+  Links, Größengrenze, UTF-8, nur unterhalb der Quelle) und liefert sie **nur, wenn ihr Hash dem gemerkten
+  `rejected_hash` entspricht** — dann passen die Zeilennummern der Fehler. Sonst (Datei seither geändert, nicht
+  lesbar, zu groß, ein Link, `db`-Quelle, kein Fehler) ist er `null`; `rejected_hash` bleibt gesetzt, solange es
+  einen Hash gibt. Die Route ruft weder einen Abruf noch Git auf und nimmt die Quellensperre nicht, sie liest nur,
+  was auf der Platte liegt.
+
+  ```json
+  {"content": "", "revision": 0, "rejected_content": "id: [broken\n", "rejected_hash": "9f2c…e1",
+   "error": [{"path": "", "line": 1, "column": 5, "code": "yaml_syntax", "level": "error", "message": "…"}]}
+  ```
+
+- **Konflikt:** Eine Antwort `409 conflict` (Speichern, Löschen, Wiederherstellen, `PUT /access`) nennt den Stand
+  des Servers in `error.current`, damit der Editor ohne weiteres Laden vergleichen kann. `revision` ist `null`,
+  wenn es das Dokument nicht (mehr) gibt.
+
+  ```json
+  {"error": {"code": "conflict", "message": "…", "current": {"revision": 4, "content_hash": "ab12…ff"}}}
+  ```
+
+- **`level` auf jeder Meldung:** `"error"` oder `"warning"`, zusätzlich zu `path`, `line`, `column`, `message`,
+  `code`. Gilt für `POST /documents/validate`, die `issues` eines abgelehnten Speicherns, die gespeicherten
+  `error`-Listen und `rejected` im Abrufbericht. Ältere gespeicherte Meldungen ohne Stufe werden beim Lesen zu
+  `error` (es wird nichts migriert).
+
+- **Warnungen:** `POST /documents/validate` liefert in `issues` auch Warnungen (`level: "warning"`); `ok` bedeutet
+  weiterhin „keine Fehler“. Für ein Dashboard kommt `permission_undeclared` je Verweis auf ein Recht, das nach
+  dem Katalog niemand deklariert (kein Zugriffsdokument einer Quelle, kein reserviertes Recht des Plugins; dieselbe
+  Entscheidung wie bei der Anmeldung der Rechte). Das Dashboard funktioniert trotzdem: Das Plugin legt das Recht
+  automatisch mit einem erzeugten Namen an. Ein erfolgreiches `PUT /documents/…` liefert dieselben Warnungen als
+  `warnings` (auch `[]`); ein abgelehntes enthält keine.
+
+  ```json
+  {"ok": true, "summary": {"id": "tech"}, "issues": [{"path": "access.view", "line": 11, "column": 9,
+   "level": "warning", "code": "permission_undeclared",
+   "message": "dashboard 'tech' uses the permission 'dash.example.view', which no access document declares; …"}]}
+  ```
 
 ## Einstellungen des Plugins
 

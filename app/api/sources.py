@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 
 from ..logic import repository
 from ..logic.sources import KEEP, SaveResult, SourceError, SourcesService, sources_service
+from ..model.issues import leveled
 from ..model.models import epoch
 from ..model.sources import SourceConfigError, check_document_path, check_source_name
 
@@ -48,7 +49,7 @@ def _error(
 ) -> JSONResponse:
     body: dict[str, Any] = {"code": code, "message": message}
     if issues:
-        body["issues"] = issues
+        body["issues"] = leveled(issues)
     body.update(extra)
     return JSONResponse({"error": body}, status_code=status)
 
@@ -246,7 +247,9 @@ def build_sources_router(service: SourcesService) -> APIRouter:
             rows = await asyncio.to_thread(lambda: repository.list_documents(source=source, kind=kind))
             problems: dict[tuple[str, str], list[dict[str, Any]]] = {}
             for problem in service.catalog.problems():
-                problems.setdefault((problem.source, problem.path), []).append(problem.as_dict())
+                entry = problem.as_dict()
+                entry["issues"] = leveled(entry["issues"])
+                problems.setdefault((problem.source, problem.path), []).append(entry)
             return {
                 "catalog_version": service.catalog.version,
                 "documents": [
@@ -257,7 +260,7 @@ def build_sources_router(service: SourcesService) -> APIRouter:
                         "dashboard_id": r["dashboard_id"],
                         "revision": r["revision"],
                         "content_hash": r["content_hash"] or None,
-                        "error": r["error"],
+                        "error": leveled(r["error"]) if r["error"] else r["error"],
                         "error_at": r["error_at"],
                         "updated_at": r["updated_at"],
                         "updated_by": r["updated_by"],
@@ -297,6 +300,7 @@ def build_sources_router(service: SourcesService) -> APIRouter:
             if doc is None:
                 raise _Reply(404, "not_found", "no such document")
             src = await service._source(source)
+            rejected_content, rejected_hash = await service.rejected_text(src, doc)
             return {
                 "source": source,
                 "path": path,
@@ -305,11 +309,14 @@ def build_sources_router(service: SourcesService) -> APIRouter:
                 "content": doc["content"],
                 "revision": doc["revision"],
                 "content_hash": doc["content_hash"] or None,
-                "error": doc["error"],
+                "error": leveled(doc["error"]) if doc["error"] else doc["error"],
+                "rejected_content": rejected_content,
+                "rejected_hash": rejected_hash,
                 "error_at": doc["error_at"],
                 "updated_at": doc["updated_at"],
                 "updated_by": doc["updated_by"],
-                "writable": bool(src["writable"]) if src["type"] != "db" else True,
+                # null = never checked (git/path); the save probes, so it may still work
+                "writable": True if src["type"] == "db" else src["writable"],
                 "editable": doc["kind"] != "legacy",
                 "has_history": src["type"] == "db",
             }

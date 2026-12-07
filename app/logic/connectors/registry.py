@@ -21,6 +21,8 @@ that copies a declaration verbatim — see the trust notes in
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -42,13 +44,17 @@ class ConnectorRecord:
     hello: Hello
     accounts: tuple[Account, ...] = ()
     statuses: dict[str, Status] = field(default_factory=dict)
+    reported_at: dict[str, float] = field(default_factory=dict)  # account → last report (monotonic)
     conflict: bool = False
 
 
 class ConnectorRegistry:
-    def __init__(self, max_connectors: int = limits.MAX_CONNECTORS) -> None:
+    def __init__(
+        self, max_connectors: int = limits.MAX_CONNECTORS, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._records: dict[str, ConnectorRecord] = {}
         self._max = max_connectors
+        self._clock = clock
 
     # ── Updates from the bus (already validated) ─────────────────────────────
 
@@ -64,10 +70,10 @@ class ConnectorRegistry:
         if record.hello != hello:
             record.conflict = True
             record.accounts = ()
-            record.statuses.clear()
+            _forget_statuses(record)
             return HelloOutcome.CONFLICT
         # Restarted: whatever connection state we knew is gone with it.
-        record.statuses.clear()
+        _forget_statuses(record)
         return HelloOutcome.RESTART
 
     def on_bye(self, connector: str) -> bool:
@@ -84,6 +90,7 @@ class ConnectorRegistry:
         known = {a.id for a in accounts.accounts}
         for account in [a for a in record.statuses if a not in known]:
             del record.statuses[account]
+            record.reported_at.pop(account, None)
         return True
 
     def clear_accounts(self, connector: str) -> bool:
@@ -92,14 +99,17 @@ class ConnectorRegistry:
         if record is None or record.hello.account_schema is None or not record.accounts:
             return False
         record.accounts = ()
-        record.statuses.clear()
+        _forget_statuses(record)
         return True
 
     def set_status(self, status: Status) -> bool:
-        """Record a phase. False when the account is unknown or nothing changed."""
+        """Record a phase. False when the account is unknown or nothing changed.
+        A repeated identical report still renews its time (``status_age``): a
+        connector that failed again just now says ``auth_failed`` again."""
         record = self._usable(status.connector)
         if record is None or status.account not in {a.id for a in self.accounts(status.connector)}:
             return False
+        record.reported_at[status.account] = self._clock()
         if record.statuses.get(status.account) == status:
             return False
         record.statuses[status.account] = status
@@ -142,6 +152,12 @@ class ConnectorRegistry:
     def status(self, connector: str, account: str) -> Status | None:
         record = self._usable(connector)
         return None if record is None else record.statuses.get(account)
+
+    def status_age(self, connector: str, account: str) -> float | None:
+        """Seconds since the account's phase was last reported; None without one."""
+        record = self._usable(connector)
+        reported = None if record is None else record.reported_at.get(account)
+        return None if reported is None else max(0.0, self._clock() - reported)
 
     def describe(self, connector: str) -> dict[str, Any] | None:
         """Declaration and state of one connector, without accounts."""
@@ -188,3 +204,8 @@ class ConnectorRegistry:
                 }
             ),
         }
+
+
+def _forget_statuses(record: ConnectorRecord) -> None:
+    record.statuses.clear()
+    record.reported_at.clear()

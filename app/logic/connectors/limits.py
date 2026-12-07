@@ -66,7 +66,14 @@ MAX_ENTITIES_PER_SESSION = 1000  # per connector
 
 # ── Calls and queries ────────────────────────────────────────────────────────
 
-CALL_TIMEOUT_SECONDS = 10.0
+CALL_TIMEOUT_SECONDS = 10.0  # account already connected: the call alone
+# Account not connected here (a call is demand, CONTRACTS §3): the connector
+# gets CONNECT_BUDGET_SECONDS to connect, then the call's own time.
+CONNECT_BUDGET_SECONDS = 15.0
+CONNECT_CALL_TIMEOUT_SECONDS = CONNECT_BUDGET_SECONDS + CALL_TIMEOUT_SECONDS
+# A reported ``auth_failed`` is trusted this long; afterwards the next call is
+# sent again so the connector retries once (stale phases never stick).
+AUTH_FAILED_HOLD_SECONDS = 60.0
 MAX_RESULT_NODES = 20_000
 MAX_RESULT_CHARS = 512 * 1024
 MAX_RESULT_DEPTH = 8
@@ -78,6 +85,7 @@ MAX_CALENDAR_SPAN_SECONDS = 62 * 86_400
 # ── Timing ───────────────────────────────────────────────────────────────────
 
 WANT_DEBOUNCE_SECONDS = 0.05
+CONNECTION_LINGER_SECONDS = 60.0  # connector side: empty want and no call running → disconnect after this
 LOG_INTERVAL_SECONDS = 60.0
 
 

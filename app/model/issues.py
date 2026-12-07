@@ -10,9 +10,9 @@ document, the position in the source text (when there is one) and a stable
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 Path = tuple[str | int, ...]
 
@@ -45,6 +45,16 @@ ISSUE_CODES = frozenset(
         "permission_undeclared",
     }
 )
+
+LEVELS = ("error", "warning")
+
+
+def leveled(issues: Iterable[Mapping[str, Any]] | None, level: str = "error") -> list[dict[str, Any]]:
+    """Issue dicts as the API emits them: every one carries ``level``. Stored
+    issues written before levels existed have none and count as ``error``; a
+    level already present is kept."""
+    return [{**issue, "level": issue.get("level") or level} for issue in issues or ()]
+
 
 # One broken document must not produce a megabyte of messages.
 MAX_ISSUES = 100
