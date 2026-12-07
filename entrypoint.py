@@ -48,6 +48,12 @@ Connector contract (in process only, see docs/connector-contract.md)
   topics is declared too, for the built-in demo connector (setting
   ``demo_connector``), which runs in this process and uses the bus only.
 
+Card packages (in process only, see docs/card-contract.md)
+----------------------------------------------------------
+  dash:cards_discover → card packages (plugins of kind ``card``); dash:cards and
+  dash:cards_bye ← card packages. The host takes an announcement only from an active
+  plugin of kind ``card`` and vets every schema like its own app/cards.json.
+
 Cluster
 -------
 ``placement="any"``: every instance serves the tablets the load balancer sends
@@ -65,6 +71,8 @@ from core.api import ModuleManifest, PluginHealthStatus, db_instance
 from .app.api import build_plugin_router
 from .app.logic import repository
 from .app.logic.access import reserved_from_manifest
+from .app.logic.cardpacks import HOST_EMITS as CARDS_EMITS
+from .app.logic.cardpacks import HOST_SUBSCRIBES as CARDS_SUBSCRIBES
 from .app.logic.connectors.protocol import (
     ACCOUNTS,
     BYE,
@@ -270,6 +278,7 @@ manifest = ModuleManifest(
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
             *HOST_SUBSCRIBES,
+            *CARDS_SUBSCRIBES,
             *DEMO_SUBSCRIBES,
         ],
         "emit": [
@@ -281,6 +290,7 @@ manifest = ModuleManifest(
             "git:commit_push",
             "git:check_write",
             *HOST_EMITS,
+            *CARDS_EMITS,
             *DEMO_EMITS,
         ],
     },

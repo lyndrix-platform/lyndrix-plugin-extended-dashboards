@@ -495,6 +495,8 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
                     "description": card.description,
                     "schema": card.schema,
                     "attributes": list(card.attributes),
+                    "plugin": card.plugin,
+                    "control": card.control,
                 }
                 for card in sorted(registry.cards.values(), key=lambda c: c.name)
             ],
@@ -502,6 +504,7 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
                 {"type": f.name, "title": f.title, "description": f.description, "schema": f.schema}
                 for f in sorted(registry.features.values(), key=lambda f: f.name)
             ],
+            "packs": host.card_packs(),
         }
 
     # ── Rights ───────────────────────────────────────────────────────────────

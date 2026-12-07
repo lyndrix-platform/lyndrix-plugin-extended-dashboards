@@ -26,7 +26,7 @@ from ..model.card_schema import CardRegistry
 from ..model.dashboard import DashboardModel
 from ..model.models import epoch
 from . import repository
-from .ingest import issues_json, validate_text
+from .ingest import issues_json, validate_full
 
 log = get_logger("Plugin:ExtendedDashboards:Catalog")
 
@@ -55,8 +55,10 @@ class Problem:
 
     ``kind``: ``rejected`` (a newer version from the source was refused; the last
     valid one is still served), ``invalid`` (the stored text no longer validates,
-    e.g. a card type disappeared; not served) or ``duplicate_id`` (another
-    document earlier in (source, path) order owns the id; not served).
+    e.g. a card type disappeared; not served), ``duplicate_id`` (another
+    document earlier in (source, path) order owns the id; not served) or
+    ``card_pack_missing`` (the document is served, but cards of a card package
+    that is not available are left out; its issues are warnings).
     """
 
     source: str
@@ -89,12 +91,20 @@ class Snapshot:
 Loader = Callable[[], dict[str, Any]]
 
 
-def build_snapshot(data: dict[str, Any], registry: CardRegistry, cache: dict[tuple[str, int], Any]) -> Snapshot:
+def build_snapshot(
+    data: dict[str, Any],
+    registry: CardRegistry,
+    cache: dict[tuple[str, int], Any],
+    registry_key: int | None = None,
+) -> Snapshot:
     """Pure function of the stored rows and the registry (blocking: parses YAML).
 
-    ``cache`` maps ``(content hash, registry id)`` to a validation outcome and is
+    ``cache`` maps ``(content hash, registry key)`` to a validation outcome and is
     filled/pruned by the caller, so an unchanged document is parsed once.
+    ``registry_key`` identifies the registry (default ``id(registry)``); a caller
+    that swaps registries must pass a key that is never reused.
     """
+    registry_key = id(registry) if registry_key is None else registry_key
     dashboards: list[DashboardEntry] = []
     by_id: dict[str, DashboardEntry] = {}
     access: list[tuple[str, AccessModel]] = []
@@ -118,12 +128,12 @@ def build_snapshot(data: dict[str, Any], registry: CardRegistry, cache: dict[tup
             )
         if row["revision"] <= 0:
             continue
-        key = (row["content_hash"], id(registry))
+        key = (row["content_hash"], registry_key)
         outcome = cache.get(key)
         if outcome is None:
-            outcome = validate_text(path, row["content"], registry)
+            outcome = validate_full(path, row["content"], registry)
         cache[key] = outcome
-        _dashboard_id, errors, model = outcome
+        _dashboard_id, errors, warnings, model = outcome
         if errors or model is None:
             problems.append(
                 Problem(source, path, "invalid", "the stored document is no longer valid", tuple(issues_json(errors)))
@@ -132,6 +142,17 @@ def build_snapshot(data: dict[str, Any], registry: CardRegistry, cache: dict[tup
         if kind == "access":
             access.append((source, model))
             continue
+        missing = [issue for issue in warnings if issue.code == "card_pack_missing"]
+        if missing:
+            problems.append(
+                Problem(
+                    source,
+                    path,
+                    "card_pack_missing",
+                    f"{len(missing)} card(s) of an unavailable card package are left out; the dashboard is served",
+                    tuple({**item, "level": "warning"} for item in issues_json(missing)),
+                )
+            )
         owner = by_id.get(model.id)
         if owner is not None:
             problems.append(
@@ -173,6 +194,7 @@ class Catalog:
         spawn: Callable[..., Any] | None = None,
     ) -> None:
         self._registry = registry or CardRegistry.builtin()
+        self._registry_serial = 0  # cache key of the registry; ``id()`` can be reused after a swap
         self._loader = loader or repository.load_catalog_rows
         self._spawn = spawn
         self._snapshot = Snapshot(version=0)
@@ -224,10 +246,15 @@ class Catalog:
 
         return _unsubscribe
 
-    def set_registry(self, registry: CardRegistry) -> None:
-        """Another set of card types: validate everything again (the next rebuild)."""
+    def set_registry(self, registry: CardRegistry, *, rebuild: bool = True) -> None:
+        """Another set of card types: validate everything again (the next rebuild).
+
+        Before the first build was ever requested nothing is scheduled: that build
+        reads the registry itself. ``rebuild=False`` only swaps (a host that stops)."""
         self._registry = registry
-        self.request_rebuild()
+        self._registry_serial += 1
+        if rebuild and (self._runner is not None or self._rebuilds > 0):
+            self.request_rebuild()
 
     # ── Rebuilding ──
 
@@ -252,12 +279,12 @@ class Catalog:
 
     async def rebuild(self) -> Snapshot:
         """Load, validate and swap. The old snapshot stays visible until the new one is complete."""
-        registry = self._registry
+        registry, serial = self._registry, self._registry_serial
         data = await asyncio.to_thread(self._loader)
         cache = dict(self._cache)
-        snapshot = await asyncio.to_thread(build_snapshot, data, registry, cache)
+        snapshot = await asyncio.to_thread(build_snapshot, data, registry, cache, serial)
         # Keep only what this build used, so the cache cannot grow without bound.
-        live = {(r["content_hash"], id(registry)) for r in data["documents"]}
+        live = {(r["content_hash"], serial) for r in data["documents"]}
         self._cache = {k: v for k, v in cache.items() if k in live}
         self._snapshot = snapshot
         self._rebuilds += 1
