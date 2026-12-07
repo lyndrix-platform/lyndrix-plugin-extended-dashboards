@@ -13,6 +13,7 @@ import { GridLayout } from '../layout/Grid'
 import { StageLayout } from '../layout/Stage'
 import { arrange } from '../layout/place'
 import { isPlainClick, navigateSearch, patchSearch } from '../location'
+import { EditButton } from '../manage/EditButton'
 import { schemaOf } from '../registry'
 import { buildRules } from '../rules'
 import { setSession } from '../session'
@@ -249,6 +250,7 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
           {views.length > 1 && view && <ViewTabs views={views} current={view.id} onPick={setView} />}
           <span className="ed-chrome__grow" />
           <LinkBadge />
+          {data?.manage === true && <EditButton dashboardId={id} />}
           {state.phase === 'ready' && (
             <button type="button" className="ed-iconbtn" onClick={() => setFull(true)} aria-label={t('dash.page.enter_full')} title={t('dash.page.enter_full')}>
               <Icon name="fullscreen" size={20} />

@@ -6,5 +6,6 @@ import header from './cards/header.css?inline'
 import room from './cards/room.css?inline'
 import house from './cards/house.css?inline'
 import side from './cards/side.css?inline'
+import manage from './manage/manage.css?inline'
 
-export const styles: string = [base, header, room, house, side].join('\n')
+export const styles: string = [base, header, room, house, side, manage].join('\n')

@@ -206,3 +206,163 @@ export type QueryKind = 'history' | 'calendar' | 'todo' | 'image' | 'registries'
 
 /** `GET /dashboards/{id}/cards/{card_id}/data` (not in every backend yet). */
 export interface CardDataBody<T = unknown> { type: string; data: T; fetched_at: number }
+
+// ─── Management: documents, sources, access (docs/quellen.md, app/api/sources.py) ──
+
+/** One problem of a document: path inside it, position (1-based, null without text), text, stable code. */
+export interface DocIssue {
+  path: string
+  line: number | null
+  column: number | null
+  message: string
+  code: string
+  /** not sent today; the editor reads it when a server adds it */
+  severity?: string
+  level?: string
+}
+
+export type DocKind = 'dashboard' | 'access' | 'legacy'
+
+/** A document the catalog has a problem with (`GET /documents`, per document). */
+export interface DocProblem {
+  source: string
+  path: string
+  /** `rejected` (a newer text was refused, the last valid one is served), `invalid`, `duplicate_id` */
+  kind: string
+  message: string
+  issues: DocIssue[]
+  since: number | null
+}
+
+export interface DocListItem {
+  source: string
+  path: string
+  kind: DocKind
+  dashboard_id: string | null
+  /** 0: never valid */
+  revision: number
+  content_hash: string | null
+  /** why the last text from the source was refused */
+  error: DocIssue[] | null
+  error_at: number | null
+  updated_at: number | null
+  updated_by: string
+  problems: DocProblem[]
+}
+
+export interface DocListBody { catalog_version: number; documents: DocListItem[] }
+
+/** `GET /documents/{source}/{path}` */
+export interface DocBody {
+  source: string
+  path: string
+  kind: DocKind
+  dashboard_id: string | null
+  content: string
+  revision: number
+  content_hash: string | null
+  error: DocIssue[] | null
+  error_at: number | null
+  updated_at: number | null
+  updated_by: string
+  writable: boolean
+  editable: boolean
+  has_history: boolean
+}
+
+/** Answer of a successful save, delete or restore. */
+export interface SaveBody {
+  ok: boolean
+  status: 'saved' | 'unchanged' | 'deleted'
+  message: string
+  revision?: number
+  content_hash?: string
+}
+
+export interface ValidateBody {
+  ok: boolean
+  issues: DocIssue[]
+  summary: { id?: string; title?: string; views?: number; cards?: number; permissions?: number; roles?: number }
+}
+
+export interface RevisionItem { revision: number; content_hash: string; updated_at: number | null; updated_by: string }
+export interface RevisionBody extends RevisionItem { content: string }
+
+export type SourceType = 'db' | 'git' | 'path'
+export type AuthType = 'none' | 'token' | 'ssh'
+
+export interface SourceConfig {
+  url?: string
+  branch?: string
+  subdir?: string
+  interval_minutes?: number
+  auth_type?: AuthType
+  allow_group_mapping?: boolean
+  path?: string
+}
+
+export interface SourceItem {
+  id: number
+  name: string
+  type: SourceType
+  config: SourceConfig
+  /** null: never checked */
+  writable: boolean | null
+  last_sync_at: number | null
+  /** the last sync error, or the reason of a failed write check (`write check: …`) */
+  last_error: string | null
+  documents: number
+  has_secret: boolean
+}
+
+export interface SourcesBody { sources: SourceItem[]; leader: boolean }
+
+/** Body of `POST /sources` and `PUT /sources/{name}`; `secret` absent keeps the stored one, `null` deletes it. */
+export interface SourceInput {
+  name?: string
+  type?: SourceType
+  config?: SourceConfig
+  secret?: string | null
+}
+
+export interface SyncReport {
+  source: string
+  created: string[]
+  updated: string[]
+  unchanged: number
+  removed: string[]
+  rejected: Record<string, DocIssue[]>
+  notes: string[]
+  changed: boolean
+}
+
+export interface CheckWriteBody { writable: boolean; detail?: string }
+
+export interface RegistrationProblem {
+  code: string
+  message: string
+  source: string | null
+  id: string | null
+  level: 'warning' | 'info'
+}
+
+export interface Registration {
+  supported: boolean
+  status: string
+  permissions: number
+  roles: number
+  problems: number
+  problem_list?: RegistrationProblem[]
+  error?: string
+}
+
+/** `GET /access`: the `access.yaml` of the source `local`. */
+export interface AccessBody {
+  source: string
+  path: string
+  content: string
+  revision: number
+  content_hash: string | null
+  error: DocIssue[] | null
+  registration: Registration
+}

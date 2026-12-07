@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next'
 import { dashApi } from '../api'
 import { errorTextKey } from '../errors'
 import { Icon } from '../icons'
-import { isPlainClick, navigateSearch } from '../location'
+import { isPlainClick, manageSearch, navigateSearch } from '../location'
+import { useCanManage } from '../manage/probe'
+import type { ManageView } from '../location'
 import type { ListState } from '../useDashboard'
 import type { DashboardSummary } from '../types'
 import { useStyle } from './useStyle'
@@ -32,6 +34,24 @@ function Tile({ href, icon, title, meta, quiet }: { href: string; icon: string; 
   )
 }
 
+/** The way into the management page, shown only to users who may manage. */
+function ManageLink({ view, primary, children }: { view: ManageView; primary?: boolean; children: React.ReactNode }) {
+  const href = manageSearch(view, window.location.search)
+  return (
+    <a
+      className={`lx-btn ${primary ? 'lx-btn--primary' : 'lx-btn--secondary'} ed-btn`}
+      href={href}
+      onClick={(event) => {
+        if (!isPlainClick(event)) return
+        event.preventDefault()
+        navigateSearch(href)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 export function Overview({ list, retry }: { list: ListState; retry: () => void }) {
   useStyle()
   const { t } = useTranslation('extended_dashboards')
@@ -44,6 +64,7 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
     }
   }, [])
 
+  const canManage = useCanManage()
   const items: DashboardSummary[] = list.items ?? []
   const loading = list.phase === 'loading' && list.items === null
   let body: React.ReactNode
@@ -69,6 +90,7 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
         <Icon name="dashboard" size={28} />
         <h2>{t('dash.overview.empty_title')}</h2>
         <p>{t('dash.overview.empty_body')}</p>
+        {canManage && <ManageLink view={{ page: 'new' }} primary>{t('dash.manage.docs.new')}</ManageLink>}
       </div>
     )
   } else {
@@ -96,7 +118,10 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
 
   return (
     <div className="ed-root ed-root--grid ed-overview">
-      <h1 className="ed-overview__title">{t('dash.overview.title')}</h1>
+      <div className="ed-overview__head">
+        <h1 className="ed-overview__title">{t('dash.overview.title')}</h1>
+        {canManage && <ManageLink view={{ page: 'tab', tab: 'documents' }}>{t('dash.overview.manage')}</ManageLink>}
+      </div>
       {body}
     </div>
   )
