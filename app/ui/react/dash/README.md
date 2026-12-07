@@ -29,7 +29,7 @@ global is patched.
 interface CardDefinition {
   component?: ComponentType<CardProps>   // exactly one of component / element
   element?: string                       // custom element: setConfig(config), property `states`
-  schema: JSONSchema                     // same as the card's entry in app/cards.json
+  schema: JSONSchema                     // same as the card's entry in app/cards.json; filled at runtime from GET /cards
   attributes?: string[]                  // extra entity attributes to forward
   size?: (config) => { columns: number; rows: number }   // 12-column grid, row = 56 px, default 3x2
   chrome?: boolean                       // false: drawn bare (no surface, padding, title row)

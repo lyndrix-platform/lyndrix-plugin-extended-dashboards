@@ -355,7 +355,7 @@ Die Zielgeräte sind zwei ältere 10-Zoll-Tablets. Daraus folgen Regeln, die bei
   der Shell über einen kleinen Ersatz für `react/jsx-runtime` (`lib/jsx-runtime.ts`), es kommt keine zweite
   React-Kopie ins Bundle.
 - Feste Bühne von 1280 × 800, die als Ganzes skaliert wird; lange Texte werden mit „…“ gekürzt, nichts bricht um.
-- **Bundle-Budget: 150 KB gzip.** Aktuell rund 48 KB. `npm run size` bricht ab, wenn das Budget überschritten ist.
+- **Bundle-Budget: 120 KB gzip.** Aktuell rund 98 KB. `npm run size` bricht ab, wenn das Budget überschritten ist.
 
 Zeit bis zur ersten Anzeige, Bildrate beim Öffnen des Popups und CPU-Last von Fully im Leerlauf sind noch am
 Gerät zu messen.

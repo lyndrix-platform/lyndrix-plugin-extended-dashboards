@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { DashboardContext } from '../context'
 import type { Skin } from '../context'
 import type { DashboardApi } from '../contract'
+import { gateOnCatalog, useCatalog } from '../catalog'
 import { Icon } from '../icons'
 import { GridLayout } from '../layout/Grid'
 import { StageLayout } from '../layout/Stage'
@@ -108,7 +109,15 @@ function ViewTabs({ views, current, onPick }: { views: { id: string; title: stri
 export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam: string | null; kiosk: boolean }) {
   useStyle()
   const { t } = useTranslation('extended_dashboards')
-  const { state, refresh, retry } = useDashboardDoc(id)
+  const doc = useDashboardDoc(id)
+  const catalog = useCatalog()
+  // No card renders before the card catalog (the schemas) is there.
+  const state = gateOnCatalog(doc.state, catalog.state)
+  const { refresh } = doc
+  const retry = () => {
+    doc.retry()
+    catalog.retry()
+  }
   const [full, setFull] = React.useState(kiosk)
   const link = useLink()
 
