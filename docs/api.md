@@ -89,6 +89,11 @@ Kein Ticket bekommen:
   (`403 stream_not_available`). Der Stream prüft später mit den Rechten des Benutzers; damit er nie mehr zeigt als
   der Zugang selbst sehen darf, gibt es dann gar keinen.
 
+Die Rechte eines Benutzers liest der Stream über `core.api.user_permission_checker` (Core-API 1.15), also genau
+so, wie der Core eine Anmeldung dieses Benutzers beurteilt – das Superadmin-Kennzeichen eingeschlossen. Ein
+älterer Core bietet das nicht: Dort bekommt ein Konto, das seine Rechte nur über das Superadmin-Kennzeichen hat,
+keinen Stream (`403 stream_not_available`).
+
 ### Ereignisse
 
 | Ereignis | Inhalt |

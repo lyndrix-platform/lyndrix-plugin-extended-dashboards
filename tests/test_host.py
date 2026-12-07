@@ -320,3 +320,59 @@ def test_demo_connector_follows_the_setting(db, tmp_path, monkeypatch):
     off, on, again, status, errors = run(scenario())
     assert (off, on, again) == ([], ["demo"], [])
     assert status == "ok" and errors == []
+
+
+# ── A ticket user's rights, as the core resolves them ──
+
+
+def test_user_checker_prefers_the_core_helper(monkeypatch):
+    import core.api as core_api
+
+    from app.logic.host.host import load_user_checker
+
+    asked = []
+
+    def factory(username):
+        asked.append(username)
+        return lambda permission: permission == "plugin:x:one"
+
+    monkeypatch.setattr(core_api, "user_permission_checker", factory, raising=False)
+    checker = load_user_checker("ada")
+    assert asked == ["ada"]
+    assert checker("plugin:x:one") is True
+    assert checker("plugin:x:two") is False
+
+
+def test_user_checker_on_an_older_core_uses_the_effective_permissions(monkeypatch):
+    import core.api as core_api
+
+    from app.logic.host.host import load_user_checker
+
+    class OldIdentity:
+        def __init__(self, method, username, permissions=None):
+            self.username = username
+            self.permissions = permissions
+
+        def effective_permissions(self):
+            return self.permissions if self.permissions is not None else frozenset({"plugin:x:one"})
+
+        def allows(self, permission):
+            return permission in self.effective_permissions()
+
+    monkeypatch.delattr(core_api, "user_permission_checker", raising=False)
+    monkeypatch.setattr(core_api, "ApiIdentity", OldIdentity)
+    checker = load_user_checker("ada")
+    assert checker("plugin:x:one") is True
+    assert checker("plugin:x:two") is False
+
+
+def test_user_checker_fails_closed(monkeypatch):
+    import core.api as core_api
+
+    from app.logic.host.host import load_user_checker
+
+    def broken(_username):
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(core_api, "user_permission_checker", broken, raising=False)
+    assert load_user_checker("ada")("plugin:x:one") is False

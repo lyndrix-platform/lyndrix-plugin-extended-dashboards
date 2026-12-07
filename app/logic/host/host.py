@@ -104,15 +104,24 @@ def _deny(_permission: str) -> bool:
 
 def load_user_checker(username: str) -> Checker:
     """Blocking (database): the permission check for ``username`` as the core
-    resolves it now, for a stream that has only a ticket. Fails closed. The
-    ``superadmin`` flag is not visible through ``core.api`` and is not applied
-    — a superadmin gets what their permissions give."""
-    try:
-        from core.api import ApiIdentity
+    judges an unscoped login of that user now, for a stream that has only a
+    ticket. Fails closed.
 
-        probe = ApiIdentity(method="session", username=username)
+    Core API >= 1.15 offers exactly this (``user_permission_checker``, the
+    ``superadmin`` flag included). An older core has no user lookup for
+    plugins: there the check is built from the effective permissions alone, so
+    an account that holds its rights only through the superadmin flag gets no
+    stream (the ticket route refuses when the two views differ)."""
+    try:
+        import core.api as core_api
+
+        factory = getattr(core_api, "user_permission_checker", None)
+        if factory is not None:
+            checker: Checker = factory(username)
+            return checker
+        probe = core_api.ApiIdentity(method="session", username=username)
         permissions = frozenset(probe.effective_permissions())
-        return ApiIdentity(method="session", username=username, permissions=permissions).allows
+        return core_api.ApiIdentity(method="session", username=username, permissions=permissions).allows
     except Exception:
         return _deny
 
