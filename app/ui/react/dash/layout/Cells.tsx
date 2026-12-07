@@ -23,8 +23,11 @@ export function useCells(cards: readonly CardConfig[]): { cells: Cell[]; rows: n
 }
 
 /** Cards that stack (header, side): ordered, with the rows they would take, for a minimum height. */
-export function useStack(cards: readonly CardConfig[]): { card: CardConfig; rows: number }[] {
-  return React.useMemo(() => arrange(cards).map((card) => ({ card, rows: footprint({ size: sizeOf(card) }).rows })), [cards])
+export function useStack(cards: readonly CardConfig[]): { card: CardConfig; rows: number; grow: number }[] {
+  return React.useMemo(
+    () => arrange(cards).map((card) => ({ card, rows: footprint({ size: sizeOf(card) }).rows, grow: getCard(card.type)?.grow ?? 1 })),
+    [cards],
+  )
 }
 
 export const cellStyle = (rect: Rect): React.CSSProperties =>

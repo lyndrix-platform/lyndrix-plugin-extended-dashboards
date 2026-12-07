@@ -1,5 +1,5 @@
 import * as React from 'react'
-import css from '../dash.css?inline'
+import { styles as css } from '../styles'
 
 const STYLE_ID = 'ed-style'
 

@@ -35,7 +35,7 @@ export function GridLayout({ view }: { view: ViewDoc }) {
           )}
         </div>
       </div>
-      <Overlays />
+      <Overlays features />
     </>
   )
 }

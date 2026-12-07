@@ -1,6 +1,6 @@
 // The `stage` layout: a fixed stage of `layout.width × layout.height` (1280 ×
 // 800 by default) scaled as a whole, like the old wall. A header strip on top
-// (72 px), a side column (300 px) when the view has side cards, and the cards
+// (72 px), a side column (376 px) when the view has side cards, and the cards
 // as 12 columns whose rows share the remaining height equally. No scrolling.
 // Under 760 px wide it falls back to the grid layout.
 import React from 'react'
@@ -40,12 +40,14 @@ export function StageLayout({ view, layout, full }: { view: ViewDoc; layout: Lay
               </div>
               {side.length > 0 && (
                 <aside className="ed-side">
-                  {side.map(({ card }) => <div key={card.id} className="ed-cell ed-cell--stack"><CardHost config={card} /></div>)}
+                  {side.map(({ card, grow }) => (
+                    <div key={card.id} className="ed-cell ed-cell--stack" style={{ flex: grow > 0 ? `${grow} 1 0` : '0 0 auto' }}><CardHost config={card} /></div>
+                  ))}
                 </aside>
               )}
             </div>
           </div>
-          <Overlays />
+          <Overlays features />
         </div>
       )}
     </div>

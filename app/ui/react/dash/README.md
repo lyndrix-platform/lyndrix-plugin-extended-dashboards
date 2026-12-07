@@ -20,7 +20,8 @@ global is patched.
 | `pages/` | `Overview`, `DashboardPage` |
 | `ui/` | `Sheet`, `MoreInfo`, overlays, `useDialog` |
 | `cards/` | built-in cards (`clock`, `sensor`, `light`, `entities`), `Placeholder` |
-| `dash.css` | all styles |
+| `features/` | dashboard features (night, safety, …): `index.ts` registry, `FeatureLayer` |
+| `dash.css`, `styles.ts` | base styles; `styles.ts` lists every stylesheet (a card group adds its own file there) |
 
 ## Card contract (`contract.ts`)
 
@@ -33,6 +34,7 @@ interface CardDefinition {
   size?: (config) => { columns: number; rows: number }   // 12-column grid, row = 56 px, default 3x2
   chrome?: boolean                       // false: drawn bare (no surface, padding, title row)
   ownTitle?: boolean                     // true: the card draws config.name itself
+  grow?: number                          // stage side column: flex weight, 0 = natural height (default 1)
 }
 interface CardProps { config: CardConfig; dashboard: DashboardApi; readonly: boolean }
 interface DashboardApi {
@@ -56,6 +58,14 @@ third-party bundles.
 A card whose connector has no usable access is not rendered; the host shows a
 notice in its place. A card that throws is caught by an error boundary.
 
+## Features
+
+A feature of the document (`night`, `safety`, `away`, `guests`) that needs its
+own UI registers a component in `features/index.ts`; it gets
+`FeatureProps { config, dashboard }` and is rendered once per page in the
+overlay layer (scaled with the stage). Cards read feature data from
+`dashboard.features`.
+
 ## Host API (`hostApi.ts`, also `window.__lyndrix_dashboard`)
 
 ```ts
@@ -64,7 +74,7 @@ useEntities(ids, compute?)                 // memoised by value
 useBusy(id): boolean                       // an action is in flight (max 4 s)
 useLinkOpen(): boolean                     // controls stay disabled until true
 useLink(); useConnectors()
-useTimers(); useNotices()                  // polled every 10 s, or pushed by the stream
+useTimers(); useNotices()                  // pushed by the view's stream (events `timers`, `notices`)
 createTimer(label, seconds, room?); deleteTimer(id); dismissNotice(id); serverNow(): number
 useCardData(cardId, refreshMs = 60000): { data, fetchedAt, loading, available, error, reload }
 call(entity, action, data?): Promise<boolean>     // refuses locally while the link is down,

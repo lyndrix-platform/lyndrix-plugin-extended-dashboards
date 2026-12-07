@@ -5,6 +5,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../icons'
 import { answerConfirm, dismissToast, useConfirm, useSheet, useToast } from '../uiState'
+import { FeatureLayer } from '../features/FeatureLayer'
 import { useDialog } from './useDialog'
 
 function ConfirmDialog({ name }: { name: string }) {
@@ -45,12 +46,13 @@ function ToastView() {
   )
 }
 
-export function Overlays() {
+export function Overlays({ features = false }: { features?: boolean } = {}) {
   const sheet = useSheet()
   const confirm = useConfirm()
   const Content = typeof sheet?.content === 'function' ? sheet.content : null
   return (
     <div className="ed-overlays">
+      {features && <FeatureLayer />}
       {sheet && (Content ? <Content key={sheet.id} /> : <React.Fragment key={sheet.id}>{sheet.content as React.ReactNode}</React.Fragment>)}
       {confirm && <ConfirmDialog name={confirm.name} />}
       <ToastView />

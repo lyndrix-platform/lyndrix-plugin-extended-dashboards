@@ -49,4 +49,16 @@ export interface CardDefinition {
   size?: (config: CardConfig) => { columns: number; rows: number }
   chrome?: boolean
   ownTitle?: boolean
+  /**
+   * Share of the spare height in a stacked region of the stage (the side
+   * column): 0 keeps the card's natural height, a number is its flex weight.
+   * Default 1. Ignored in the 12-column `cards` region and in the grid layout.
+   */
+  grow?: number
+}
+
+/** What a dashboard feature (night, safety, away, guests) gets: its block of the document. */
+export interface FeatureProps {
+  config: Record<string, unknown>
+  dashboard: DashboardApi
 }

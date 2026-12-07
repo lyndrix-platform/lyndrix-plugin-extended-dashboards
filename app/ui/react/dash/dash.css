@@ -475,15 +475,17 @@ to {
   align-items: stretch;
 }
 .ed-root .ed-page--stage .ed-body--side {
-  grid-template-columns: minmax(0, 1fr) 300px;
+  /* the wall's proportions */
+  grid-template-columns: minmax(0, 1fr) 376px;
 }
 .ed-root .ed-page--stage .ed-cards {
   min-height: 0;
   grid-auto-rows: unset;
 }
 .ed-root .ed-page--stage .ed-side {
-  display: grid;
-  grid-auto-rows: minmax(0, 1fr);
+  /* a card's `grow` (CardDefinition) sets the flex of its cell */
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 .ed-root .ed-page--stage .ed-cell--stack {
