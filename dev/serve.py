@@ -62,19 +62,19 @@ from sqlalchemy import create_engine, event  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+import app.api.router as router_module  # noqa: E402
+import app.api.sources as sources_module  # noqa: E402
 from app.api.router import build_plugin_router  # noqa: E402
+from app.logic import repository  # noqa: E402
+from app.logic.catalog import Catalog  # noqa: E402
 from app.logic.demo import DemoBackend  # noqa: E402
+from app.logic.host import DashboardHost  # noqa: E402
 from app.logic.service import (  # noqa: E402
     CONFIG_CHANGED_TOPIC,
     NOTICES_CHANGED_TOPIC,
     TIMERS_CHANGED_TOPIC,
     DashboardsService,
 )
-import app.api.router as router_module  # noqa: E402
-import app.api.sources as sources_module  # noqa: E402
-from app.logic import repository  # noqa: E402
-from app.logic.catalog import Catalog  # noqa: E402
-from app.logic.host import DashboardHost  # noqa: E402
 from app.logic.sources import SourcesService  # noqa: E402
 from app.model import database  # noqa: E402
 from app.model.card_schema import CardRegistry  # noqa: E402
@@ -91,6 +91,7 @@ LOCALES = REPO_ROOT / "locales"
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
 SHELL_CSS = REPO_ROOT / "dev" / "shell.css"
 WALL = REPO_ROOT / "examples" / "dashboard.wall.yaml"
+
 
 def _richer_queries() -> None:
     """Calendar and to-do answers with enough content to look at the side cards.
@@ -109,11 +110,21 @@ def _richer_queries() -> None:
     def events() -> list[dict]:
         now = time.time()
         today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        at = lambda days, hour, minute=0: int((today + timedelta(days=days, hours=hour, minutes=minute)).timestamp())  # noqa: E731
-        day = lambda days: (today + timedelta(days=days)).strftime("%Y-%m-%d")  # noqa: E731
+
+        def at(days: int, hour: int, minute: int = 0) -> int:
+            return int((today + timedelta(days=days, hours=hour, minutes=minute)).timestamp())
+
+        def day(days: int) -> str:
+            return (today + timedelta(days=days)).strftime("%Y-%m-%d")
+
         return [
             {"summary": "Beispieltermin", "start": int(now) + 3600, "end": int(now) + 7200, "all_day": False},
-            {"summary": "Abendessen mit Familie Beispiel", "start": int(now) + 4 * 3600, "end": int(now) + 6 * 3600, "all_day": False},
+            {
+                "summary": "Abendessen mit Familie Beispiel",
+                "start": int(now) + 4 * 3600,
+                "end": int(now) + 6 * 3600,
+                "all_day": False,
+            },
             {"summary": "Mülltonne rausstellen", "start": day(1), "end": day(2), "all_day": True},
             {"summary": "Elternabend", "start": at(1, 19, 30), "end": at(1, 21), "all_day": False},
             {"summary": "Zahnarzt", "start": at(3, 8, 15), "end": at(3, 9), "all_day": False},
@@ -122,17 +133,24 @@ def _richer_queries() -> None:
         ]
 
     todo = {
-        "todo.family": [("Beispielaufgabe eins", None), ("Geschenk besorgen", "2026-12-20"), ("Heizung entlüften", None)],
-        "todo.shopping": [(name, None) for name in ("Milch", "Brot", "Äpfel", "Haferflocken", "Kaffee", "Spülmittel", "Butter", "Eier")],
+        "todo.family": [
+            ("Beispielaufgabe eins", None),
+            ("Geschenk besorgen", "2026-12-20"),
+            ("Heizung entlüften", None),
+        ],
+        "todo.shopping": [
+            (name, None)
+            for name in ("Milch", "Brot", "Äpfel", "Haferflocken", "Kaffee", "Spülmittel", "Butter", "Eier")
+        ],
     }
 
-    def patched(self, payload):  # noqa: ANN001
+    def patched(self, payload):
         kind = payload.get("kind") if isinstance(payload, dict) else None
         params = payload.get("params") if isinstance(payload, dict) else None
         reply = self._reply
         if kind in ("calendar", "todo") and isinstance(params, dict):
 
-            def richer(topic, request_id, result=None, error=None):  # noqa: ANN001
+            def richer(topic, request_id, result=None, error=None):
                 if error is None and kind == "calendar":
                     result = events()
                 elif error is None and kind == "todo":
@@ -261,7 +279,9 @@ class PreviewGit:
             "id: kaputt\ntitle: Kaputt\nviews:\n  - id: main\n    title: X\n    cards:\n      - {type: no_such_card}\n",
             encoding="utf-8",
         )
-        (self.remote / "kaputt-notext.yaml").write_text((self.remote / "kaputt.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+        (self.remote / "kaputt-notext.yaml").write_text(
+            (self.remote / "kaputt.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+        )
         for topic in ("git:sync", "git:commit_push", "git:check_write"):
             ctx.subscribe(topic)(lambda payload, topic=topic: self.handle(topic, payload))
 
@@ -328,8 +348,19 @@ class PreviewBusy:
         routed = scope["type"] == "http" and any(path.startswith(f"{base}/{r}") for r in ("documents", "sources"))
         if routed and self.busy["count"] > 0 and not path.endswith("/documents/validate"):
             self.busy["count"] -= 1
-            payload = json.dumps({"error": {"code": "source_busy", "message": "another instance is working on the source"}}).encode()
-            await send({"type": "http.response.start", "status": 503, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]})
+            payload = json.dumps(
+                {"error": {"code": "source_busy", "message": "another instance is working on the source"}}
+            ).encode()
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 503,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(payload)).encode()),
+                    ],
+                }
+            )
             await send({"type": "http.response.body", "body": payload})
             return
         await self.app(scope, receive, send)
@@ -378,10 +409,14 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         if configured:
             await service.save_config(EXAMPLE.read_text(encoding="utf-8"), "preview")
         # Every dev/demo-*.yaml is seeded under its file name (demo-haus.yaml -> dashboard "demo-haus").
-        seeds = {path.stem: path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "dev").glob("demo-*.yaml"))}
+        seeds = {
+            path.stem: path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "dev").glob("demo-*.yaml"))
+        }
         seeds |= {
-            # The wall example in the new format; its connector is switched to the demo one (text replace, the file stays).
-            "wall": WALL.read_text(encoding="utf-8").replace("connector: ha", "connector: demo")
+            # The wall example in the new format; its connector is switched to the demo one
+            # (text replace, the file stays).
+            "wall": WALL.read_text(encoding="utf-8")
+            .replace("connector: ha", "connector: demo")
             .replace("title: Musterhaus", "title: Musterhaus (Wand)"),
         }
         for name, text in seeds.items():
@@ -392,7 +427,8 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         await host.start()
         await settle_host(host)
         if host.demo is not None:
-            # Values the side cards show (waste collection, a warm node); the demo connector has no such entities of its own.
+            # Values the side cards show (waste collection, a warm node); the demo connector has no
+            # such entities of its own.
             host.demo.change("default", "sensor.waste_next_collection", "Gelber Sack morgen")
             host.demo.change("default", "sensor.node1_cpu_temperature", "71", unit_of_measurement="°C")
         yield
@@ -439,7 +475,10 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         file = git.remote / name
         if not file.is_file():
             raise HTTPException(status_code=404)
-        file.write_text(file.read_text(encoding="utf-8").replace("type: light", "type: no_such_card") + "unknown_top: [\n", encoding="utf-8")
+        file.write_text(
+            file.read_text(encoding="utf-8").replace("type: light", "type: no_such_card") + "unknown_top: [\n",
+            encoding="utf-8",
+        )
         return {"broken": name}
 
     @app.post("/dev/checkout-change/{name}")
