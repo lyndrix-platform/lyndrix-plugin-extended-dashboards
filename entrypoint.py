@@ -18,7 +18,11 @@ Architecture
   app/logic/service.py     — singleton; opens the link only while tablets are on
   app/logic/sources.py     — sources (db/git/path): sync, save, credentials, lease loop
   app/logic/catalog.py     — in-memory view of all validated documents
+  app/logic/access/        — rights per dashboard; runtime permissions and roles
+  app/logic/connectors/    — the host side of the dash:* connector contract
+  app/logic/host/          — wiring: runtime, registration, nav entries, streams
   app/api/router.py        — REST + SSE (both UIs would use only this)
+  app/api/dashboards.py    — the dashboard host's routes (/dashboards/…)
   app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js)
 
 Events emitted (all ``cluster=True``)
@@ -37,6 +41,13 @@ Events used from the core (in process only, never relayed)
 ----------------------------------------------------------
   git:sync / git:commit_push / git:check_write → git:status_update — git sources
 
+Connector contract (in process only, see docs/connector-contract.md)
+--------------------------------------------------------------------
+  dash:discover/want/call/query → connectors; dash:hello/accounts/bye/status/
+  state/call_result/query_result ← connectors. The connector side of these
+  topics is declared too, for the built-in demo connector (setting
+  ``demo_connector``), which runs in this process and uses the bus only.
+
 Cluster
 -------
 ``placement="any"``: every instance serves the tablets the load balancer sends
@@ -53,12 +64,32 @@ from core.api import ModuleManifest, PluginHealthStatus, db_instance
 
 from .app.api import build_plugin_router
 from .app.logic import repository
+from .app.logic.connectors.protocol import (
+    ACCOUNTS,
+    BYE,
+    CALL,
+    CALL_RESULT,
+    DISCOVER,
+    HELLO,
+    HOST_EMITS,
+    HOST_SUBSCRIBES,
+    QUERY,
+    QUERY_RESULT,
+    STATE,
+    STATUS,
+    WANT,
+)
+from .app.logic.host import DashboardHost
 from .app.logic.service import CONFIG_CHANGED_TOPIC, NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC
 from .app.logic.service import dashboards_service as svc
 from .app.logic.sources import CHANGED_TOPIC as DOCUMENTS_CHANGED_TOPIC
 from .app.logic.sources import sources_service
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
+
+# The built-in demo connector speaks the connector side of the contract.
+DEMO_SUBSCRIBES = (DISCOVER, WANT, CALL, QUERY)
+DEMO_EMITS = (HELLO, ACCOUNTS, STATUS, STATE, BYE, CALL_RESULT, QUERY_RESULT)
 
 # ── Manifest ──────────────────────────────────────────────────────────────────
 
@@ -179,6 +210,44 @@ manifest = ModuleManifest(
             ),
         },
         {
+            "key": "demo_connector",
+            "label": "Demo connector",
+            "kind": "bool",
+            "default": "false",
+            "category": "Connectors",
+            "description": (
+                "Start the built-in connector 'demo', which invents states for every entity a dashboard asks it for "
+                "(reference 'demo/light.kitchen'). For previews and tests; it switches nothing real."
+            ),
+        },
+        {
+            "key": "max_streams_per_user",
+            "label": "Live streams per user",
+            "kind": "int",
+            "default": "10",
+            "category": "Limits",
+            "description": "Open dashboard streams one account may hold on one core instance (1-100).",
+        },
+        {
+            "key": "max_streams_total",
+            "label": "Live streams per instance",
+            "kind": "int",
+            "default": "200",
+            "category": "Limits",
+            "description": "Open dashboard streams one core instance accepts in total (1-5000).",
+        },
+        {
+            "key": "actions_per_minute",
+            "label": "Actions per minute and user",
+            "kind": "int",
+            "default": "60",
+            "category": "Limits",
+            "description": (
+                "How many dashboard actions (and, separately, queries) one account may send per minute on one "
+                "instance; short bursts of up to 10 are fine (1-6000)."
+            ),
+        },
+        {
             "key": "notify_token",
             "label": "Notification token",
             "kind": "secret",
@@ -199,6 +268,8 @@ manifest = ModuleManifest(
             CONFIG_CHANGED_TOPIC,
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
+            *HOST_SUBSCRIBES,
+            *DEMO_SUBSCRIBES,
         ],
         "emit": [
             CONFIG_CHANGED_TOPIC,
@@ -208,6 +279,8 @@ manifest = ModuleManifest(
             "git:sync",
             "git:commit_push",
             "git:check_write",
+            *HOST_EMITS,
+            *DEMO_EMITS,
         ],
     },
     custom_permissions=[
@@ -248,6 +321,10 @@ manifest = ModuleManifest(
 )
 
 
+# One per process: connector runtime, rights registration, nav entries, live streams.
+host = DashboardHost(sources_service.catalog, manifest=manifest)
+
+
 # ── Health ────────────────────────────────────────────────────────────────────
 
 
@@ -272,18 +349,24 @@ async def health(ctx) -> PluginHealthStatus:
         "streams": view["streams"],
         **counts,
     }
-    # An instance without tablets holds no connection — "idle" is healthy.
+    # An instance without tablets holds no connection — "idle" is healthy. Nothing
+    # set up yet is "ok" with a note (CONTRACTS §5): degraded means a service that
+    # is set up is failing, otherwise the shell shows red forever.
     status = "ok"
     if view["config_errors"]:
         status, details["reason"] = "degraded", "stored_configuration_invalid"
     elif not view["configured"]:
-        status, details["reason"] = "degraded", "no_configuration"
+        details["reason"], details["note"] = "no_configuration", "not_configured"
     elif not svc.settings.usable:
-        status, details["reason"] = "degraded", "home_assistant_not_configured"
+        details["reason"], details["note"] = "home_assistant_not_configured", "not_configured"
     elif view["ha"]["phase"] == "auth_failed":
         status, details["reason"] = "degraded", "home_assistant_token_rejected"
     elif view["streams"] and view["ha"]["phase"] == "reconnecting":
         status, details["reason"] = "degraded", "home_assistant_unreachable"
+    host_status, host_details = host.health()
+    details["dashboards"] = host_details
+    if host_status != "ok" and status == "ok":
+        status, details["reason"] = "degraded", "connector_account_failing"
     return PluginHealthStatus(status=status, details=details, latency_ms=round((time.perf_counter() - start) * 1000, 1))
 
 
@@ -293,9 +376,12 @@ async def health(ctx) -> PluginHealthStatus:
 def setup(ctx):
     ctx.log.info("Extended Dashboards: setup started")
     svc.set_context(ctx)
-    # public=True: the SSE route authenticates by ticket; every other route
+    host.set_context(ctx)
+    # public=True: the SSE routes authenticate by ticket; every other route
     # carries its own require_permission (see app/api/router.py).
-    ctx.register_routes(build_plugin_router(svc), public=True)
+    ctx.register_routes(build_plugin_router(svc, host), public=True)
+    # Connector runtime, registration of rights and nav entries; never blocks setup.
+    ctx.create_task(host.start(), name="extended_dashboards:host")
 
     # Both events fire before plugin activation on a running system, so start
     # now when possible and keep listening for reconnects / unseals.
@@ -319,6 +405,7 @@ def setup(ctx):
     async def _on_vault_ready(payload):
         await svc.apply_settings()
         await sources_service.apply_settings()
+        await host.apply_settings()
 
     @ctx.subscribe(DOCUMENTS_CHANGED_TOPIC)
     async def _on_documents_changed(payload):
@@ -331,6 +418,7 @@ def setup(ctx):
         if isinstance(payload, dict) and payload.get("plugin_id") == PLUGIN_ID:
             await svc.apply_settings()
             await sources_service.apply_settings()
+            await host.apply_settings()
 
     @ctx.subscribe(CONFIG_CHANGED_TOPIC)
     async def _on_config_changed(payload):
@@ -355,5 +443,6 @@ def setup(ctx):
 
 
 async def teardown(ctx):
+    await host.stop()
     await sources_service.shutdown()
     await svc.shutdown()

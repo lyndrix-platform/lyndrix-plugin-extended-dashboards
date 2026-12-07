@@ -34,9 +34,11 @@ from pydantic import BaseModel, Field
 from ..logic import repository
 from ..logic.actions import ActionDenied
 from ..logic.ha_client import BackendError
+from ..logic.host import DashboardHost
 from ..logic.service import DashboardsService, NotConfigured
 from ..logic.sources import sources_service
 from ..model.config import MAX_YAML_BYTES, ConfigError, parse_config
+from .dashboards import include_dashboard_routes
 from .sources import include_source_routes
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
@@ -91,7 +93,9 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'), ensure_ascii=False)}\n\n"
 
 
-def build_plugin_router(service: DashboardsService) -> APIRouter:
+def build_plugin_router(service: DashboardsService, host: DashboardHost | None = None) -> APIRouter:
+    """The plugin's routes. With ``host`` also the dashboard host's routes
+    (``api/dashboards.py``) and its part of ``/status``."""
     router = APIRouter(tags=["Extended Dashboards"])
 
     def _ensure_ready() -> None:
@@ -105,7 +109,10 @@ def build_plugin_router(service: DashboardsService) -> APIRouter:
 
     @router.get("/status")
     async def status(identity: ApiIdentity = Depends(require_permission(PERM_READ))) -> dict[str, Any]:
-        return {**service.status_view(), **await sources_service.status_extra()}
+        out = {**service.status_view(), **await sources_service.status_extra()}
+        if host is not None:
+            out.update(host.status_view(manage=identity.allows(PERM_MANAGE)))
+        return out
 
     # ── Configuration ────────────────────────────────────────────────────────
 
@@ -531,4 +538,6 @@ def build_plugin_router(service: DashboardsService) -> APIRouter:
         return {"status": "ok"}
 
     include_source_routes(router)  # sources and documents (api/sources.py), all config:manage
+    if host is not None:
+        include_dashboard_routes(router, host, sources_service)  # /dashboards/…, /connectors, /cards, /access
     return router

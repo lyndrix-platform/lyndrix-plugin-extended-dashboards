@@ -1,0 +1,484 @@
+"""The dashboard host over HTTP (H2b): guards, the 401/403/404 matrix, ETags,
+body caps, rate limits, actions, queries, away, connectors, cards, access."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app.api.router as router_module
+import app.api.sources as sources_module
+from app.api.dashboards import MAX_ACTION_BODY, TICKET_ROUTES
+from app.api.router import TICKET_ROUTES as LEGACY_TICKET_ROUTES
+from app.api.router import TOKEN_ROUTES, build_plugin_router
+from app.logic import repository
+from app.logic.catalog import Catalog
+from app.logic.host import DashboardHost
+from app.logic.service import DashboardsService
+from app.logic.sources import SourcesService
+from app.model.card_schema import CardRegistry
+from tests.conftest import HAVE_CORE, FakeCtx
+from tests.host_support import (
+    GHOST,
+    GROUPS,
+    HOUSE,
+    MINE,
+    TECH,
+    USERS,
+    FakeRequest,
+    HostCtx,
+    Reader,
+    checker_for,
+    groups_for,
+    identity,
+    settle_host,
+)
+
+pytestmark = pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
+
+REGISTRY = CardRegistry.builtin()
+MANIFEST = SimpleNamespace(
+    custom_permissions=[{"id": "config:manage"}], roles=[{"id": "admin"}, {"id": "tablet"}, {"id": "viewer"}]
+)
+
+
+def store(name: str, text: str) -> None:
+    repository.upsert_document(
+        "local", f"{name}.yaml", kind="dashboard", content=text, updated_by="t", dashboard_id=name
+    )
+
+
+class Api:
+    def login(self, user: str | None):
+        self.app.state.identity = identity(user) if user else None
+        return self.client
+
+    def run(self, fn, *args):
+        return self.client.portal.call(fn, *args)
+
+
+@pytest.fixture()
+def api(db, tmp_path, monkeypatch):
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path / "storage"))
+    for name, text in (("house", HOUSE), ("tech", TECH), ("mine", MINE), ("ghost", GHOST)):
+        store(name, text)
+    from app.testing.bus import MemoryBus
+
+    bus = MemoryBus()
+    ctx = HostCtx(bus, {"demo_connector": "true"})
+    sources = SourcesService(Catalog(REGISTRY))
+    sources.set_context(ctx)
+    monkeypatch.setattr(router_module, "sources_service", sources)
+    monkeypatch.setattr(sources_module, "sources_service", sources)
+    host = DashboardHost(sources.catalog, manifest=MANIFEST, recheck_seconds=3600)
+    host.set_context(ctx)
+    users = {user: set(perms) for user, perms in USERS.items()}
+    host.user_checker = checker_for(users)
+    host.group_loader = groups_for(GROUPS)
+    service = DashboardsService()
+    service.set_context(FakeCtx({"demo_mode": True}))
+    app = FastAPI()
+    app.include_router(build_plugin_router(service, host))
+    a = Api()
+    a.app, a.host, a.bus, a.ctx, a.sources, a.users = app, host, bus, ctx, sources, users
+    with TestClient(app) as client:
+        a.client = client
+        client.portal.call(sources.start, "test")
+        client.portal.call(host.start)
+        client.portal.call(settle_host, host)
+        yield a
+        client.portal.call(host.stop)
+    assert bus.errors == []
+
+
+def error_of(response):
+    body = response.json() if hasattr(response, "json") else json.loads(response.body)
+    assert set(body) == {"error"} and {"code", "message"} <= set(body["error"])
+    return body["error"]
+
+
+def stream_route(api):
+    return next(r for r in api.app.routes if getattr(r, "path", "") == "/dashboards/{dashboard_id}/stream")
+
+
+def ticket(api, user, dashboard="house", view=None):
+    params = {"view": view} if view else {}
+    response = api.login(user).post(f"/dashboards/{dashboard}/stream/ticket", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()["ticket"]
+
+
+async def connect(api, ticket_value, dashboard="house", request=None):
+    response = await stream_route(api).endpoint(
+        dashboard_id=dashboard, request=request or FakeRequest(), ticket=ticket_value, view=None
+    )
+    reader = Reader(response)
+    assert await reader.next() == ("retry", None)
+    return reader
+
+
+def warm_up(api, user="controller"):
+    """Open a stream so the demo connector connects the account, then close it.
+    The demo keeps the account connected for a minute after the last want."""
+
+    async def run():
+        reader = await connect(api, value)
+        await reader.until("snapshot")
+        await asyncio.sleep(0.25)
+        await reader.close()
+
+    value = ticket(api, user)
+    api.run(run)
+
+
+# ── Guards ───────────────────────────────────────────────────────────────────
+
+
+def test_every_new_route_declares_a_permission_except_the_ticket_stream(api):
+    unguarded = []
+    for route in api.app.routes:
+        dependant = getattr(route, "dependant", None)
+        if dependant is None or route.path in TICKET_ROUTES | LEGACY_TICKET_ROUTES | TOKEN_ROUTES:
+            continue
+        if not [d.call for d in dependant.dependencies if hasattr(d.call, "__lyndrix_permission__")]:
+            unguarded.append(route.path)
+    assert unguarded == []
+    paths = {r.path for r in api.app.routes}
+    assert TICKET_ROUTES <= paths and "/dashboards/{dashboard_id}/action" in paths
+
+
+NEW_ROUTES = [
+    ("get", "/dashboards"),
+    ("get", "/dashboards/house"),
+    ("post", "/dashboards/house/stream/ticket"),
+    ("post", "/dashboards/house/action"),
+    ("post", "/dashboards/house/query"),
+    ("post", "/dashboards/house/away"),
+    ("get", "/connectors"),
+    ("get", "/cards"),
+    ("get", "/access"),
+    ("put", "/access"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), NEW_ROUTES)
+def test_anonymous_401_and_no_entry_ticket_403(api, method, path):
+    assert getattr(api.login(None), method)(path).status_code == 401
+    assert getattr(api.login("stranger"), method)(path).status_code == 403
+
+
+def test_access_routes_need_manage(api):
+    for user in ("viewer", "controller"):
+        client = api.login(user)
+        assert client.get("/access").status_code == 403
+        assert client.put("/access", json={"text": "permissions: []\n"}).status_code == 403
+
+
+# ── Listing and documents ────────────────────────────────────────────────────
+
+
+def test_list_per_user(api):
+    def ids(user):
+        return {d["id"]: d for d in api.login(user).get("/dashboards").json()["dashboards"]}
+
+    viewer, controller, manager = ids("viewer"), ids("controller"), ids("manager")
+    assert set(viewer) == {"house", "tech", "mine", "ghost"}
+    assert set(controller) == {"house", "mine", "ghost"}
+    assert set(manager) == {"house", "tech", "mine", "ghost"}
+    assert [v["id"] for v in viewer["house"]["views"]] == ["main"]
+    assert [v["id"] for v in manager["house"]["views"]] == ["main", "admin"]
+    assert viewer["house"]["can_control"] is False and controller["house"]["can_control"] is True
+    assert viewer["house"]["url"] == "/apps/lyndrix-plugin-extended_dashboards/dashboards?dashboard=house"
+
+
+def test_unknown_and_invisible_look_the_same(api):
+    client = api.login("controller")
+    hidden, unknown = client.get("/dashboards/tech"), client.get("/dashboards/nope")
+    assert hidden.status_code == unknown.status_code == 404
+    assert (
+        hidden.json() == unknown.json() == {"error": {"code": "dashboard_not_found", "message": "dashboard not found"}}
+    )
+    for path in ("/stream/ticket", "/action", "/query", "/away"):
+        a = client.post(f"/dashboards/tech{path}", json={"entity": "demo/sensor.cpu", "action": "x"})
+        b = client.post(f"/dashboards/nope{path}", json={"entity": "demo/sensor.cpu", "action": "x"})
+        assert (a.status_code, a.json()) == (b.status_code, b.json()), path
+
+
+def test_document_per_user_with_etag(api):
+    client = api.login("viewer")
+    response = client.get("/dashboards/house")
+    assert response.status_code == 200
+    body = response.json()
+    assert [v["id"] for v in body["dashboard"]["views"]] == ["main"]
+    assert body["views"] == ["main"] and body["can_control"] == {"main": False}
+    assert body["feature_control"] is False and body["manage"] is False
+    assert body["card_types"] == ["light", "sensor", "vacuum"]
+    assert body["connectors"] == [{"connector": "demo", "access": "ok", "phase": "idle", "account_kind": "shared"}]
+    text = response.text
+    assert "server_room" not in text and "secret_temp" not in text and "dash.house.admin" not in text
+    tag = response.headers["etag"]
+    assert tag.startswith(f'"{body["etag"]}-')
+    again = client.get("/dashboards/house", headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.headers["etag"] == tag
+    assert client.get("/dashboards/house", headers={"If-None-Match": '"other"'}).status_code == 200
+    manager = api.login("manager").get("/dashboards/house")
+    assert manager.headers["etag"] != tag and manager.json()["views"] == ["main", "admin"]
+    assert manager.json()["manage"] is True and manager.json()["can_control"] == {"main": True, "admin": True}
+
+
+def test_cards_and_connectors(api):
+    client = api.login("viewer")
+    cards = client.get("/cards").json()
+    light = next(c for c in cards["cards"] if c["type"] == "light")
+    assert "brightness" in light["attributes"] and light["schema"]["required"] == ["entity"]
+    assert {f["type"] for f in cards["features"]} >= {"away", "guests"}
+    connectors = client.get("/connectors").json()["connectors"]
+    demo = next(c for c in connectors if c["connector"] == "demo")
+    # The implicit account of a connector without account_schema: label and scope only, never an id.
+    assert demo["account"] == {"label": "default", "scope": "shared"} and demo["access"]["access"] == "ok"
+    assert "accounts" not in demo and "id" not in demo["account"]
+
+
+# ── Actions ──────────────────────────────────────────────────────────────────
+
+
+def act(api, user, entity, action, dashboard="house", **extra):
+    body = {"entity": entity, "action": action, **extra}
+    return api.login(user).post(f"/dashboards/{dashboard}/action", json=body)
+
+
+def test_action_happy_path_after_a_stream_connected_the_account(api):
+    assert error_of(act(api, "controller", "demo/light.kitchen", "turn_on"))["code"] == "not_connected"
+    warm_up(api)
+    assert act(api, "controller", "demo/light.kitchen", "turn_on", data={"brightness_pct": 40}).json() == {"ok": True}
+    calls = api.bus.topics("dash:call")
+    assert calls[-1]["entity_id"] == "light.kitchen" and calls[-1]["user"] == "controller"
+    assert calls[-1]["data"] == {"brightness_pct": 40} and calls[-1]["account"] == "default"
+
+
+@pytest.mark.parametrize(
+    ("user", "entity", "action", "extra", "status", "code"),
+    [
+        # access library
+        ("viewer", "demo/light.kitchen", "turn_on", {}, 403, "control_forbidden"),
+        ("controller", "demo/sensor.power", "turn_on", {}, 403, "not_controllable"),
+        ("controller", "demo/light.hall", "turn_off", {}, 403, "not_controllable"),  # feature entity
+        ("controller", "demo/light.porch", "turn_on", {}, 403, "readonly"),
+        ("controller", "demo/vacuum.robo", "pause", {}, 403, "action_not_allowed"),
+        ("controller", "demo/light.server_room", "turn_on", {}, 404, "entity_not_found"),  # hidden view
+        ("controller", "demo/light.nowhere", "turn_on", {}, 404, "entity_not_found"),
+        ("controller", "light.kitchen", "turn_on", {}, 404, "entity_not_found"),  # unqualified
+        # connector runtime
+        ("controller", "demo/light.garage", "turn_on", {}, 409, "confirmation_required"),
+        ("controller", "demo/light.kitchen", "explode", {}, 403, "action_not_declared"),
+        ("controller", "demo/light.kitchen", "turn_on", {"data": {"brightness_pct": 500}}, 422, "bad_parameter"),
+        ("controller", "demo/light.kitchen", "turn_on", {"data": {"nope": 1}}, 422, "bad_parameter"),
+    ],
+)
+def test_action_rejections(api, user, entity, action, extra, status, code):
+    warm_up(api)
+    response = act(api, user, entity, action, **extra)
+    assert (response.status_code, error_of(response)["code"]) == (status, code)
+
+
+def test_action_other_runtime_codes(api):
+    # The dashboard demands a personal account; the demo has none.
+    response = act(api, "controller", "demo/light.desk", "turn_on", dashboard="mine")
+    assert (response.status_code, error_of(response)["code"]) == (403, "no_access")
+    response = act(api, "controller", "ha/light.attic", "turn_on", dashboard="ghost")
+    assert (response.status_code, error_of(response)["code"]) == (503, "connector_unavailable")
+    warm_up(api)
+    ok = act(api, "controller", "demo/light.garage", "turn_on", confirmed=True)
+    assert ok.status_code == 200
+    # Not wanted by any open stream: the connector itself refuses (it only
+    # serves what it was asked for), and the host reports that as such.
+    refused = act(api, "manager", "demo/light.server_room", "turn_on")
+    assert (refused.status_code, error_of(refused)["code"], error_of(refused)["detail"]) == (
+        502,
+        "rejected",
+        "unknown_entity",
+    )
+    # With the admin view open it works; config:manage never switches, api:write does.
+    reader = api.run(connect, api, ticket(api, "manager", view="admin"))
+    api.run(reader.until, "snapshot")
+    api.run(asyncio.sleep, 0.2)
+    assert act(api, "manager", "demo/light.server_room", "turn_on").status_code == 200
+    api.run(reader.close)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"entity": "demo/light.kitchen"},
+        {"entity": 5, "action": "turn_on"},
+        {"entity": "demo/light.kitchen", "action": ""},
+        {"entity": "demo/light.kitchen", "action": "turn_on", "data": [1]},
+        {"entity": "demo/light.kitchen", "action": "turn_on", "confirmed": "yes"},
+        {"entity": "demo/light.kitchen", "action": "turn_on", "extra": 1},
+        {"entity": "x" * 400, "action": "turn_on"},
+    ],
+)
+def test_action_bad_bodies_are_400(api, body):
+    response = api.login("controller").post("/dashboards/house/action", json=body)
+    assert (response.status_code, error_of(response)["code"]) == (400, "invalid_body")
+
+
+def test_body_caps_and_garbage(api):
+    client = api.login("controller")
+    big = client.post(
+        "/dashboards/house/action",
+        content=b'{"entity": "' + b"x" * MAX_ACTION_BODY + b'"}',
+        headers={"content-type": "application/json"},
+    )
+    assert (big.status_code, error_of(big)["code"]) == (413, "too_large")
+    garbage = client.post("/dashboards/house/action", content=b"{nope", headers={"content-type": "application/json"})
+    assert (garbage.status_code, error_of(garbage)["code"]) == (400, "invalid_body")
+    listed = client.post("/dashboards/house/query", json=[1, 2])
+    assert (listed.status_code, error_of(listed)["code"]) == (400, "invalid_body")
+
+
+def test_rate_limit_per_user(api):
+    api.host.limiter.configure(per_minute=1, burst=2)
+    codes = [act(api, "controller", "demo/sensor.power", "x").status_code for _ in range(3)]
+    assert codes == [403, 403, 429]
+    assert error_of(act(api, "controller", "demo/sensor.power", "x"))["code"] == "rate_limited"
+    assert act(api, "viewer", "demo/sensor.power", "x").status_code == 403, "another user has its own bucket"
+
+
+# ── Queries ──────────────────────────────────────────────────────────────────
+
+
+def query(api, user, kind, params, dashboard="house", **extra):
+    return api.login(user).post(f"/dashboards/{dashboard}/query", json={"kind": kind, "params": params, **extra})
+
+
+def test_queries(api):
+    warm_up(api)
+    history = query(api, "viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 3600})
+    assert history.status_code == 200 and len(history.json()["result"]) == 4
+    assert set(history.json()["result"][0]) <= {"s", "lc", "lu", "a", "registry_id"}
+    plain = query(api, "viewer", "history", {"entity_id": "sensor.power", "from": 0, "to": 3600})
+    assert plain.status_code == 200, "a plain id takes the dashboard's default connector"
+    image = query(api, "viewer", "image", {"entity_id": "demo/image.guest_wifi"})
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    assert image.headers["x-content-type-options"] == "nosniff" and image.content.startswith(b"\x89PNG")
+    assert "sandbox" in image.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize(
+    ("user", "kind", "params", "extra", "status", "code"),
+    [
+        ("viewer", "history", {"entity_id": "demo/light.server_room", "from": 0, "to": 1}, {}, 404, "entity_not_found"),
+        ("viewer", "registries", {}, {"connector": "demo"}, 403, "manage_required"),
+        ("controller", "registries", {}, {}, 403, "manage_required"),
+        ("viewer", "shell", {}, {}, 422, "bad_query"),
+        ("viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 10**9}, {}, 422, "bad_parameter"),
+        ("viewer", "image", {"entity_id": "demo/sensor.power"}, {}, 422, "bad_parameter"),
+        ("viewer", "history", {"entity_id": "demo/sensor.power"}, {}, 422, "bad_parameter"),
+        ("viewer", "history", {}, {}, 422, "bad_parameter"),
+        (
+            "viewer",
+            "history",
+            {"entity_id": "sensor.power", "from": 0, "to": 1},
+            {"connector": "ha"},
+            404,
+            "entity_not_found",
+        ),
+        ("viewer", "history", "x", {}, 400, "invalid_body"),
+        ("viewer", "history", {}, {"connector": "Bad Name"}, 400, "invalid_body"),
+    ],
+)
+def test_query_rejections(api, user, kind, params, extra, status, code):
+    response = query(api, user, kind, params, **extra)
+    assert (response.status_code, error_of(response)["code"]) == (status, code), response.text
+
+
+def test_registries_only_for_editors(api):
+    warm_up(api)
+    response = query(api, "manager", "registries", {})
+    assert response.status_code == 200 and response.json()["result"]["areas"]
+
+
+def test_query_history_is_filtered(api, monkeypatch):
+    warm_up(api)
+    leaky = [{"s": "1", "lc": 1, "a": {"access_token": "t0k", "friendly_name": "Power", "x": 1}, "secret": "y"}]
+
+    async def fake_query(scope, connector, kind, params):
+        return leaky
+
+    monkeypatch.setattr(api.host.runtime, "query", fake_query)
+    result = query(api, "viewer", "history", {"entity_id": "demo/sensor.power", "from": 0, "to": 5}).json()
+    assert result["result"] == [{"s": "1", "lc": 1, "a": {"friendly_name": "Power"}}]
+
+
+# ── Away ─────────────────────────────────────────────────────────────────────
+
+
+def test_away_runs_only_the_configured_steps(api):
+    assert error_of(api.login("viewer").post("/dashboards/house/away"))["code"] == "feature_control_forbidden"
+    assert error_of(api.login("controller").post("/dashboards/house/away", json={"entity": "x"}))["code"] == (
+        "invalid_body"
+    )
+    assert error_of(api.login("controller").post("/dashboards/tech/away"))["code"] == "dashboard_not_found"
+    warm_up(api)
+    before = len(api.bus.topics("dash:call"))
+    response = api.login("controller").post("/dashboards/house/away")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True
+    assert [(s["entity"], s["action"], s["ok"]) for s in body["steps"]] == [
+        ("demo/switch.coffee", "turn_off", True),
+        ("demo/light.hall", "turn_off", True),
+    ]
+    assert body["steps"][0]["name"] == "Kaffee"
+    calls = api.bus.topics("dash:call")[before:]
+    assert [(c["entity_id"], c["action"], c["data"]) for c in calls] == [
+        ("switch.coffee", "turn_off", {}),
+        ("light.hall", "turn_off", {}),
+    ]
+
+
+def test_away_without_the_feature_is_404(api):
+    response = api.login("controller").post("/dashboards/ghost/away")
+    assert (response.status_code, error_of(response)["code"]) == (404, "feature_not_configured")
+
+
+# ── Status and access ────────────────────────────────────────────────────────
+
+
+def test_status_adds_the_host_without_changing_existing_fields(api):
+    viewer = api.login("viewer").get("/status").json()
+    assert {"configured", "ha", "catalog_version", "problems"} <= set(viewer)
+    host = viewer["dashboards_host"]
+    assert host["running"] is True and host["demo_connector"] is True
+    assert [c["connector"] for c in host["connectors"]] == ["demo"]
+    assert host["registration"]["status"] == "registered" and "problem_list" not in host["registration"]
+    manager = api.login("manager").get("/status").json()["dashboards_host"]["registration"]
+    assert any(p["code"] == "permission_auto_declared" for p in manager["problem_list"])
+
+
+def test_access_document_round_trip(api):
+    client = api.login("manager")
+    empty = client.get("/access").json()
+    assert (empty["source"], empty["path"], empty["revision"], empty["content"]) == ("local", "access.yaml", 0, "")
+    assert empty["registration"]["supported"] is True
+    text = (
+        "permissions:\n  - {id: dash.house.admin, label: Haus Admin}\nroles:\n  - id: house-admin\n"
+        "    label: Haus Admin\n    permissions: [dash.house.admin]\n"
+    )
+    saved = client.put("/access", json={"text": text})
+    assert saved.status_code == 200, saved.text
+    assert client.put("/access", json={"text": text}).status_code == 409, "a stale (missing) revision is a conflict"
+    bad = client.put("/access", json={"text": "permissions: 5\n", "expected_revision": 1})
+    assert (bad.status_code, error_of(bad)["code"]) == (422, "invalid_document")
+    assert error_of(client.put("/access", json={"text": text, "x": 1}))["code"] == "invalid_body"
+    api.run(settle_host, api.host)
+    after = client.get("/access").json()
+    assert after["revision"] == 1 and after["content"] == text
+    roles = api.ctx.calls("roles")[-1]
+    assert [r["id"] for r in roles] == ["house-admin"]

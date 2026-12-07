@@ -204,7 +204,9 @@ def test_health_states(entrypoint, example_yaml, monkeypatch):
 
     before_db, unconfigured, no_ha, ready = asyncio.run(scenario())
     assert (before_db.status, before_db.details["reason"]) == ("error", "tables_not_initialized")
-    assert (unconfigured.status, unconfigured.details["reason"]) == ("degraded", "no_configuration")
-    assert (no_ha.status, no_ha.details["reason"]) == ("degraded", "home_assistant_not_configured")
+    # Nothing set up yet is healthy with a note (CONTRACTS §5), not degraded.
+    assert (unconfigured.status, unconfigured.details["reason"]) == ("ok", "no_configuration")
+    assert (no_ha.status, no_ha.details["reason"]) == ("ok", "home_assistant_not_configured")
+    assert unconfigured.details["note"] == no_ha.details["note"] == "not_configured"
     # No tablet connected → no link → still healthy.
     assert ready.status == "ok" and ready.details["ha"] == "idle"
