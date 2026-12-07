@@ -22,6 +22,7 @@ import { resetOverlays } from '../uiState'
 import { Overlays } from '../ui/Overlays'
 import { useDashboardDoc } from '../useDashboard'
 import type { CardConfig, DashboardResponse, ViewDoc } from '../types'
+import { FullTools, LinkBadge } from './FullTools'
 import { useStyle } from './useStyle'
 
 const OVERVIEW = '?overview=1'
@@ -104,18 +105,6 @@ function ViewTabs({ views, current, onPick }: { views: { id: string; title: stri
   )
 }
 
-function LinkBadge() {
-  const { t } = useTranslation('extended_dashboards')
-  const link = useLink()
-  if (link.phase === 'open' || link.phase === 'unavailable') return null
-  return (
-    <span className="ed-badge" role="status">
-      <Icon name={link.phase === 'connecting' ? 'progress' : 'wifi_off'} size={14} className={link.phase === 'connecting' ? 'ed-spin' : undefined} />
-      {t(link.phase === 'connecting' ? 'dash.link.connecting' : 'dash.link.retrying')}
-    </span>
-  )
-}
-
 export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam: string | null; kiosk: boolean }) {
   useStyle()
   const { t } = useTranslation('extended_dashboards')
@@ -182,6 +171,10 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   const shownCards = view ? arrange(view.header).length + arrange(view.cards).length + arrange(view.side).length : 0
   const views = data?.dashboard.views ?? []
 
+  // In fullscreen the stage carries its tools in its own header strip; the dock is for the other cases.
+  const stageShown = Boolean(data && view && shownCards > 0 && skin === 'stage')
+  const stageTools = full && view ? <FullTools views={views} current={view.id} onPick={setView} kiosk={kiosk} onLeave={() => setFull(false)} /> : undefined
+
   let content: React.ReactNode
   if (state.phase === 'loading') {
     content = <Skeleton />
@@ -210,7 +203,7 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
         {shownCards === 0 ? (
           <StateBlock icon="dashboard" title={t('dash.page.empty_title')} body={t('dash.page.empty_body')} />
         ) : data.dashboard.layout.type === 'stage' ? (
-          <StageLayout key={view.id} view={view} layout={data.dashboard.layout} full={full} />
+          <StageLayout key={view.id} view={view} layout={data.dashboard.layout} full={full} tools={stageTools} />
         ) : (
           <GridLayout key={view.id} view={view} />
         )}
@@ -258,7 +251,7 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
       <div className="ed-panel" id="ed-panel" role={views.length > 1 ? 'tabpanel' : undefined} aria-labelledby={views.length > 1 && view ? `ed-tab-${view.id}` : undefined}>
         {content}
       </div>
-      {full && (
+      {full && !stageShown && (
         <div className="ed-dock" data-ed-page>
           <LinkBadge />
           {link.phase === 'unavailable' && <span className="ed-badge"><Icon name="cloud_off" size={14} />{t('dash.link.static')}</span>}

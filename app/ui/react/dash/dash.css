@@ -253,7 +253,7 @@ to {
   color: var(--ed-muted);
 }
 
-/* The way back in fullscreen: views and the exit, quiet, at the bottom centre. */
+/* The way back in fullscreen for the grid layout and the page states: views and the exit, quiet, at the bottom centre. */
 .ed-root .ed-dock {
   position: absolute;
   left: 50%;
@@ -288,6 +288,62 @@ to {
   white-space: nowrap;
 }
 .ed-root .ed-dock__btn[aria-pressed='true'] {
+  background: var(--ed-acc);
+  color: var(--ed-on-acc);
+}
+
+/* Fullscreen tools of the stage: the right end of the header strip. */
+.ed-root .ed-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.ed-root .ed-strip:has(.ed-header__rest .ed-card--mode-select) .ed-tools,
+.ed-root .ed-strip:has(.ed-header__rest .ed-card--people) .ed-tools {
+  margin-left: 0;
+}
+.ed-root .ed-strip__title {
+  min-width: 0;
+  font-size: 1.5em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ed-root .ed-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 0;
+}
+.ed-root .ed-toolbar h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.15em;
+  font-weight: 600;
+}
+.ed-root .ed-tools__views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 9999px;
+  background: var(--ed-card-bg);
+}
+.ed-root .ed-tools__btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  color: var(--ed-muted);
+  white-space: nowrap;
+}
+.ed-root .ed-tools__btn--icon {
+  padding: 0;
+}
+.ed-root .ed-tools__btn[aria-pressed='true'] {
   background: var(--ed-acc);
   color: var(--ed-on-acc);
 }
