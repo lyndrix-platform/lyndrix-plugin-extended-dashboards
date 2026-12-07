@@ -6,6 +6,10 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Dokument-API für den Editor (`docs/quellen.md`): `writable` bleibt `null`, solange der Schreibzugriff nie geprüft
+  wurde; `rejected_content` / `rejected_hash` liefern den Text einer nie gültigen `git`-/`path`-Datei (nur bei
+  passendem Hash); `error.current` bei jedem Konflikt geprüft; `level` auf jeder Meldung und Warnungen
+  (`permission_undeclared`) bei `POST /documents/validate` und als `warnings` nach dem Speichern.
 - Sperre über alle Core-Instanzen für die Arbeit an einer Quelle (`edash_src:<name>` in der gemeinsamen
   Datenbank). Der Git-Checkout liegt im gemeinsamen Speicher; zwei Instanzen, die gleichzeitig abriefen oder
   speicherten, scheiterten an `index.lock` oder schoben aneinander vorbei. Hält die andere Instanz die Quelle
