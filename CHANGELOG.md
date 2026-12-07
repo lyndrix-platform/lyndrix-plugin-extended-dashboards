@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 ## [Unreleased]
 
 ### Hinzugefügt
+- Karte `entities`: Feld `entities[].device_class` (nur Anzeige) – ersetzt die Geräteklasse der Entity, etwa
+  `problem` oder `connectivity` für einen Binärsensor ohne Klasse.
 - Dokument-API für den Editor (`docs/quellen.md`): `writable` bleibt `null`, solange der Schreibzugriff nie geprüft
   wurde; `rejected_content` / `rejected_hash` liefern den Text einer nie gültigen `git`-/`path`-Datei (nur bei
   passendem Hash); `error.current` bei jedem Konflikt geprüft; `level` auf jeder Meldung und Warnungen
