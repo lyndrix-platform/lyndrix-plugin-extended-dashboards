@@ -102,7 +102,8 @@ Cards without a data route: `useCardData` reports `available: false` on 404/405.
 openSheet(<Sheet title="…" icon="…">…</Sheet>)
 ```
 
-One sheet at a time, closed on view change and unmount. Scrim, title row with
+One sheet at a time, closed on view change and unmount, and when the dashboard document is reloaded (the page
+replaces the session; `uiState.ts` closes sheets and cancels an open confirm question then). Scrim, title row with
 icon, close button, Escape (topmost layer only), focus moves in and returns,
 `role="dialog" aria-modal`, the page behind is `inert`, the body scrolls. It
 renders inside the layout's own coordinate space (scaled with the stage in the

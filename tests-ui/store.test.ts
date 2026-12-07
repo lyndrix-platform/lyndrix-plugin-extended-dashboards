@@ -104,3 +104,24 @@ test('server clock skew corrects serverNow', () => {
   assert.ok(diff > 99_000 && diff < 101_000, String(diff))
   setServerNow(Date.now() / 1000)
 })
+
+// ─── Open dialogs do not outlive a reloaded dashboard document ─────────────────
+
+test('a replaced session (document reload) closes the sheet and cancels an open confirm question', async () => {
+  const { setSession } = await import('../app/ui/react/dash/session')
+  const ui = await import('../app/ui/react/dash/uiState')
+  setSession({ dashboardId: 'd', view: 'v', rules: new Map() })
+  ui.openSheet('x')
+  const answer = ui.askConfirm('Lamp')
+  assert.equal(ui.currentSheet() !== null, true)
+  setSession({ dashboardId: 'd', view: 'v', rules: new Map() })
+  assert.equal(ui.currentSheet(), null)
+  assert.equal(await answer, false)
+  // the first session of a page (null before) closes nothing
+  setSession(null)
+  ui.openSheet('y')
+  setSession({ dashboardId: 'd', view: 'v', rules: new Map() })
+  assert.notEqual(ui.currentSheet(), null)
+  ui.closeSheet()
+  setSession(null)
+})
