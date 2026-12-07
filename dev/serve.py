@@ -70,6 +70,69 @@ EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
 SHELL_CSS = REPO_ROOT / "dev" / "shell.css"
 WALL = REPO_ROOT / "examples" / "dashboard.wall.yaml"
 
+def _richer_queries() -> None:
+    """Calendar and to-do answers with enough content to look at the side cards.
+
+    The built-in demo connector answers one event and two items; the preview
+    wants several days and two lists of different length. Preview only: the
+    connector in ``app/`` stays as it is.
+    """
+    import time
+    from datetime import datetime, timedelta
+
+    from app.logic.connectors.demo import DemoConnector
+
+    original = DemoConnector._on_query
+
+    def events() -> list[dict]:
+        now = time.time()
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        at = lambda days, hour, minute=0: int((today + timedelta(days=days, hours=hour, minutes=minute)).timestamp())  # noqa: E731
+        day = lambda days: (today + timedelta(days=days)).strftime("%Y-%m-%d")  # noqa: E731
+        return [
+            {"summary": "Beispieltermin", "start": int(now) + 3600, "end": int(now) + 7200, "all_day": False},
+            {"summary": "Abendessen mit Familie Beispiel", "start": int(now) + 4 * 3600, "end": int(now) + 6 * 3600, "all_day": False},
+            {"summary": "Mülltonne rausstellen", "start": day(1), "end": day(2), "all_day": True},
+            {"summary": "Elternabend", "start": at(1, 19, 30), "end": at(1, 21), "all_day": False},
+            {"summary": "Zahnarzt", "start": at(3, 8, 15), "end": at(3, 9), "all_day": False},
+            {"summary": "Besuch bei den Großeltern", "start": at(5, 14), "end": at(5, 18), "all_day": False},
+            {"summary": "Beispieltermin", "start": int(now) + 3600, "end": int(now) + 7200, "all_day": False},
+        ]
+
+    todo = {
+        "todo.family": [("Beispielaufgabe eins", None), ("Geschenk besorgen", "2026-12-20"), ("Heizung entlüften", None)],
+        "todo.shopping": [(name, None) for name in ("Milch", "Brot", "Äpfel", "Haferflocken", "Kaffee", "Spülmittel", "Butter", "Eier")],
+    }
+
+    def patched(self, payload):  # noqa: ANN001
+        kind = payload.get("kind") if isinstance(payload, dict) else None
+        params = payload.get("params") if isinstance(payload, dict) else None
+        reply = self._reply
+        if kind in ("calendar", "todo") and isinstance(params, dict):
+
+            def richer(topic, request_id, result=None, error=None):  # noqa: ANN001
+                if error is None and kind == "calendar":
+                    result = events()
+                elif error is None and kind == "todo":
+                    items = todo.get(str(params.get("entity_id")), [])
+                    result = [
+                        {"summary": s, "uid": f"demo-{i}", "status": "needs_action", **({"due": d} if d else {})}
+                        for i, (s, d) in enumerate(items)
+                    ]
+                reply(topic, request_id, result, error)
+
+            self._reply = richer  # type: ignore[method-assign]
+            try:
+                return original(self, payload)
+            finally:
+                del self._reply
+        return original(self, payload)
+
+    DemoConnector._on_query = patched  # type: ignore[method-assign]
+
+
+_richer_queries()
+
 PAGE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -206,6 +269,10 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         await sources.start("preview")
         await host.start()
         await settle_host(host)
+        if host.demo is not None:
+            # Values the side cards show (waste collection, a warm node); the demo connector has no such entities of its own.
+            host.demo.change("default", "sensor.waste_next_collection", "Gelber Sack morgen")
+            host.demo.change("default", "sensor.node1_cpu_temperature", "71", unit_of_measurement="°C")
         yield
         await host.stop()
         await sources.shutdown()
