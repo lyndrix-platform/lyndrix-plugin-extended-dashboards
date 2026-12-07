@@ -66,6 +66,8 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
   `degraded`; der Zustand der Konnektoren steht unter `details.dashboards`.
 
 ### Behoben
+- Ein während des Sendens abgebrochener Aufruf (etwa ein zu großer Körper) hinterließ gelegentlich einen
+  Traceback im Log; er endet jetzt als gewöhnliche Ablehnung.
 - Demo-Konnektor antwortete nach Deaktivieren und Aktivieren des Plugins nicht mehr (Aufrufe liefen in `504 timeout`):
   Der Host baut ihn nach einem Neustart des Plugins neu auf.
 - Eine `access.yaml` mit falschem Typ (z. B. `permissions: 5`) führte beim Prüfen zu einem Absturz statt zu einer

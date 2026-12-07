@@ -22,6 +22,7 @@ from typing import Any
 from core.api import ApiIdentity, require_permission
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from starlette.requests import ClientDisconnect
 
 from ..logic import repository
 from ..logic.sources import KEEP, SaveResult, SourceError, SourcesService, sources_service
@@ -62,11 +63,15 @@ async def _read_body(request: Request, cap: int, *, empty_ok: bool = False) -> d
         raise _Reply(413, "too_large", f"the request body may be at most {cap // 1024} KiB")
     chunks: list[bytes] = []
     size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > cap:
-            raise _Reply(413, "too_large", f"the request body may be at most {cap // 1024} KiB")
-        chunks.append(chunk)
+    try:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > cap:
+                raise _Reply(413, "too_large", f"the request body may be at most {cap // 1024} KiB")
+            chunks.append(chunk)
+    except ClientDisconnect:
+        # The caller went away mid-upload; nobody reads the answer, and it is not worth a traceback in the log.
+        raise _Reply(400, "invalid_body", "the client closed the connection before the body was complete") from None
     try:
         data = json.loads(b"".join(chunks) or (b"{}" if empty_ok else b"null"))
     except ValueError:

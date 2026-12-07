@@ -388,3 +388,28 @@ def test_read_only_source_is_403_read_only(api):
     response = client.put("/documents/g/tech.yaml", json={"text": dashboard(title="x"), "expected_revision": 1})
     assert response.status_code == 403 and error_of(response)["code"] == "read_only"
     assert "jdoe" not in response.text
+
+
+def test_an_aborted_upload_is_a_quiet_400_not_a_traceback():
+    """The caller closes the connection mid-body: the route must end with an
+    ordinary refusal instead of an unhandled ClientDisconnect in the log."""
+    import asyncio
+
+    from starlette.requests import ClientDisconnect
+
+    from app.api import sources as api_sources
+
+    class Aborted:
+        def __init__(self):
+            self.headers: dict[str, str] = {}
+
+        async def stream(self):
+            yield b'{"te'
+            raise ClientDisconnect()
+
+    try:
+        asyncio.run(api_sources._read_body(Aborted(), 1024))
+    except api_sources._Reply as reply:
+        assert (reply.status, reply.code) == (400, "invalid_body")
+    else:
+        raise AssertionError("expected a refusal")
