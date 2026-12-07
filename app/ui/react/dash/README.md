@@ -81,8 +81,9 @@ useLink(); useConnectors()
 useTimers(); useNotices()                  // pushed by the view's stream (events `timers`, `notices`)
 createTimer(label, seconds, room?); deleteTimer(id); dismissNotice(id); serverNow(): number
 useCardData(cardId, refreshMs = 60000): { data, fetchedAt, loading, available, error, reload }
-call(entity, action, data?): Promise<boolean>     // always sent, also without an open stream; a second call for an
-                                                  // entity with an open request is dropped; handles confirmation,
+call(entity, action, data?): Promise<boolean>     // always sent, also without an open stream; one request per entity:
+                                                  // a later call waits, the latest wins (replaced ones resolve false);
+                                                  // STOP_LIKE actions go out at once; handles confirmation,
                                                   // toasts every error
 canDo(entity, action): boolean                    // offer this control? (schema, read-only, allowed actions)
 query(kind, params)                               // `image` returns a Blob

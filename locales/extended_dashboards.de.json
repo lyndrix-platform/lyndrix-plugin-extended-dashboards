@@ -548,6 +548,7 @@
       "unauthorized": "Du bist nicht mehr angemeldet.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "not_found": "Nicht gefunden.",
+      "busy": "Läuft noch. Warte einen Moment und tippe dann noch einmal.",
       "generic": "Das hat nicht geklappt."
     },
     "stream": {

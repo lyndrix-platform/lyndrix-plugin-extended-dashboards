@@ -548,6 +548,7 @@
       "unauthorized": "You are no longer signed in.",
       "forbidden": "You do not have permission for this.",
       "not_found": "Not found.",
+      "busy": "Still running. Wait a moment, then tap again.",
       "generic": "That did not work."
     },
     "stream": {
