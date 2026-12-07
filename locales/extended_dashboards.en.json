@@ -622,6 +622,15 @@
     },
     "notices": {
       "open_many": "{{text}} and {{count}} more notices"
+    },
+    "house": {
+      "quick": {
+        "title": "Quick access"
+      },
+      "away": {
+        "step_ok": "done",
+        "step_failed": "failed"
+      }
     }
   }
 }
