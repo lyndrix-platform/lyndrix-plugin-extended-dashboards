@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  allLightsStatusKey, awayOutcome, awayStepLabel, awayStepsOf, coverStatus, groupByRoom, guestsOf, playerLine, refsOf,
+  allLightsStatusKey, awayOpeningsOf, awayOutcome, awayWarnings, awayStepLabel, awayStepsOf, coverStatus, groupByRoom, guestsOf, playerLine, refsOf,
   steppedVolume, vacuumBattery,
 } from '../app/ui/react/dash/cards/house/logic'
 import type { CardConfig, EntityState } from '../app/ui/react/dash/types'
@@ -101,4 +101,34 @@ test('away: steps from the feature, outcome lists the failures', () => {
 test('guestsOf picks the three fields', () => {
   assert.deepEqual(guestsOf({ wifi: 'd/image.w', text: 'hi', other: 1 }), { wifi: 'd/image.w', pairdrop: undefined, text: 'hi' })
   assert.equal(guestsOf(undefined), null)
+})
+
+test('awayOpeningsOf reads the server\'s 409 list: open stays open, anything else is unknown, junk is skipped', () => {
+  assert.deepEqual(awayOpeningsOf([
+    { entity: 'demo/binary_sensor.a', name: 'A', state: 'open' },
+    { entity: 'demo/binary_sensor.b', state: 'unknown' },
+    { entity: 'demo/binary_sensor.c', state: 'weird' },
+    { name: 'no entity', state: 'open' },
+    null,
+  ]), [
+    { entity: 'demo/binary_sensor.a', name: 'A', state: 'open' },
+    { entity: 'demo/binary_sensor.b', name: undefined, state: 'unknown' },
+    { entity: 'demo/binary_sensor.c', name: undefined, state: 'unknown' },
+  ])
+  assert.deepEqual(awayOpeningsOf(undefined), [])
+})
+
+test('awayWarnings: open and unknown are listed apart; no live link means "not checkable"; the server list wins', () => {
+  const nameFor = (id: string) => id.split('.').pop()!
+  const check = { open: ['x/binary_sensor.fenster'], unknown: ['x/binary_sensor.tuer'] }
+  const base = { checking: true, live: true, check, server: null, nameFor }
+  assert.deepEqual(awayWarnings(base), { open: ['fenster'], unknown: ['tuer'], unchecked: false })
+  // link not open (connecting, retrying, unavailable): not checkable, last known open ones still named
+  assert.deepEqual(awayWarnings({ ...base, live: false }), { open: ['fenster'], unknown: [], unchecked: true })
+  assert.deepEqual(awayWarnings({ ...base, live: false, check: { open: [], unknown: ['x/binary_sensor.a'] } }), { open: [], unknown: [], unchecked: true })
+  // switched off or nothing configured: silent, also without a link
+  assert.deepEqual(awayWarnings({ ...base, checking: false, live: false }), { open: [], unknown: [], unchecked: false })
+  // the server saw the states: its list is shown, with its own names
+  const server = [{ entity: 'x/binary_sensor.k', name: 'Kueche', state: 'open' as const }, { entity: 'x/binary_sensor.b', state: 'unknown' as const }]
+  assert.deepEqual(awayWarnings({ ...base, live: false, server }), { open: ['Kueche'], unknown: ['b'], unchecked: false })
 })

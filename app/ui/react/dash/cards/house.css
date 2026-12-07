@@ -644,9 +644,19 @@
 
 /* ── Away dialog ────────────────────────────────────────────────────────── */
 .ed-root .ed-away {
+  display: flex;
+  flex-direction: column;
   width: min(480px, calc(100% - 24px));
-  max-height: calc(100% - 24px);
+  /* Fixed height: the check below can grow and shrink while the dialog is open, the buttons keep their place. */
+  height: min(480px, calc(100% - 24px));
+}
+.ed-root .ed-away__body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+}
+.ed-root .ed-away .ed-dialog__row {
+  flex: none;
 }
 .ed-root .ed-away__warn {
   display: flex;

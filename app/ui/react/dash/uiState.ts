@@ -3,6 +3,7 @@
 // `ui/Overlays.tsx` draws them.
 import * as React from 'react'
 import { ValueStore } from './kv'
+import { getSession, subscribeSession } from './session'
 
 export type ToastTone = 'info' | 'ok' | 'error'
 export interface Toast {
@@ -76,6 +77,8 @@ export function closeSheet(): void {
 }
 
 /** The toast on screen right now (for tests and non-React callers). */
+/** The sheet on screen right now (for tests and non-React callers). */
+export const currentSheet = (): OpenSheet | null => sheetStore.get()
 export const currentToast = (): Toast | null => toastStore.get()
 export const useToast = (): Toast | null => React.useSyncExternalStore(toastStore.subscribe, toastStore.get)
 export const useConfirm = (): ConfirmRequest | null => React.useSyncExternalStore(confirmStore.subscribe, confirmStore.get)
@@ -87,3 +90,18 @@ export function resetOverlays(): void {
   dismissToast()
   answerConfirm(false)
 }
+
+// An open sheet, the more-info dialog or a confirm question keeps the configuration and rights of the moment it was
+// opened. When the dashboard document is reloaded (a `reload` event; with a changed document the page builds a new
+// session with new per-entity rules), they close, so no control outlives the right to use it. The signal is the
+// session being replaced by another one of the same dashboard; a new dashboard or view is `resetOverlays`' business.
+let lastSession = getSession()
+subscribeSession(() => {
+  const next = getSession()
+  const prev = lastSession
+  lastSession = next
+  if (prev && next && prev !== next) {
+    closeSheet()
+    answerConfirm(false)
+  }
+})

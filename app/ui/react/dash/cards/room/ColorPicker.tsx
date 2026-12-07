@@ -25,17 +25,26 @@ export function ColorPicker({ entity, editable }: { entity: string; editable: bo
   const current = lampRgb(state)
   const [draft, setDraft] = React.useState<Hsv | null>(null)
   const timer = React.useRef<number | undefined>(undefined)
+  // Latest send; the answer of an older one (replaced by the queue in `call`) must not touch the draft.
+  const seq = React.useRef(0)
   React.useEffect(() => () => window.clearTimeout(timer.current), [])
-  // Whatever the lamp reports next replaces the finger's position.
+  // Whatever the lamp reports next replaces the finger's position, but not while the finger is still moving (a
+  // commit is pending): the draft wins until the colour has been sent.
   const reported = current ? current.join(',') : 'white'
-  React.useEffect(() => setDraft(null), [reported])
+  React.useEffect(() => {
+    if (timer.current === undefined) setDraft(null)
+  }, [reported])
 
   const base: Hsv = current ? rgbToHsv(current[0], current[1], current[2]) : { h: 0, s: 0, v: 100 }
   const shown = { ...(draft ?? base), v: 100, a: 1 }
   // The finger's colour stays only while a state can still confirm it (open stream, request accepted).
-  const send = (rgb: Rgb) => void call(entity, 'turn_on', { rgb_color: rgb }).then((ok) => {
-    if (!ok || linkStore.get().phase !== 'open') setDraft(null)
-  })
+  const send = (rgb: Rgb) => {
+    const mine = ++seq.current
+    void call(entity, 'turn_on', { rgb_color: rgb }).then((ok) => {
+      if (mine !== seq.current) return
+      if (!ok || linkStore.get().phase !== 'open') setDraft(null)
+    })
+  }
   return (
     <>
       <div className={`ed-roomwheel ed-live${editable ? '' : ' is-ro'}${busy ? ' ed-busy' : ''}`} role="img" aria-label={t('light.wheel')}>
@@ -49,7 +58,10 @@ export function ColorPicker({ entity, editable }: { entity: string; editable: bo
             setDraft({ h: color.hsva.h, s: color.hsva.s, v: 100 })
             window.clearTimeout(timer.current)
             const rgb = hsvToRgb(color.hsva.h, color.hsva.s, 100)
-            timer.current = window.setTimeout(() => send(rgb), WHEEL_COMMIT_MS)
+            timer.current = window.setTimeout(() => {
+              timer.current = undefined
+              send(rgb)
+            }, WHEEL_COMMIT_MS)
           }}
         />
       </div>
@@ -62,7 +74,11 @@ export function ColorPicker({ entity, editable }: { entity: string; editable: bo
             style={{ background: `rgb(${preset.rgb.join(',')})` }}
             aria-label={t(preset.label)}
             disabled={!editable}
-            onClick={() => send(preset.rgb)}
+            onClick={() => {
+              window.clearTimeout(timer.current)
+              timer.current = undefined
+              send(preset.rgb)
+            }}
           />
         ))}
       </div>

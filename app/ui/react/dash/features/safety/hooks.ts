@@ -3,8 +3,8 @@
 // `SmokeBadge`) from `dash/features/safety`.
 import * as React from 'react'
 import { useEntities } from '../../store'
-import { firingKey, openIds, readSafety, smokeIds, smokeLevel } from './logic'
-import type { Opening, SafetyConfig, SmokeDetector, SmokeLevel } from './logic'
+import { checkOpenings, firingKey, openIds, readSafety, smokeIds, smokeLevel } from './logic'
+import type { Opening, OpeningsCheck, SafetyConfig, SmokeDetector, SmokeLevel } from './logic'
 
 type Features = Record<string, unknown>
 
@@ -34,4 +34,10 @@ export const useFireActive = (features: Features): boolean => useFiring(features
 export function useOpenings(features: Features): string[] {
   const openings: readonly Opening[] = useSafety(features)?.openings ?? NONE
   return useEntities(openings.map((o) => o.entity), (get) => openIds(openings, get))
+}
+
+/** Open and not-known (unavailable, unknown, missing) windows and doors; both lists live. */
+export function useOpeningsCheck(features: Features): OpeningsCheck {
+  const openings: readonly Opening[] = useSafety(features)?.openings ?? NONE
+  return useEntities(openings.map((o) => o.entity), (get) => checkOpenings(openings, get))
 }

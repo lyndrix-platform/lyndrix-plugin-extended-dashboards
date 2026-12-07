@@ -24,23 +24,30 @@ function Light({ config, readonly }: CardProps) {
   const disabled = readonly || down
   const lamp = Array.isArray(state?.a.rgb_color) && state.a.rgb_color.length === 3 ? `rgb(${state.a.rgb_color.join(',')})` : undefined
 
+  // A finger on the slider survives incoming states: the draft wins until release.
+  const gesture = React.useRef(false)
   // A new state from the host ends the draft (the slider shows what the lamp reports).
-  React.useEffect(() => setDraft(null), [state])
+  React.useEffect(() => {
+    if (!gesture.current) setDraft(null)
+  }, [state])
   // Without an open stream no state follows the action: when the busy marker
   // ends (4 s at the latest) the slider goes back to what the lamp last reported.
   React.useEffect(() => {
-    if (!busy) setDraft(null)
+    if (!busy && !gesture.current) setDraft(null)
   }, [busy])
 
   // Commit on release: the native `change` event fires once per gesture, `input` on every move.
   const showSlider = supportsBrightness(state)
+  const seq = React.useRef(0)
   React.useEffect(() => {
     const el = slider.current
     if (!el) return
     const commit = async () => {
       const value = Number(el.value)
+      const mine = ++seq.current
       const ok = await call(id, 'turn_on', { brightness_pct: value })
-      if (!ok) setDraft(null)
+      // A replaced intent (a newer value is queued in `call`) answers false too: only the latest one counts.
+      if (!ok && mine === seq.current) setDraft(null)
     }
     el.addEventListener('change', commit)
     return () => el.removeEventListener('change', commit)
@@ -83,6 +90,9 @@ function Light({ config, readonly }: CardProps) {
           disabled={disabled || !on}
           aria-label={t('dash.light.brightness', { name })}
           aria-valuetext={`${draft ?? percent ?? 0} %`}
+          onPointerDown={() => { gesture.current = true }}
+          onPointerUp={() => { gesture.current = false }}
+          onPointerCancel={() => { gesture.current = false }}
           onChange={(event) => setDraft(Number(event.target.value))}
         />
       )}

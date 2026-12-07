@@ -128,17 +128,49 @@ export function Night({ dashboard }: FeatureProps) {
   // Smoke wakes the screen: the alarm is never drawn on a dimmed night view.
   const show = active && !awake && sheet === null && !fire
 
+  // The tap that wakes the screen must not reach the page underneath: the night layer goes away on pointerdown,
+  // and the click that follows would land on whatever tile lies below the finger. So a transparent shield stays in
+  // place until that pointer is released (and the click that follows has passed). Keyboard wake needs none.
+  const showing = React.useRef(show)
+  showing.current = show
+  const [shield, setShield] = React.useState(false)
+
   // While it is night, every touch keeps the page awake a little longer, and
   // Fully's motion detection wakes it without a touch.
   React.useEffect(() => {
     if (!active) return
     const unbind = onMotion(wake)
-    window.addEventListener('pointerdown', wake, true)
+    const onDown = () => {
+      if (showing.current) setShield(true)
+      wake()
+    }
+    window.addEventListener('pointerdown', onDown, true)
     return () => {
       unbind()
-      window.removeEventListener('pointerdown', wake, true)
+      window.removeEventListener('pointerdown', onDown, true)
     }
   }, [active, wake])
+
+  React.useEffect(() => {
+    if (!shield) return
+    let later: number | undefined
+    const end = () => setShield(false)
+    // After the release, a short grace for the click that follows it (it goes to the shield, not to a tile).
+    const onUp = () => {
+      window.clearTimeout(later)
+      later = window.setTimeout(end, 400)
+    }
+    window.addEventListener('pointerup', onUp, true)
+    window.addEventListener('pointercancel', end, true)
+    // A release that never arrives must not leave the page covered.
+    const lost = window.setTimeout(end, 5000)
+    return () => {
+      window.removeEventListener('pointerup', onUp, true)
+      window.removeEventListener('pointercancel', end, true)
+      window.clearTimeout(later)
+      window.clearTimeout(lost)
+    }
+  }, [shield])
 
   const brightness = config?.brightness ?? 2
   React.useEffect(() => {
@@ -160,6 +192,7 @@ export function Night({ dashboard }: FeatureProps) {
   return (
     <>
       <span ref={probe} hidden />
+      {!show && shield && <div className="ed-night-layer ed-night-layer--shield" aria-hidden="true" data-testid="night-shield" />}
       {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length > 0} />}
     </>
   )

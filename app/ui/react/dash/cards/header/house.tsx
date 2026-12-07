@@ -10,7 +10,7 @@ import { Icon } from '../../icons'
 import { useEntities, useEntity } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
 import { useWords } from '../../useWords'
-import { detectorLevel, problemActive, useOpenings, useSafety } from '../../features/safety'
+import { detectorLevel, openingState, problemActive, useOpenings, useSafety } from '../../features/safety'
 import type { SmokeDetector } from '../../features/safety'
 import { Lines, useSince } from './rows'
 import type { RowTone } from './rows'
@@ -97,11 +97,13 @@ function OpeningRow({ entity, name }: { entity: string; name?: string }) {
   const { t } = useWords()
   const state = useEntity(entity)
   const since = useSince(state?.lc)
-  const open = state?.s === 'on'
+  const kind = openingState(state)
+  const open = kind === 'open'
+  // An unknown state (unavailable, unknown, not delivered) is not "closed": same warning tone as an open one.
   return (
-    <div className={`ed-hdr-row${open ? ' ed-hdr-row--warn' : ''}`}>
+    <div className={`ed-hdr-row${kind === 'closed' ? '' : ' ed-hdr-row--warn'}`}>
       <Icon name={open ? 'door_open' : 'door_front'} size={22} />
-      <Lines title={name ?? nameOf(entity, state)} value={isUnavailable(state) ? t('state.unavailable') : t(open ? 'sensor.open' : 'sensor.closed')} />
+      <Lines title={name ?? nameOf(entity, state)} value={kind === 'unknown' ? t('state.unavailable') : t(open ? 'sensor.open' : 'sensor.closed')} />
       {open && since && <small className="ed-num">{since}</small>}
     </div>
   )

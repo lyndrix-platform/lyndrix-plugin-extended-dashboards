@@ -16,21 +16,37 @@ function Dimmer({ entity, label, editable, fill }: { entity: string; label: stri
   const [drag, setDrag] = React.useState<number | null>(null)
   const track = React.useRef<HTMLDivElement>(null)
   const shown = drag ?? (on ? brightnessPercent(state) ?? 100 : 0)
+  // True from pointer down to release: a gesture in progress survives incoming states (the draft wins until
+  // release); after the release the usual settle applies (next state, request failure or 4 s).
+  const gesture = React.useRef(false)
+  const settle = React.useRef<number | undefined>(undefined)
+  const seq = React.useRef(0)
+  React.useEffect(() => () => window.clearTimeout(settle.current), [])
   // A new state from the host ends the draft: the track shows what the lamp reports.
-  React.useEffect(() => setDrag(null), [state])
+  React.useEffect(() => {
+    if (!gesture.current) setDrag(null)
+  }, [state])
 
   const fromPointer = (event: React.PointerEvent) => pctFromTrack(event.clientY, track.current!.getBoundingClientRect())
   const commit = (pct: number) => {
     const { action, data } = dimmerCommit(pct)
     // The track keeps the finger's value until the lamp reports (or the request fails, or 4 s pass).
     // With no open stream nothing will report: go back to the last known value at once.
-    void call(entity, action, data).then((ok) => window.setTimeout(() => setDrag(null), ok && linkStore.get().phase === 'open' ? 4000 : 0))
+    // Only the latest commit settles the draft: an older one may have been replaced in the queue of `call`.
+    const mine = ++seq.current
+    window.clearTimeout(settle.current)
+    void call(entity, action, data).then((ok) => {
+      if (mine !== seq.current) return
+      settle.current = window.setTimeout(() => setDrag(null), ok && linkStore.get().phase === 'open' ? 4000 : 0)
+    })
   }
   const onKey = (event: React.KeyboardEvent) => {
     const step = keyStep(event.key)
     if (!step || !editable) return
     event.preventDefault()
-    commit(Math.min(100, Math.max(0, shown + step)))
+    const next = Math.min(100, Math.max(0, shown + step))
+    setDrag(next) // the next key press steps from here, not from the old state
+    commit(next)
   }
   return (
     <div
@@ -50,14 +66,20 @@ function Dimmer({ entity, label, editable, fill }: { entity: string; label: stri
       onPointerDown={(event) => {
         if (!editable) return
         event.currentTarget.setPointerCapture(event.pointerId)
+        gesture.current = true
+        window.clearTimeout(settle.current)
         setDrag(fromPointer(event))
       }}
       onPointerMove={(event) => drag !== null && setDrag(fromPointer(event))}
       onPointerUp={(event) => {
+        gesture.current = false
         if (drag === null) return
         commit(fromPointer(event))
       }}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => {
+        gesture.current = false
+        setDrag(null)
+      }}
     >
       <div className="ed-roomdim__fill" style={{ transform: `scaleY(${shown / 100})` }} />
       <div className="ed-roomdim__val ed-num">{dead ? '–' : `${shown} %`}</div>

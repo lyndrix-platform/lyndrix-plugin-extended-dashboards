@@ -2,17 +2,20 @@
 // the guests' QR codes and the "everybody out" dialog.
 import React from 'react'
 import type { DashboardApi } from '../../contract'
+import type { LinkState } from '../../types'
 import { toastError } from '../../actions'
-import { dashApi } from '../../api'
+import { DashApiError, dashApi } from '../../api'
+import { streamNoteKey } from '../../errors'
 import { isUnavailable, nameOf } from '../../format'
 import { call, canDo, closeSheet, Icon, openSheet, query, toast, useBusy, useEntity } from '../../hostApi'
-import { useOpenings, useSafety } from '../../features/safety'
-import { entityStore } from '../../store'
+import { useOpeningsCheck, useSafety } from '../../features/safety'
+import { entityStore, useLink } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
 import { useDialog } from '../../ui/useDialog'
 import { useWords } from '../../useWords'
 import {
-  awayOutcome, awayStepLabel, awayStepsOf, coverStatus, groupByRoom, guestsOf, type AwayStepResult, type Ref,
+  awayOpeningsOf, awayOutcome, awayWarnings, awayStepLabel, awayStepsOf, coverStatus, groupByRoom, guestsOf, type AwayOpening, type AwayStepResult,
+  type Ref,
 } from './logic'
 import { CoverButtons } from './parts'
 
@@ -175,29 +178,40 @@ export const openGuests = (dashboard: DashboardApi): void => openSheet(() => <Gu
 // ─── Everybody out ───────────────────────────────────────────────────────────
 
 /** `features.away.check_openings` (default true). */
-const checkOpenings = (away: unknown): boolean =>
+const awayChecksOpenings = (away: unknown): boolean =>
   !(typeof away === 'object' && away !== null && (away as { check_openings?: unknown }).check_openings === false)
+
+/** Why the windows cannot be checked while the live connection is not up (a sentence, already translated). */
+function whyUnchecked(link: LinkState, t: (key: string) => string): string {
+  if (link.phase === 'unavailable') return `${t('dash.stream.lead')} ${t(streamNoteKey(link.code))}`
+  return t(link.phase === 'retrying' ? 'away.reason_retrying' : 'away.reason_connecting')
+}
 
 function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
   const { t } = useWords()
   const dialog = React.useRef<HTMLDivElement>(null)
   useDialog(dialog, closeSheet)
   const steps = awayStepsOf(dashboard.features.away)
-  // Names of the windows and doors open right now, read once when the dialog opens
-  // (a list that changes under the finger is worse), unless the away block opts out.
+  // The check is live: it follows states that arrive while the dialog is open. The dialog has a fixed height with
+  // its own scrolling body and the buttons below it, so a list growing or shrinking never moves the buttons.
   const safety = useSafety(dashboard.features)
-  const openNow = useOpenings(dashboard.features)
-  const [open] = React.useState(() =>
-    checkOpenings(dashboard.features.away)
-      ? openNow.map((id) => safety?.openings.find((o) => o.entity === id)?.name ?? nameOf(id, entityStore.get(id)))
-      : [],
-  )
+  const check = useOpeningsCheck(dashboard.features)
+  const link = useLink()
+  const live = link.phase === 'open'
+  const checking = awayChecksOpenings(dashboard.features.away) && (safety?.openings.length ?? 0) > 0
+  const nameFor = (id: string) => safety?.openings.find((o) => o.entity === id)?.name ?? nameOf(id, entityStore.get(id))
+  // The server's own list (its 409 answer) replaces ours once it came: it saw the states at the moment of the call.
+  const [server, setServer] = React.useState<AwayOpening[] | null>(null)
+  const warnings = awayWarnings({ checking, live, check, server, nameFor })
+  const openNames = warnings.open
+  const unknownNames = warnings.unknown
+  const unchecked = warnings.unchecked ? whyUnchecked(link, t) : null
   const [running, setRunning] = React.useState(false)
   const [results, setResults] = React.useState<AwayStepResult[] | null>(null)
 
   const go = () => {
     setRunning(true)
-    dashApi.away(dashboard.id).then(
+    dashApi.away(dashboard.id, server !== null).then(
       (result) => {
         const outcome = awayOutcome(result)
         if (outcome.ok) {
@@ -212,6 +226,11 @@ function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
       },
       (err) => {
         setRunning(false)
+        if (err instanceof DashApiError && err.code === 'confirmation_required' && server === null) {
+          // A backend that checks windows wants a yes to what it found; nothing ran yet.
+          setServer(awayOpeningsOf(err.body?.openings))
+          return
+        }
         toastError(err)
       },
     )
@@ -222,36 +241,56 @@ function AwayDialog({ dashboard }: { dashboard: DashboardApi }) {
       <div className="ed-scrim" onClick={closeSheet} />
       <div ref={dialog} className="ed-dialog ed-away" role="alertdialog" aria-modal="true" aria-labelledby="ed-away-title" tabIndex={-1}>
         <h3 id="ed-away-title">{t('away.title')}</h3>
-        {!results && open.length > 0 && (
-          <div className="ed-away__warn" role="status">
-            <Icon name="warning" size={20} />
-            <span>{t('away.open', { names: open.join(', '), count: open.length })}</span>
-          </div>
-        )}
-        <p>{results ? t('away.partly', { count: results.filter((step) => !step.ok).length }) : t('away.body')}</p>
-        <ul className={`ed-away__steps${results ? ' is-result' : ''}`}>
-          {(results ?? steps).map((step) => {
-            const done = results && 'ok' in step ? step.ok : null
-            return (
-              <li key={`${step.entity}-${step.action}`} className={done === null ? '' : done ? 'is-ok' : 'is-failed'}>
-                <span className="ed-clip">{awayStepLabel(step)}</span>
-                {done !== null && (
-                  <span className="ed-away__res">
-                    <Icon name={done ? 'check_circle' : 'error'} size={16} />
-                    {t(done ? 'dash.house.away.step_ok' : 'dash.house.away.step_failed')}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <div className="ed-away__body">
+          {!results && unchecked && (
+            <div className="ed-away__warn" role="status">
+              <Icon name="warning" size={20} />
+              <span><b>{t('away.unchecked')}</b> {unchecked} {t('away.unchecked_hint')}</span>
+            </div>
+          )}
+          {!results && openNames.length > 0 && (
+            <div className="ed-away__warn" role="status">
+              <Icon name="warning" size={20} />
+              <span>{t('away.open', { names: openNames.join(', '), count: openNames.length })}</span>
+            </div>
+          )}
+          {!results && unknownNames.length > 0 && (
+            <div className="ed-away__warn" role="status">
+              <Icon name="help" size={20} />
+              <span>{t('away.unknown', { names: unknownNames.join(', '), count: unknownNames.length })}</span>
+            </div>
+          )}
+          {!results && server && !openNames.length && !unknownNames.length && (
+            <div className="ed-away__warn" role="status">
+              <Icon name="warning" size={20} />
+              <span>{t('away.server_confirm')}</span>
+            </div>
+          )}
+          <p>{results ? t('away.partly', { count: results.filter((step) => !step.ok).length }) : t('away.body')}</p>
+          <ul className={`ed-away__steps${results ? ' is-result' : ''}`}>
+            {(results ?? steps).map((step) => {
+              const done = results && 'ok' in step ? step.ok : null
+              return (
+                <li key={`${step.entity}-${step.action}`} className={done === null ? '' : done ? 'is-ok' : 'is-failed'}>
+                  <span className="ed-clip">{awayStepLabel(step)}</span>
+                  {done !== null && (
+                    <span className="ed-away__res">
+                      <Icon name={done ? 'check_circle' : 'error'} size={16} />
+                      {t(done ? 'dash.house.away.step_ok' : 'dash.house.away.step_failed')}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
         <div className="ed-dialog__row">
           <button type="button" className="lx-btn lx-btn--secondary ed-btn" onClick={closeSheet}>
             {t(results ? 'dash.common.close' : 'confirm.no')}
           </button>
           {!results && (
             <button type="button" className="lx-btn lx-btn--primary ed-btn" data-autofocus disabled={running} onClick={go}>
-              {t(running ? 'away.running' : 'away.go')}
+              {t(running ? 'away.running' : server ? 'away.go_anyway' : 'away.go')}
             </button>
           )}
         </div>

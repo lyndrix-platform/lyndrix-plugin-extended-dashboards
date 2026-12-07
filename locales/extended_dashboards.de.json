@@ -344,6 +344,13 @@
     "go": "Alle weg",
     "running": "Läuft …",
     "open": "Noch offen: {{names}}",
+    "unknown": "Zustand unbekannt: {{names}}",
+    "unchecked": "Fenster nicht prüfbar.",
+    "unchecked_hint": "Schau selbst nach, bevor du gehst.",
+    "reason_connecting": "Die Live-Verbindung wird gerade aufgebaut.",
+    "reason_retrying": "Die Live-Verbindung ist unterbrochen, es wird erneut versucht.",
+    "go_anyway": "Trotzdem alle weg",
+    "server_confirm": "Der Server möchte, dass du das bestätigst, bevor er die Schritte ausführt.",
     "done": "Erledigt. Schönen Tag!",
     "partly": "Fast erledigt: {{count}} Schritt(e) haben nicht geklappt."
   },
@@ -548,6 +555,7 @@
       "unauthorized": "Du bist nicht mehr angemeldet.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "not_found": "Nicht gefunden.",
+      "busy": "Läuft noch. Warte einen Moment und tippe dann noch einmal.",
       "generic": "Das hat nicht geklappt."
     },
     "stream": {

@@ -88,5 +88,28 @@ export function firingKey(smoke: readonly SmokeDetector[], get: Get): string {
 /** The detector ids in a `firingKey`. */
 export const firingIds = (key: string): string[] => (key ? key.split('|').map((item) => item.slice(0, item.lastIndexOf('@'))) : [])
 
-/** Ids of the openings that are open (on), in configured order. */
-export const openIds = (openings: readonly Opening[], get: Get): string[] => openings.filter((o) => get(o.entity)?.s === 'on').map((o) => o.entity)
+/** Open, closed, or not known: a sensor that is unavailable/unknown, or an entity the store does not have, is NOT closed. */
+export type OpeningState = 'open' | 'closed' | 'unknown'
+
+export function openingState(state: EntityState | undefined): OpeningState {
+  if (!state) return 'unknown'
+  if (state.s === 'on') return 'open'
+  if (state.s === 'off') return 'closed'
+  return 'unknown'
+}
+
+/** The openings in each state that needs attention, in configured order. */
+export interface OpeningsCheck { open: string[]; unknown: string[] }
+
+export function checkOpenings(openings: readonly Opening[], get: Get): OpeningsCheck {
+  const out: OpeningsCheck = { open: [], unknown: [] }
+  for (const o of openings) {
+    const state = openingState(get(o.entity))
+    if (state === 'open') out.open.push(o.entity)
+    else if (state === 'unknown') out.unknown.push(o.entity)
+  }
+  return out
+}
+
+/** Ids of the openings that are open (on), in configured order. Unknown ones are not in here: see `checkOpenings`. */
+export const openIds = (openings: readonly Opening[], get: Get): string[] => checkOpenings(openings, get).open

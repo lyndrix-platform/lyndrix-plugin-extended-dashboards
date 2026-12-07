@@ -173,8 +173,16 @@ export const dashApi = {
   queryImage: async (id: string, params: Record<string, unknown>): Promise<Blob> =>
     (await request(`/dashboards/${enc(id)}/query`, json({ kind: 'image', params }), false, CONNECTOR_TIMEOUT_MS)).blob(),
 
-  away: async (id: string): Promise<{ ok: boolean; steps: { entity: string; action: string; name?: string; ok: boolean }[] }> =>
-    (await request(`/dashboards/${enc(id)}/away`, { method: 'POST' }, false, CONNECTOR_TIMEOUT_MS)).json(),
+  /**
+   * Run the away steps. A backend that checks windows answers `409 confirmation_required` with
+   * `error.openings` (`DashApiError.body`) until the call is repeated with `confirmed: true`; a backend that does not
+   * never answers 409 and the unconfirmed call (no body, as before) is all there is. `openings` in the answer lists
+   * what was open or unknown when the person confirmed.
+   */
+  away: async (
+    id: string, confirmed = false,
+  ): Promise<{ ok: boolean; steps: { entity: string; action: string; name?: string; ok: boolean }[]; openings?: { entity: string; name?: string; state: string }[] }> =>
+    (await request(`/dashboards/${enc(id)}/away`, confirmed ? json({ confirmed: true }) : { method: 'POST' }, false, CONNECTOR_TIMEOUT_MS)).json(),
 
   /**
    * May this caller open a Jarvis session for `client`? Only a 403 says no; any
