@@ -7,7 +7,8 @@ import { dashApi } from '../api'
 import { errorTextKey } from '../errors'
 import { Icon } from '../icons'
 import { isPlainClick, manageSearch, navigateSearch } from '../location'
-import { useCanManage } from '../manage/probe'
+import { preloadManage } from '../entry/loader'
+import { useCanManage } from '../entry/probe'
 import type { ManageView } from '../location'
 import type { ListState } from '../useDashboard'
 import type { DashboardSummary } from '../types'
@@ -41,6 +42,8 @@ function ManageLink({ view, primary, children }: { view: ManageView; primary?: b
     <a
       className={`lx-btn ${primary ? 'lx-btn--primary' : 'lx-btn--secondary'} ed-btn`}
       href={href}
+      onPointerEnter={preloadManage}
+      onFocus={preloadManage}
       onClick={(event) => {
         if (!isPlainClick(event)) return
         event.preventDefault()

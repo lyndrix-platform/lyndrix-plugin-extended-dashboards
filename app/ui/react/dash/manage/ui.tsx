@@ -2,7 +2,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DashApiError } from '../api'
-import { errorTextKey } from '../errors'
+import { errorKey } from '../errors'
 import { isPlainClick, manageSearch, navigateSearch } from '../location'
 import type { ManageView } from '../location'
 import { ValueStore } from '../kv'
@@ -69,17 +69,7 @@ export function StateBlock({ icon, title, children, tone, role = 'status' }: { i
   )
 }
 
-/** Text for a failed request: a management code first, then the runtime's own table. */
-const MANAGE_CODES = new Set([
-  'conflict', 'invalid_document', 'read_only', 'write_failed', 'invalid_source', 'invalid_secret', 'invalid_path', 'sync_failed',
-  'no_credential', 'revision_required', 'limit', 'not_found', 'invalid', 'too_large', 'not_ready', 'network', 'timeout', 'forbidden',
-  'invalid_body', 'source_busy',
-])
-
-export function errorKey(err: { code: string; status: number }): string {
-  if (MANAGE_CODES.has(err.code)) return `dash.manage.errors.${err.code}`
-  return errorTextKey(err.code, err.status)
-}
+export { errorKey }
 
 /** A failed load: forbidden, starting up, or trouble, with the next step. */
 export function LoadError({ error, starting, onRetry, back }: { error: DashApiError; starting?: boolean; onRetry: () => void; back?: React.ReactNode }) {

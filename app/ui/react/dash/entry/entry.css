@@ -1,0 +1,32 @@
+/* The few rules the management stylesheet used to hold that the main bundle's
+   own pages need (they must not wait for the management chunk). */
+.ed-root .ed-iconbtn--quiet {
+  width: 36px;
+  height: 36px;
+}
+.ed-root .ed-overview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.ed-root .lx-btn--sm.ed-btn {
+  min-height: 44px;
+}
+@media (pointer: fine) {
+  .ed-root .lx-btn--sm.ed-btn {
+    min-height: 34px;
+  }
+}
+.ed-root code {
+  font-family: var(--lx-font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-state__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

@@ -47,3 +47,16 @@ export function streamNoteKey(code: string | undefined): string {
 export const STREAM_FINAL_CODES: ReadonlySet<string> = new Set(['stream_not_available', 'stream_needs_user'])
 /** Stream error codes that clear up by themselves; retried slowly. */
 export const STREAM_BUSY_CODES: ReadonlySet<string> = new Set(['too_many_streams', 'stream_capacity'])
+
+/** Codes of the management routes that have their own text under `dash.manage.errors.`. */
+const MANAGE_CODES = new Set([
+  'conflict', 'invalid_document', 'read_only', 'write_failed', 'invalid_source', 'invalid_secret', 'invalid_path', 'sync_failed',
+  'no_credential', 'revision_required', 'limit', 'not_found', 'invalid', 'too_large', 'not_ready', 'network', 'timeout', 'forbidden',
+  'invalid_body', 'source_busy',
+])
+
+/** Text for a failed management request: a management code first, then the runtime's own table. */
+export function errorKey(err: { code: string; status: number }): string {
+  if (MANAGE_CODES.has(err.code)) return `dash.manage.errors.${err.code}`
+  return errorTextKey(err.code, err.status)
+}

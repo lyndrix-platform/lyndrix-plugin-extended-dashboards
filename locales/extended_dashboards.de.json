@@ -1147,6 +1147,11 @@
         "switch_title": "Änderungen verwerfen?",
         "switch_body": "Deine ungespeicherten Änderungen an „{{path}}“ gehen verloren, wenn du die Fassung wechselst.",
         "switch_yes": "Verwerfen und wechseln"
+      },
+      "loader": {
+        "loading": "Verwaltung wird geladen …",
+        "error_title": "Die Verwaltung konnte nicht geladen werden",
+        "error_body": "Ein Teil der Seite wurde nicht übertragen. Prüfe die Verbindung und versuche es noch einmal. Deine Dashboards sind davon nicht betroffen."
       }
     }
   }

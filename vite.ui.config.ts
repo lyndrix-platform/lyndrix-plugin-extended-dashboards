@@ -20,7 +20,8 @@ export default defineConfig({
       fileName: () => 'ui_bundle.js',
     },
     outDir: 'app/ui/static',
-    emptyOutDir: true,
+    // Not emptied: vite.manage.config.ts writes ui_manage.js into the same folder.
+    emptyOutDir: false,
     rollupOptions: {
       // Shared from the host shell via window globals — never bundled.
       external: ['react', 'react-dom', 'react-dom/client', 'react-i18next', 'i18next', '@lyndrix/ui'],

@@ -32,6 +32,9 @@ answers (no simulation), `/?api=new` back. In the new shape:
       repairs it; after a sync garage.yaml has a valid revision and a refused text at once;
     - saving or validating a dashboard text with a `view: <permission>` line yields a permission_undeclared warning;
     - POST /dev/busy?count=N lets the next N requests to documents/sources answer 503 source_busy.
+The management UI is a second file, /ui_manage.js, loaded when ?manage=1 opens (like the shell serves
+.../static/ui_manage.js next to ui_bundle.js). POST /dev/chunk-fail?count=N makes the next N requests for it fail,
+to look at the loading error and its retry.
 """
 
 from __future__ import annotations
@@ -86,6 +89,8 @@ from tests.host_support import GROUPS, USERS, HostCtx, checker_for, groups_for, 
 
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 BUNDLE = REPO_ROOT / "app" / "ui" / "static" / "ui_bundle.js"
+# The management UI: a second file the main bundle fetches on demand, from the folder it was loaded from.
+MANAGE_CHUNK = REPO_ROOT / "app" / "ui" / "static" / "ui_manage.js"
 HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
@@ -567,6 +572,23 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         if not BUNDLE.exists():
             raise HTTPException(status_code=404, detail="Run `npm run build` first.")
         return FileResponse(BUNDLE, media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    chunk_fail = {"count": 0}
+
+    @app.post("/dev/chunk-fail")
+    async def set_chunk_fail(count: int = 1) -> dict:
+        """The next `count` requests for ui_manage.js answer 503."""
+        chunk_fail["count"] = max(0, count)
+        return chunk_fail
+
+    @app.get("/ui_manage.js")
+    async def manage_chunk() -> FileResponse:
+        if chunk_fail["count"] > 0:
+            chunk_fail["count"] -= 1
+            raise HTTPException(status_code=503, detail="simulated failure")
+        if not MANAGE_CHUNK.exists():
+            raise HTTPException(status_code=404, detail="Run `npm run build` first.")
+        return FileResponse(MANAGE_CHUNK, media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
     @app.get("/locales/{locale}.json")
     async def locale(locale: str) -> FileResponse:

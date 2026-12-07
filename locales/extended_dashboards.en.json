@@ -1147,6 +1147,11 @@
         "switch_title": "Discard changes?",
         "switch_body": "Your unsaved changes to \"{{path}}\" are lost when you switch the version.",
         "switch_yes": "Discard and switch"
+      },
+      "loader": {
+        "loading": "Loading management …",
+        "error_title": "Management could not be loaded",
+        "error_body": "Part of the page did not arrive. Check the connection and try again. Your dashboards are not affected."
       }
     }
   }

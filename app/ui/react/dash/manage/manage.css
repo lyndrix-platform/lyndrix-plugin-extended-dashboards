@@ -74,31 +74,12 @@
 .ed-root .ed-mg-break {
   overflow-wrap: anywhere;
 }
-.ed-root .ed-iconbtn--quiet {
-  width: 36px;
-  height: 36px;
-}
-.ed-root .ed-overview__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
 .ed-root .ed-mg-danger {
   color: var(--ed-alert-text);
 }
 .ed-root .ed-mg-danger:not(:disabled):hover {
   background: color-mix(in srgb, var(--ed-down) 14%, transparent);
   color: var(--ed-alert-text);
-}
-.ed-root .lx-btn--sm.ed-btn {
-  min-height: 44px;
-}
-@media (pointer: fine) {
-  .ed-root .lx-btn--sm.ed-btn {
-    min-height: 34px;
-  }
 }
 
 /* ── Chrome, tabs, states ───────────────────────────────────────────────── */
@@ -386,11 +367,6 @@
   color: var(--ed-muted);
   font-family: var(--lx-font-mono, ui-monospace, monospace);
   font-size: 0.8em;
-}
-.ed-root code {
-  font-family: var(--lx-font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 0.9em;
-  overflow-wrap: anywhere;
 }
 
 /* ── Documents tab ──────────────────────────────────────────────────────── */
