@@ -82,6 +82,10 @@ Das Ticket ist an **Benutzer, Dashboard, Ansicht und den Rechte-ETag** gebunden.
 die Rechte des Benutzers neu aus. Haben sie sich seit dem Ticket geändert, kommt `409 grant_changed` – das
 Dashboard neu laden und ein neues Ticket holen. Ein Ticket der alten Wand-Route gilt hier nicht und umgekehrt.
 
+Ein Ticket ist **nicht einmalig**: Bis es abläuft, öffnet es beliebig viele Streams – aber nur für genau diesen
+Benutzer, dieses Dashboard, diese Ansicht und diesen Rechtestand. Es steht in der Adresse und damit womöglich im
+Zugriffsprotokoll eines Proxys; deshalb lebt es nur eine Minute und gilt für nichts anderes als den Stream.
+
 Kein Ticket bekommen:
 
 - der System-Schlüssel (`403 stream_needs_user`) – ein Stream gehört immer einem Benutzer;
@@ -104,6 +108,10 @@ keinen Stream (`403 stream_not_available`).
 | `ping` | `{"now": <unix-zeit>}` alle 15 Sekunden ohne andere Nachricht |
 | `reload` | `{"reason": "access_changed" \| "dashboard_changed" \| "stopping"}` – der Stream endet; Dashboard neu laden |
 | `error` | `{code, message}` – der Stream konnte nicht starten (z. B. Grenze erreicht oder Host gestoppt); er endet |
+
+`reload` mit `stopping` kommt, wenn das Plugin angehalten oder neu geladen wird. Wird der **Core selbst** beendet
+oder neu gestartet, bricht die Verbindung nach wenigen Sekunden ohne `reload` ab. Der Browser muss also auch ein
+Ende ohne `reload` wie einen Verbindungsabbruch behandeln: warten, Dashboard neu laden, neues Ticket holen.
 
 Ein Zustand hat die Felder `s` (Zustand), `a` (Attribute), `lc`, `lu` (letzte Änderung, letzte Aktualisierung) und
 `registry_id`. Andere Felder gibt der Host nicht weiter.
@@ -154,6 +162,10 @@ Aktionen), dann im Konnektor-Host (Zugang, erklärte Aktion, Parameter, Bestäti
 
 Ein Konnektor verbindet einen Zugang erst, wenn ein Stream die Entities braucht. Ohne offenen Stream antwortet
 `action` daher mit `503 not_connected`.
+
+Die Begrenzung zählt **jeden** Aufruf, auch einen abgelehnten: Sie greift vor der Prüfung, ob der Aufrufer das
+Dashboard sehen und die Entity schalten darf. Wer viele unerlaubte Aufrufe schickt, verbraucht also sein eigenes
+Kontingent und bekommt danach `429` statt `403`/`404`. Gezählt wird je Benutzer und je Core-Instanz.
 
 ## Abfragen
 
@@ -229,6 +241,11 @@ Plugin-Recht filtern, nicht nach einem Recht je Eintrag. Deshalb meldet der Host
 `access.view`** (und mit mindestens einer Ansicht ohne eigenes Recht) als Eintrag an. Ein Dashboard mit eigenem
 Leserecht ist über die Übersicht der Dashboards erreichbar, aber nicht in der Seitenleiste – sonst sähen Benutzer
 ohne Recht seinen Titel.
+
+Den Eintrag sieht nur, wer zwei Rechte des Cores hat: das allgemeine `api:read` (ohne es liefert `GET /api/nav`
+nichts) und das Plugin-Recht `plugin:lyndrix.plugin.extended_dashboards`, nach dem der Core die Einträge filtert.
+Das Leserecht dieses Plugins (`plugin:lyndrix.plugin.extended_dashboards:api:read`) allein reicht für die
+Seitenleiste nicht, wohl aber für die Übersicht und die Dashboards selbst.
 
 ## Schnelltest
 
