@@ -689,7 +689,10 @@ function Session(props: SessionProps) {
                   issues={shownIssues}
                   bands={diff?.a ? [diff.a] : []}
                   revealLine={diff?.a?.from ?? null}
-                  onSave={() => void saveRef.current()}
+                  onSave={() => {
+                    // Ctrl+S follows the same rule as the button: nothing to save, or a blocked save, sends nothing.
+                    if (canSave) void saveRef.current()
+                  }}
                   describedBy="ed-mg-keys"
                 />
               )}

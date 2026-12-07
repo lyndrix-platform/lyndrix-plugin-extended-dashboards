@@ -647,8 +647,10 @@
   display: flex;
   flex-direction: column;
   width: min(480px, calc(100% - 24px));
-  /* Fixed height: the check below can grow and shrink while the dialog is open, the buttons keep their place. */
-  height: min(480px, calc(100% - 24px));
+  /* Room for two warnings and a few steps is reserved, so the buttons keep their place when the check below changes
+     while the dialog is open; only a longer list makes the dialog grow (up to the stage, then the body scrolls). */
+  min-height: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
 }
 .ed-root .ed-away__body {
   flex: 1 1 auto;
