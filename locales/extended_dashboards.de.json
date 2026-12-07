@@ -619,6 +619,23 @@
       "forbidden_title": "Kein Zugriff auf Dashboards",
       "forbidden_body": "Dir fehlt das Leserecht für dieses Plugin. Bitte einen Administrator, es dir zu geben.",
       "error_title": "Die Dashboards konnten nicht geladen werden"
+    },
+    "jarvis": {
+      "forbidden": "Sprachsteuerung ist für dein Konto nicht freigegeben."
+    },
+    "side": {
+      "unavailable": "Datenquelle noch nicht verfügbar",
+      "failed": "Daten nicht erreichbar",
+      "stale": "Stand {{time}}",
+      "stale_unknown": "veraltet",
+      "stale_hint": "Die letzte Aktualisierung hat nicht geklappt, gezeigt wird der letzte Stand."
+    },
+    "checks": {
+      "title": "Erreichbarkeit",
+      "empty": "Keine Server oder Anwendungen eingetragen"
+    },
+    "pipeline": {
+      "empty": "Nichts in der Pipeline"
     }
   }
 }
