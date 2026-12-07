@@ -13,7 +13,7 @@ from tests.conftest import FakeCtx
 
 URL = "https://git.example.invalid/team/dashboards.git"
 SSH_URL = "git@git.example.invalid:team/dashboards.git"
-TOKEN = "tok-0123456789-secret"
+TOKEN = "dummy-token-0123456789"
 PEM = "-----BEGIN OPENSSH PRIVATE KEY-----\nZHVtbXkta2V5\n-----END OPENSSH PRIVATE KEY-----\n"
 
 
