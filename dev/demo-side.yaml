@@ -1,0 +1,45 @@
+# Preview dashboard: the side-column and admin cards in the grid skin.
+# Synthetic ids, names and addresses only (the preview probes nothing).
+id: demo-side
+title: Seitenkarten (Raster)
+icon: view_sidebar
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+views:
+  - id: uebersicht
+    title: Übersicht
+    cards:
+      - {type: jarvis, id: jarvis}
+      - {type: timer, id: timer}
+      - {type: timer, id: timer-lesen, name: Timer (nur ansehen), readonly: true}
+      - type: calendar
+        id: termine
+        entities: [calendar.family]
+        days: 7
+        waste: sensor.waste_next_collection
+      - type: tasks
+        id: aufgaben
+        lists:
+          - {id: family, label: Familie, entity: todo.family}
+          - {id: shopping, label: Einkauf, entity: todo.shopping}
+      - type: calendar
+        id: termine-leer
+        name: Kalender ohne Eintrag
+        entities: []
+  - id: admin
+    title: Admin
+    cards:
+      - type: checks
+        id: pruefungen
+        nodes:
+          - {name: Node 1, url: 'https://node1.example:8006', temperature: sensor.node1_cpu_temperature}
+          - {name: Node 2, url: 'https://node2.example:8006'}
+        apps:
+          - {name: Home Assistant, url: 'https://ha.example', icon: home}
+          - {name: Dateiablage, url: 'https://files.example', icon: folder}
+          - {name: Wiki, url: 'https://wiki.example', icon: apps}
+      - type: pipeline
+        id: pipeline
+        projects:
+          - {name: Demo, project: 1, view: 1, open: 1, work: 2, review: 3}

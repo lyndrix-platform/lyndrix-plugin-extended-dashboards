@@ -144,7 +144,9 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   React.useEffect(() => () => setSession(null), [])
 
   const rules = React.useMemo(() => (view ? buildRules([...view.header, ...view.cards, ...view.side], schemaOf, canControl) : null), [view, canControl])
-  React.useEffect(() => {
+  // A layout effect: the cards' own effects (their first query, `useCardData`) run after every
+  // layout effect, so the session is there when they ask. A passive effect here ran after theirs.
+  React.useLayoutEffect(() => {
     if (viewId && rules) setSession({ dashboardId: id, view: viewId, rules })
   }, [id, viewId, rules])
 

@@ -631,6 +631,23 @@
         "step_ok": "done",
         "step_failed": "failed"
       }
+    },
+    "jarvis": {
+      "forbidden": "Voice control is not enabled for your account."
+    },
+    "side": {
+      "unavailable": "Data source not available yet",
+      "failed": "Data not reachable",
+      "stale": "As of {{time}}",
+      "stale_unknown": "out of date",
+      "stale_hint": "The last refresh failed; the last known state is shown."
+    },
+    "checks": {
+      "title": "Availability",
+      "empty": "No servers or applications configured"
+    },
+    "pipeline": {
+      "empty": "Nothing in the pipeline"
     }
   }
 }

@@ -631,6 +631,23 @@
         "step_ok": "erledigt",
         "step_failed": "fehlgeschlagen"
       }
+    },
+    "jarvis": {
+      "forbidden": "Sprachsteuerung ist für dein Konto nicht freigegeben."
+    },
+    "side": {
+      "unavailable": "Datenquelle noch nicht verfügbar",
+      "failed": "Daten nicht erreichbar",
+      "stale": "Stand {{time}}",
+      "stale_unknown": "veraltet",
+      "stale_hint": "Die letzte Aktualisierung hat nicht geklappt, gezeigt wird der letzte Stand."
+    },
+    "checks": {
+      "title": "Erreichbarkeit",
+      "empty": "Keine Server oder Anwendungen eingetragen"
+    },
+    "pipeline": {
+      "empty": "Nichts in der Pipeline"
     }
   }
 }
