@@ -33,6 +33,7 @@ from typing import Any
 from core.api import get_logger
 
 from ..model.card_schema import CardRegistry
+from ..model.issues import Issue, leveled
 from ..model.migration import LEGACY_PATH, LEGACY_SOURCE, content_hash
 from ..model.sources import (
     LOCAL_SOURCE,
@@ -50,7 +51,7 @@ from . import repository, wall
 from .catalog import Catalog
 from .cluster_lock import Busy, cluster_lock
 from .git_bridge import GitBridge
-from .ingest import SyncReport, ingest, issues_json, validate_text
+from .ingest import SyncReport, ingest, issues_json, validate_full, validate_text
 
 log = get_logger("Plugin:ExtendedDashboards:Sources")
 
@@ -87,11 +88,15 @@ class SaveResult:
     revision: int | None = None
     content_hash: str | None = None
     admin_detail: str | None = None
+    # Set on a successful save: what the document is allowed to do but should look at.
+    warnings: list[dict[str, Any]] | None = None
 
     def as_dict(self, *, admin: bool = False) -> dict[str, Any]:
         out: dict[str, Any] = {"ok": self.ok, "status": self.status, "message": self.message}
         if self.issues:
-            out["issues"] = self.issues
+            out["issues"] = leveled(self.issues)
+        if self.warnings is not None:
+            out["warnings"] = self.warnings
         if self.revision is not None:
             out["revision"] = self.revision
         if self.content_hash is not None:
@@ -135,6 +140,8 @@ class SourcesService:
         self.git: GitBridge | None = None
         self.is_ready = False
         self.roots: list[str] = [default_root()]
+        # Permission ids the manifest declares itself; a dashboard using one needs no access document.
+        self.reserved_permissions: frozenset[str] = frozenset()
         self.path_interval = DEFAULT_PATH_INTERVAL
         self._locks: dict[str, asyncio.Lock] = {}
         self._loop_task: asyncio.Task | None = None
@@ -600,6 +607,8 @@ class SourcesService:
         else:
             async with self._guard(source):
                 result = await self._save_file(row, path, text, user, expected_revision, expected_hash)
+        if result.ok and result.status in ("saved", "unchanged"):
+            result.warnings = await self._warnings_for(path, text)
         if result.ok and result.status == "saved":
             if source == LEGACY_SOURCE and path == wall.WALL_PATH:
                 await asyncio.to_thread(wall.clear_flag)
@@ -833,11 +842,53 @@ class SourcesService:
 
     # ── Validation without storing ──────────────────────────────────────────
 
+    async def _permission_warnings(self, model: Any) -> list[Issue]:
+        """``permission_undeclared`` for every permission ``model`` references that the
+        registration would have to declare itself. Decided by ``build_plan`` with the
+        catalog's access documents (in precedence order) and the manifest's reserved
+        ids, for this one dashboard: another dashboard auto-declaring the same id
+        does not count as a declaration."""
+        from .access import build_plan
+        from .host.host import access_sources
+
+        rows = await asyncio.to_thread(repository.list_sources)
+        plan = build_plan(
+            access_sources(self.catalog.snapshot.access, rows),
+            [model],
+            reserved_permissions=self.reserved_permissions,
+        )
+        labels = {p.id: p.label for p in plan.permissions if p.auto}
+        return [
+            Issue(
+                ref.path,
+                f"dashboard '{model.id}' uses the permission '{ref.permission}', which no access document "
+                f"declares; the plugin will create it automatically with the generated label "
+                f"'{labels[ref.permission]}', so the dashboard still works",
+                "permission_undeclared",
+                ref.line,
+                ref.column,
+            )
+            for ref in model.permission_refs
+            if ref.permission in labels
+        ]
+
+    async def _warnings_for(self, path: str, text: str) -> list[dict[str, Any]]:
+        """Warnings of a document that validated: the validator's own, plus undeclared permissions of a dashboard."""
+        _id, errors, warnings, model = await asyncio.to_thread(validate_full, path, text, self.catalog.registry)
+        if errors or model is None:
+            return []
+        if document_kind(path) == "dashboard":
+            warnings = [*warnings, *await self._permission_warnings(model)]
+        return leveled(issues_json(warnings), "warning")
+
     async def validate(self, text: str, path: str = "dashboard.yaml", source: str | None = None) -> dict[str, Any]:
         issues = self._too_large(text)
+        warnings: list[dict[str, Any]] = []
         summary: dict[str, Any] = {}
         if not issues:
-            _dashboard_id, errors, model = await asyncio.to_thread(validate_text, path, text, self.catalog.registry)
+            _dashboard_id, errors, found, model = await asyncio.to_thread(
+                validate_full, path, text, self.catalog.registry
+            )
             issues = issues_json(errors)
             if model is not None and document_kind(path) == "dashboard":
                 summary = {
@@ -857,9 +908,47 @@ class SourcesService:
                             "message": f"dashboard id '{model.id}' is already used by {owner[0]}/{owner[1]}",
                         }
                     ]
+                else:
+                    found = [*found, *await self._permission_warnings(model)]
             elif model is not None:
                 summary = {"permissions": len(model.permissions), "roles": len(model.roles)}
-        return {"ok": not issues, "issues": issues, "summary": summary}
+            warnings = leveled(issues_json(found), "warning")
+        return {"ok": not issues, "issues": [*leveled(issues), *warnings], "summary": summary}
+
+    # ── The rejected text of a file ─────────────────────────────────────────
+
+    def _read_checked(self, roots: list[str], directory: str, subdir: str, name: str, expected: str) -> str | None:
+        """The file's text if it reads cleanly and hashes to ``expected``; never raises."""
+        try:
+            with fs.open_dir(roots, directory, subdir=subdir) as fd:
+                text = fs.read_document(fd, name)
+        except (fs.PathRejected, OSError, ValueError):
+            return None
+        return text if content_hash(text) == expected else None
+
+    async def rejected_text(self, row: dict[str, Any], doc: dict[str, Any]) -> tuple[str | None, str | None]:
+        """``(text, hash)`` of the file a stored error refers to.
+
+        The hash is the stored ``error_hash`` (``None`` for ``db`` sources, no
+        error, or an unreadable file, which has no text). The text is read from
+        what is on disk now, by the same safe reader as the sync, and only
+        returned when it hashes to that value — so a file changed since the last
+        sync gives ``None``. No sync, no git request, no cross-instance lock: a
+        half-written file just fails the comparison.
+        """
+        digest = doc.get("error_hash")
+        if not doc.get("error") or row["type"] not in ("git", "path") or not digest or digest == "unreadable":
+            return None, None
+        config = row["config"]
+        if row["type"] == "path":
+            args = (list(self.roots), config["path"], "")
+        else:
+            if self.git is None:
+                return None, digest
+            checkout = self.git.checkout_dir(repo_id(row["name"], config["url"]))
+            args = ([checkout], checkout, config["subdir"])
+        text = await asyncio.to_thread(self._read_checked, *args, doc["path"], digest)
+        return text, digest
 
     # ── Status ──────────────────────────────────────────────────────────────
 
