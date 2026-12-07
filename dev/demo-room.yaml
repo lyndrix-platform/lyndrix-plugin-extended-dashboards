@@ -1,0 +1,90 @@
+# Preview dashboard: room cards in several configurations (full, plain switch,
+# read-only, asks first, nothing but a light). Synthetic ids and names only.
+id: demo-raum
+title: Räume (Demo)
+icon: meeting_room
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+views:
+  - id: main
+    title: Räume
+    cards:
+      - type: room
+        id: wohnen
+        name: Wohnzimmer
+        icon: weekend
+        light: light.living_all
+        presence: binary_sensor.living_presence
+        auto_light: input_boolean.living_auto_light
+        climate: climate.living
+        temperature: sensor.living_temperature
+        humidity: sensor.living_humidity
+        lights:
+          - {entity: light.living_ceiling, name: Deckenlampe, icon: lightbulb}
+          - {entity: light.living_backlight, name: TV-Backlight, icon: tv}
+          - {entity: light.living_floor, name: Stehlampe, icon: floor_lamp}
+          - {entity: light.living_shelf, name: Regal}
+        switches:
+          - {entity: switch.living_console, name: Spielkonsole, icon: sports_esports}
+        scenes:
+          - {entity: scene.living_day, name: Tag, icon: light_mode}
+          - {entity: scene.living_evening, name: Abend, icon: wb_twilight}
+          - {entity: scene.living_cinema, name: Kino, icon: movie}
+        covers:
+          - {entity: cover.living_window, name: Fenster}
+          - {entity: cover.living_terrace, name: Terrassentür}
+        media: media_player.living_speaker
+        sensors:
+          - {entity: binary_sensor.living_window, name: Fenster, kind: window}
+          - {entity: binary_sensor.living_motion, name: Bewegung, kind: motion}
+      - type: room
+        id: kueche
+        name: Küche
+        icon: countertops
+        light: light.kitchen_all
+        presence: binary_sensor.kitchen_presence
+        auto_light: input_boolean.kitchen_auto_light
+        temperature: sensor.kitchen_temperature
+        lights:
+          - {entity: light.kitchen_ceiling, name: Deckenlicht}
+          - {entity: light.kitchen_worktop, name: Arbeitslicht}
+      - type: room
+        id: schlafen
+        name: Schlafzimmer (fragt nach)
+        icon: bed
+        confirm: true
+        light: light.bedroom_all
+        temperature: sensor.bedroom_temperature
+        lights:
+          - {entity: light.bedroom_ceiling, name: Deckenlicht}
+        covers:
+          - {entity: cover.bedroom_window, name: Fenster}
+      - type: room
+        id: kind
+        name: Kinderzimmer (nur ansehen)
+        icon: crib
+        readonly: true
+        light: light.nursery_all
+        temperature: sensor.nursery_temperature
+        lights:
+          - {entity: light.nursery_night, name: Nachtlicht}
+      - type: room
+        id: keller
+        name: Waschküche
+        icon: local_laundry_service
+        light: switch.laundry_light
+        presence: binary_sensor.laundry_presence
+        switches:
+          - {entity: switch.laundry_dryer, name: Trockner}
+      - type: room
+        id: flur
+        name: Flur ohne Licht
+        icon: door_front
+        temperature: sensor.hall_temperature
+      - type: room
+        id: balkon
+        name: Balkon (nicht platziert)
+        icon: deck
+        hidden: true
+        light: light.balcony_all
