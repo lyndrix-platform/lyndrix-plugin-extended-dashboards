@@ -52,9 +52,12 @@ from ..logic.host import (
     ScopeTooLarge,
     StreamLimit,
     away_plan,
+    check_openings,
     connector_uses,
     dashboard_url,
     filter_history,
+    openings_to_check,
+    openings_uses,
 )
 from ..logic.sources import SourceError, SourcesService
 from ..logic.tickets import MAX_TICKET_LENGTH
@@ -412,19 +415,41 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
     @router.post("/dashboards/{dashboard_id}/away")
     async def away(dashboard_id: str, request: Request, identity: ApiIdentity = read) -> Any:
         """Run ``features.away.steps`` in order. The host takes entities and
-        actions from the configuration; the body is empty. A failing step does
-        not stop the others."""
+        actions from the configuration; the body is empty, ``{}`` or
+        ``{"confirmed": true|false}``. A failing step does not stop the others.
+
+        Window check first (``features.safety.openings``, unless
+        ``features.away.check_openings`` is false): an open or unknown contact
+        without ``confirmed: true`` is ``409 confirmation_required`` with
+        ``error.openings`` and nothing runs. ``confirmed`` confirms the openings
+        only; the steps themselves always ran confirmed (``confirmed=True`` per
+        call) — pressing the away button is the confirmation for them."""
 
         async def run() -> Any:
             caller = caller_of(identity)
-            if await _read_body(request, MAX_AWAY_BODY, empty_ok=True):
-                raise _Reply(400, "invalid_body", "the away sequence takes no parameters")
+            body = await _read_body(request, MAX_AWAY_BODY, empty_ok=True)
+            _only(body, {"confirmed"})
+            confirmed = body.get("confirmed", False)
+            if not isinstance(confirmed, bool):
+                raise _Reply(400, "invalid_body", "confirmed must be true or false")
             throttle("action", caller)
             entry, grant = visible(dashboard_id, caller.checker)
             require_feature_control(grant)
             steps, uses = away_plan(entry.model, grant)
             if not steps:
                 raise _Reply(404, "feature_not_configured", "this dashboard has no away sequence")
+            openings: list[dict[str, Any]] = []
+            to_check = openings_to_check(entry.model)
+            if to_check:
+                reading = await scope_for(caller, grant, openings_uses(grant, to_check))
+                openings = await check_openings(runtime(), reading, to_check)
+            if openings and confirmed is not True:
+                raise _Reply(
+                    409,
+                    "confirmation_required",
+                    "windows or doors are open or their state is unknown - confirm to leave anyway",
+                    openings=openings,
+                )
             scope = await scope_for(caller, grant, uses)
             results = []
             for step in steps:
@@ -437,7 +462,7 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
                 except ConnectorError as exc:
                     item.update(ok=False, error={"code": exc.code, "message": str(exc)})
                 results.append(item)
-            return {"ok": all(item["ok"] for item in results), "steps": results}
+            return {"ok": all(item["ok"] for item in results), "steps": results, "openings": openings}
 
         return await guarded(run)
 

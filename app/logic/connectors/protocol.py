@@ -39,7 +39,13 @@ HOST_SUBSCRIBES = (HELLO, ACCOUNTS, BYE, STATUS, STATE, CALL_RESULT, QUERY_RESUL
 HOST_EMITS = (DISCOVER, WANT, CALL, QUERY)
 
 CAPABILITIES = frozenset({"state", "actions", "history", "calendar", "todo", "image", "registries"})
+#: Query kinds a browser may ask for (``POST /dashboards/{id}/query``).
 QUERY_KINDS = frozenset({"history", "calendar", "todo", "image", "registries"})
+#: Query kinds only the host itself sends (``states``: the window check before
+#: the away sequence). Never reachable over HTTP; ``CallGate.states`` sends it.
+HOST_QUERY_KINDS = frozenset({"states"})
+#: Everything a connector may receive as ``dash:query`` ``kind``.
+ALL_QUERY_KINDS = QUERY_KINDS | HOST_QUERY_KINDS
 PHASES = frozenset({"idle", "connecting", "connected", "auth_failed", "error"})
 FIELD_TYPES = frozenset({"string", "secret", "url", "bool", "select"})
 
@@ -429,3 +435,37 @@ def parse_reply(payload: Any, *, max_chars: int = limits.MAX_RESULT_CHARS) -> Re
             code = raw_code
         message = clip_text(error.get("message"), limits.MAX_ERROR_MESSAGE)
     return Reply(ok=False, error_code=code, error_message=message)
+
+
+_STATES_ITEM_KEYS = frozenset({"s"})
+
+
+def parse_states_result(result: Any, requested: frozenset[str]) -> dict[str, dict[str, Any]]:
+    """The result of a ``states`` query: ``{states: {<entity_id>: {s, lc?}}}``.
+
+    Only ``requested`` ids are kept; anything else the connector named is
+    dropped unread. A requested entry must be well-formed (``s`` a bounded
+    string, ``lc`` epoch seconds, nothing else — no attributes), otherwise the
+    whole reply is invalid. A requested id missing from the reply stays
+    missing: the caller reads that as "unknown"."""
+    if not isinstance(result, dict):
+        raise ProtocolError("states result must be an object")
+    require_keys(result, frozenset({"states"}), frozenset(), what="states result")
+    states = result["states"]
+    if not isinstance(states, dict):
+        raise ProtocolError("states must be an object")
+    clean: dict[str, dict[str, Any]] = {}
+    for key, value in states.items():
+        if key not in requested:
+            continue
+        if not isinstance(value, dict):
+            raise ProtocolError("a state in a states result must be an object")
+        require_keys(value, _STATES_ITEM_KEYS, frozenset({"lc"}), what="states entry")
+        state = value["s"]
+        if not isinstance(state, str) or len(state) > limits.MAX_STATE_STRING:
+            raise ProtocolError("state string malformed")
+        item: dict[str, Any] = {"s": state}
+        if value.get("lc") is not None:
+            item["lc"] = _timestamp(value["lc"], "lc")
+        clean[key] = item
+    return clean

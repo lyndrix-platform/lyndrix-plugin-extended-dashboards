@@ -14,9 +14,13 @@ Checks, in order: ``hello`` shape after ``dash:discover``; ``accounts`` after
 no state; without ``want`` the account goes back to ``idle`` after the linger
 (if you pass ``linger`` — configure your connector with a short one for the
 test); a ``full`` state after the first ``want``, only for wanted entities;
-``null`` when an entity disappears (if you pass ``remove_entity``); calls with
+``null`` when an entity disappears (if you pass ``remove_entity``); with the
+capability ``state``, the host-internal ``states`` query is answered without
+any ``want`` and names only requested ids, and more than 50 ids or a malformed
+id is refused; calls with
 an undeclared action, unknown parameters and on someone else's personal account
-are refused, the latter without connecting; a call while the connection cap is
+and a query or ``states`` on someone else's personal account are refused, the
+latter without connecting; a call while the connection cap is
 exhausted answers ``not_connected`` (if you pass ``connection_cap`` — your
 connector's cap in the test, with at least cap + 1 shared accounts); every
 reply echoes ``request_id``; ``bye`` on stop (if you pass ``stop``).
@@ -38,6 +42,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..logic.connectors.limits import MAX_STATES_PER_QUERY
 from ..logic.connectors.protocol import (
     ACCOUNTS,
     BYE,
@@ -56,6 +61,7 @@ from ..logic.connectors.protocol import (
     parse_hello,
     parse_reply,
     parse_state_batch,
+    parse_states_result,
 )
 from ..logic.connectors.sanitize import ProtocolError
 from .bus import MemoryBus
@@ -349,10 +355,45 @@ class ConnectorConformance:
                 if parsed.ok and not self._connected_since(account, mark):
                     detail = "no phase=connected for the account"
                 self._add("query without want succeeds", not detail, detail)
+        await self._check_states(hello, account, user, entities, mark)
         await asyncio.sleep(self._quiet)
         leaked = self._states_with_content(account, mark)
         self._add("no state without want", not leaked, "dash:state for an account nobody wants" if leaked else "")
         await self._check_linger(account)
+
+    async def _check_states(self, hello: Hello, account: str, user: str, entities: list[str], mark: int) -> None:
+        """``states`` (capability ``state``): answered without a want, only the
+        requested ids come back, the parameter limits are the connector's own."""
+        names = ("states without want succeeds", "states names only requested ids", "states: over 50 ids refused")
+        names += ("states: malformed id refused",)
+        if "state" not in hello.capabilities:
+            for name in names:
+                self._add(name, None, "no state capability")
+            return
+        requested = entities[:1]
+        reply = await self._query(account, user, "states", {"entity_ids": requested})
+        parsed = self._parsed(names[0], reply)
+        if parsed is not None:
+            detail = "" if parsed.ok else f"refused: {parsed.error_code}"
+            if parsed.ok:
+                try:
+                    parse_states_result(parsed.result, frozenset(requested))
+                except ProtocolError as exc:
+                    detail = f"malformed states result: {exc}"
+            if not detail and not self._connected_since(account, mark):
+                detail = "no phase=connected for the account"
+            self._add(names[0], not detail, detail)
+            if parsed.ok:
+                raw = parsed.result.get("states") if isinstance(parsed.result, dict) else None
+                extra = sorted(set(raw) - set(requested)) if isinstance(raw, dict) else []
+                self._add(names[1], isinstance(raw, dict) and not extra, f"unrequested ids: {extra[:5]}")
+            else:
+                self._add(names[1], None, "states was refused")
+        too_many = [f"{entities[0]}_{i}" for i in range(MAX_STATES_PER_QUERY + 1)]
+        for name, ids in ((names[2], too_many), (names[3], ["Not An Entity"])):
+            parsed = self._parsed(name, await self._query(account, user, "states", {"entity_ids": ids}))
+            if parsed is not None:
+                self._add(name, not parsed.ok, "" if not parsed.ok else "query was accepted")
 
     async def _check_linger(self, account: str) -> None:
         if self._linger is None:
@@ -391,6 +432,7 @@ class ConnectorConformance:
         if personal is None:
             self._add("call: foreign personal account refused", None, "no personal account to test with")
             self._add("query: foreign personal account refused", None, "no personal account to test with")
+            self._add("states: foreign personal account refused", None, "no personal account to test with")
             return
         stranger = f"not-{personal.owner}"[:128]
         mark = len(self._seen)
@@ -405,6 +447,13 @@ class ConnectorConformance:
             )
             if parsed is not None:
                 self._add("query: foreign personal account refused", not parsed.ok, "query was accepted")
+        name = "states: foreign personal account refused"
+        if "state" not in hello.capabilities:
+            self._add(name, None, "no state capability")
+        else:
+            parsed = self._parsed(name, await self._query(personal.id, stranger, "states", {"entity_ids": [entity_id]}))
+            if parsed is not None:
+                self._add(name, not parsed.ok, "query was accepted")
         await asyncio.sleep(self._quiet)
         phases = self._phases(personal.id, mark)
         self._add(
