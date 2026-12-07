@@ -5,6 +5,10 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Karten-Pakete: eigene Plugins können Kartentypen mitbringen. Für bestehende Dashboards ändert sich nichts.
+
 ### Hinzugefügt
 - Karten-Pakete (H8, `docs/card-contract.md`): Plugins der Art `card` (`lyndrix.card.<name>`) melden ihre Kartentypen
   über den Bus an (`dash:cards_discover`, `dash:cards`, `dash:cards_bye`, nur lokal). Der Host nimmt eine Meldung nur
