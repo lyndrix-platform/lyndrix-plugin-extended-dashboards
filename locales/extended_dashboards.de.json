@@ -363,5 +363,262 @@
     "heating": "heizt · jetzt {{value}} °C",
     "lower": "Kühler",
     "raise": "Wärmer"
+  },
+  "dash": {
+    "common": {
+      "close": "Schließen",
+      "retry": "Erneut versuchen",
+      "yes": "ja",
+      "no": "nein"
+    },
+    "state": {
+      "on": "an",
+      "off": "aus",
+      "unavailable": "nicht erreichbar",
+      "unknown": "unbekannt",
+      "open": "offen",
+      "closed": "geschlossen",
+      "opening": "öffnet",
+      "closing": "schließt",
+      "locked": "verriegelt",
+      "unlocked": "entriegelt",
+      "home": "zu Hause",
+      "not_home": "unterwegs",
+      "playing": "spielt",
+      "paused": "pausiert",
+      "idle": "bereit",
+      "standby": "Standby",
+      "heat": "heizen",
+      "cool": "kühlen",
+      "auto": "automatisch",
+      "docked": "in der Station",
+      "cleaning": "saugt",
+      "returning": "fährt zurück",
+      "armed_away": "scharf (abwesend)",
+      "armed_home": "scharf (zu Hause)",
+      "disarmed": "aus",
+      "triggered": "ausgelöst"
+    },
+    "binary": {
+      "door": {
+        "on": "offen",
+        "off": "geschlossen"
+      },
+      "window": {
+        "on": "offen",
+        "off": "geschlossen"
+      },
+      "opening": {
+        "on": "offen",
+        "off": "geschlossen"
+      },
+      "garage_door": {
+        "on": "offen",
+        "off": "geschlossen"
+      },
+      "motion": {
+        "on": "Bewegung",
+        "off": "keine Bewegung"
+      },
+      "occupancy": {
+        "on": "belegt",
+        "off": "frei"
+      },
+      "presence": {
+        "on": "anwesend",
+        "off": "abwesend"
+      },
+      "smoke": {
+        "on": "Rauch erkannt",
+        "off": "kein Rauch"
+      },
+      "gas": {
+        "on": "Gas erkannt",
+        "off": "kein Gas"
+      },
+      "carbon_monoxide": {
+        "on": "CO erkannt",
+        "off": "kein CO"
+      },
+      "moisture": {
+        "on": "nass",
+        "off": "trocken"
+      },
+      "connectivity": {
+        "on": "verbunden",
+        "off": "getrennt"
+      },
+      "plug": {
+        "on": "eingesteckt",
+        "off": "nicht eingesteckt"
+      },
+      "power": {
+        "on": "Strom da",
+        "off": "kein Strom"
+      },
+      "battery": {
+        "on": "schwach",
+        "off": "in Ordnung"
+      },
+      "lock": {
+        "on": "entriegelt",
+        "off": "verriegelt"
+      },
+      "problem": {
+        "on": "Problem",
+        "off": "in Ordnung"
+      },
+      "safety": {
+        "on": "unsicher",
+        "off": "sicher"
+      },
+      "tamper": {
+        "on": "Manipulation",
+        "off": "unverändert"
+      },
+      "light": {
+        "on": "hell",
+        "off": "dunkel"
+      },
+      "running": {
+        "on": "läuft",
+        "off": "steht"
+      },
+      "vibration": {
+        "on": "Erschütterung",
+        "off": "ruhig"
+      },
+      "cold": {
+        "on": "kalt",
+        "off": "normal"
+      },
+      "heat": {
+        "on": "heiß",
+        "off": "normal"
+      }
+    },
+    "attr": {
+      "brightness": "Helligkeit",
+      "color_temp_kelvin": "Farbtemperatur (K)",
+      "rgb_color": "Farbe (RGB)",
+      "color_mode": "Farbmodus",
+      "supported_color_modes": "Farbmodi",
+      "device_class": "Geräteklasse",
+      "state_class": "Messart",
+      "current_position": "Position",
+      "battery_level": "Batterie"
+    },
+    "errors": {
+      "invalid_body": "Die Anfrage war fehlerhaft.",
+      "too_large": "Die Anfrage war zu groß.",
+      "dashboard_not_found": "Dieses Dashboard gibt es nicht, oder du darfst es nicht sehen.",
+      "entity_not_found": "Dieses Gerät gibt es nicht, oder du darfst es nicht sehen.",
+      "view_not_found": "Diese Ansicht gibt es nicht oder ist für dich nicht sichtbar.",
+      "control_forbidden": "Du darfst in diesem Dashboard nichts schalten.",
+      "not_controllable": "Dieses Gerät lässt sich in diesem Dashboard nicht schalten.",
+      "readonly": "Diese Karte ist nur zum Ansehen.",
+      "action_not_allowed": "Diese Aktion ist hier nicht erlaubt.",
+      "action_not_declared": "Das Gerät kennt diese Aktion nicht.",
+      "no_access": "Für diese Datenquelle ist kein Zugang eingerichtet.",
+      "confirmation_required": "Das Schalten muss erst bestätigt werden.",
+      "bad_parameter": "Dieser Wert passt nicht zur Aktion.",
+      "bad_query": "Diese Abfrage wird nicht unterstützt.",
+      "rate_limited": "Zu viele Aktionen in kurzer Zeit. Bitte kurz warten.",
+      "not_connected": "Noch keine Live-Verbindung. Schalten geht, sobald sie steht.",
+      "connector_unavailable": "Die Datenquelle ist gerade nicht erreichbar.",
+      "not_ready": "Der Dienst startet noch. Bitte gleich noch einmal versuchen.",
+      "rejected": "Die Datenquelle hat die Aktion abgelehnt.",
+      "bad_reply": "Die Datenquelle hat unverständlich geantwortet.",
+      "timeout": "Die Datenquelle hat nicht rechtzeitig geantwortet.",
+      "feature_control_forbidden": "Du darfst diese Funktion nicht auslösen.",
+      "feature_not_configured": "Diese Funktion ist in diesem Dashboard nicht eingerichtet.",
+      "manage_required": "Dafür fehlt das Recht, Dashboards zu bearbeiten.",
+      "grant_changed": "Deine Rechte haben sich geändert. Das Dashboard wird neu geladen.",
+      "too_many_streams": "Du hast zu viele Live-Verbindungen offen. Schließe andere Fenster.",
+      "stream_capacity": "Der Server hat gerade keine freie Live-Verbindung.",
+      "stream_not_available": "Für diese Anmeldung gibt es keine Live-Werte.",
+      "stream_needs_user": "Live-Werte gibt es nur für angemeldete Benutzer.",
+      "network": "Der Server ist nicht erreichbar.",
+      "unauthorized": "Du bist nicht mehr angemeldet.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "not_found": "Nicht gefunden.",
+      "generic": "Das hat nicht geklappt."
+    },
+    "stream": {
+      "lead": "Keine Live-Werte:",
+      "not_available": "mit diesem Zugang gibt es nur den gespeicherten Stand, zum Beispiel bei einem eingeschränkten API-Schlüssel.",
+      "needs_user": "ein Systemschlüssel gehört keinem Benutzer. Melde dich mit deinem Konto an.",
+      "too_many": "du hast schon zu viele Live-Verbindungen offen. Es wird später erneut versucht.",
+      "capacity": "der Server hat gerade keine freie Verbindung. Es wird später erneut versucht.",
+      "unavailable": "der Dienst liefert sie gerade nicht."
+    },
+    "link": {
+      "connecting": "Verbinde …",
+      "retrying": "Verbindung unterbrochen",
+      "static": "Nur gespeicherter Stand"
+    },
+    "access": {
+      "missing": "Kein Zugang eingerichtet",
+      "missing_hint": "Für „{{connector}}“ ist noch kein Zugang hinterlegt. Ein Administrator kann ihn einrichten.",
+      "personal_required": "Eigener Zugang nötig",
+      "personal_required_hint": "Für „{{connector}}“ brauchst du einen persönlichen Zugang. Hinterlege ihn in deinem Konto.",
+      "unavailable": "Datenquelle nicht verfügbar",
+      "unavailable_hint": "„{{connector}}“ antwortet gerade nicht. Es wird weiter versucht."
+    },
+    "card": {
+      "soon": "Noch nicht verfügbar",
+      "error": "Die Karte „{{type}}“ konnte nicht angezeigt werden"
+    },
+    "sensor": {
+      "open": "{{name}}: Details anzeigen"
+    },
+    "light": {
+      "toggle": "{{name}} schalten",
+      "open": "{{name}}: Details anzeigen",
+      "brightness": "Helligkeit von {{name}}"
+    },
+    "more": {
+      "turn_on": "Einschalten",
+      "turn_off": "Ausschalten",
+      "not_connected": "Schalten geht, sobald die Live-Verbindung steht.",
+      "last_changed": "Zuletzt geändert",
+      "entity": "Kennung"
+    },
+    "confirm": {
+      "title": "Wirklich ausführen?",
+      "body": "„{{name}}“ wird nur nach Rückfrage geschaltet. Jetzt ausführen?",
+      "no": "Abbrechen",
+      "yes": "Ausführen"
+    },
+    "page": {
+      "back": "Dashboards",
+      "views": "Ansichten",
+      "enter_full": "Vollbild",
+      "leave_full": "Vollbild verlassen",
+      "offline_title": "Server nicht erreichbar",
+      "offline_body": "Das Dashboard konnte nicht geladen werden. Es wird in wenigen Sekunden erneut versucht.",
+      "stale_note": "Keine Verbindung zum Server. Gezeigt wird der letzte Stand, es wird erneut versucht.",
+      "not_found_title": "Dashboard nicht gefunden oder kein Zugriff",
+      "not_found_body": "Es gibt kein Dashboard mit dieser Kennung, oder du darfst es nicht sehen. Prüfe die Adresse oder wähle eines aus der Übersicht.",
+      "forbidden_title": "Kein Zugriff",
+      "forbidden_body": "Dir fehlt das Leserecht für dieses Plugin. Bitte einen Administrator, es dir zu geben.",
+      "error_title": "Das Dashboard konnte nicht geladen werden",
+      "empty_title": "Diese Ansicht hat keine Karten",
+      "empty_body": "Karten stehen in der Dashboard-Datei. Wer Dashboards bearbeiten darf, kann dort welche hinzufügen.",
+      "to_overview": "Zur Übersicht"
+    },
+    "overview": {
+      "title": "Dashboards",
+      "views_one": "{{count}} Ansicht",
+      "views_other": "{{count}} Ansichten",
+      "view_only": "nur ansehen",
+      "legacy_title": "Wand-Dashboard (bisherige Ansicht)",
+      "legacy_meta": "Die bisherige Wandansicht",
+      "empty_title": "Noch kein Dashboard für dich",
+      "empty_body": "Dashboards legen Benutzer mit dem Recht zum Verwalten an, als Datei in einer Quelle. Einen Editor in dieser Oberfläche gibt es noch nicht. Sobald eines für dich sichtbar ist, erscheint es hier.",
+      "forbidden_title": "Kein Zugriff auf Dashboards",
+      "forbidden_body": "Dir fehlt das Leserecht für dieses Plugin. Bitte einen Administrator, es dir zu geben.",
+      "error_title": "Die Dashboards konnten nicht geladen werden"
+    }
   }
 }

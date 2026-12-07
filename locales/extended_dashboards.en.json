@@ -363,5 +363,262 @@
     "heating": "heating · now {{value}} °C",
     "lower": "Cooler",
     "raise": "Warmer"
+  },
+  "dash": {
+    "common": {
+      "close": "Close",
+      "retry": "Try again",
+      "yes": "yes",
+      "no": "no"
+    },
+    "state": {
+      "on": "on",
+      "off": "off",
+      "unavailable": "not reachable",
+      "unknown": "unknown",
+      "open": "open",
+      "closed": "closed",
+      "opening": "opening",
+      "closing": "closing",
+      "locked": "locked",
+      "unlocked": "unlocked",
+      "home": "home",
+      "not_home": "away",
+      "playing": "playing",
+      "paused": "paused",
+      "idle": "idle",
+      "standby": "standby",
+      "heat": "heating",
+      "cool": "cooling",
+      "auto": "automatic",
+      "docked": "docked",
+      "cleaning": "cleaning",
+      "returning": "returning",
+      "armed_away": "armed (away)",
+      "armed_home": "armed (home)",
+      "disarmed": "off",
+      "triggered": "triggered"
+    },
+    "binary": {
+      "door": {
+        "on": "open",
+        "off": "closed"
+      },
+      "window": {
+        "on": "open",
+        "off": "closed"
+      },
+      "opening": {
+        "on": "open",
+        "off": "closed"
+      },
+      "garage_door": {
+        "on": "open",
+        "off": "closed"
+      },
+      "motion": {
+        "on": "motion",
+        "off": "no motion"
+      },
+      "occupancy": {
+        "on": "occupied",
+        "off": "free"
+      },
+      "presence": {
+        "on": "present",
+        "off": "away"
+      },
+      "smoke": {
+        "on": "smoke detected",
+        "off": "no smoke"
+      },
+      "gas": {
+        "on": "gas detected",
+        "off": "no gas"
+      },
+      "carbon_monoxide": {
+        "on": "CO detected",
+        "off": "no CO"
+      },
+      "moisture": {
+        "on": "wet",
+        "off": "dry"
+      },
+      "connectivity": {
+        "on": "connected",
+        "off": "disconnected"
+      },
+      "plug": {
+        "on": "plugged in",
+        "off": "unplugged"
+      },
+      "power": {
+        "on": "powered",
+        "off": "no power"
+      },
+      "battery": {
+        "on": "low",
+        "off": "ok"
+      },
+      "lock": {
+        "on": "unlocked",
+        "off": "locked"
+      },
+      "problem": {
+        "on": "problem",
+        "off": "ok"
+      },
+      "safety": {
+        "on": "unsafe",
+        "off": "safe"
+      },
+      "tamper": {
+        "on": "tampered",
+        "off": "untouched"
+      },
+      "light": {
+        "on": "bright",
+        "off": "dark"
+      },
+      "running": {
+        "on": "running",
+        "off": "stopped"
+      },
+      "vibration": {
+        "on": "vibration",
+        "off": "still"
+      },
+      "cold": {
+        "on": "cold",
+        "off": "normal"
+      },
+      "heat": {
+        "on": "hot",
+        "off": "normal"
+      }
+    },
+    "attr": {
+      "brightness": "Brightness",
+      "color_temp_kelvin": "Color temperature (K)",
+      "rgb_color": "Color (RGB)",
+      "color_mode": "Color mode",
+      "supported_color_modes": "Color modes",
+      "device_class": "Device class",
+      "state_class": "Measurement",
+      "current_position": "Position",
+      "battery_level": "Battery"
+    },
+    "errors": {
+      "invalid_body": "The request was malformed.",
+      "too_large": "The request was too large.",
+      "dashboard_not_found": "This dashboard does not exist, or you may not see it.",
+      "entity_not_found": "This device does not exist, or you may not see it.",
+      "view_not_found": "This view does not exist or is not visible to you.",
+      "control_forbidden": "You may not switch anything in this dashboard.",
+      "not_controllable": "This device cannot be switched in this dashboard.",
+      "readonly": "This card is view only.",
+      "action_not_allowed": "This action is not allowed here.",
+      "action_not_declared": "The device does not know this action.",
+      "no_access": "No access is set up for this data source.",
+      "confirmation_required": "Switching has to be confirmed first.",
+      "bad_parameter": "This value does not fit the action.",
+      "bad_query": "This query is not supported.",
+      "rate_limited": "Too many actions in a short time. Please wait a moment.",
+      "not_connected": "No live connection yet. Switching works once it is up.",
+      "connector_unavailable": "The data source cannot be reached right now.",
+      "not_ready": "The service is still starting. Please try again shortly.",
+      "rejected": "The data source rejected the action.",
+      "bad_reply": "The data source answered in a way that could not be read.",
+      "timeout": "The data source did not answer in time.",
+      "feature_control_forbidden": "You may not trigger this function.",
+      "feature_not_configured": "This function is not set up in this dashboard.",
+      "manage_required": "You need the right to edit dashboards for this.",
+      "grant_changed": "Your permissions changed. The dashboard is reloading.",
+      "too_many_streams": "You have too many live connections open. Close other windows.",
+      "stream_capacity": "The server has no free live connection right now.",
+      "stream_not_available": "There are no live values for this login.",
+      "stream_needs_user": "Live values are only available to signed-in users.",
+      "network": "The server cannot be reached.",
+      "unauthorized": "You are no longer signed in.",
+      "forbidden": "You do not have permission for this.",
+      "not_found": "Not found.",
+      "generic": "That did not work."
+    },
+    "stream": {
+      "lead": "No live values:",
+      "not_available": "this login only gets the stored state, for example a restricted API key.",
+      "needs_user": "a system key belongs to no user. Sign in with your account.",
+      "too_many": "you already have too many live connections open. It will try again later.",
+      "capacity": "the server has no free connection right now. It will try again later.",
+      "unavailable": "the service is not delivering them right now."
+    },
+    "link": {
+      "connecting": "Connecting …",
+      "retrying": "Connection lost",
+      "static": "Stored state only"
+    },
+    "access": {
+      "missing": "No access set up",
+      "missing_hint": "No access is stored for \"{{connector}}\" yet. An administrator can set it up.",
+      "personal_required": "Personal access needed",
+      "personal_required_hint": "\"{{connector}}\" needs your own access. Store it in your account.",
+      "unavailable": "Data source not available",
+      "unavailable_hint": "\"{{connector}}\" is not answering right now. It keeps trying."
+    },
+    "card": {
+      "soon": "Not available yet",
+      "error": "The \"{{type}}\" card could not be shown"
+    },
+    "sensor": {
+      "open": "{{name}}: show details"
+    },
+    "light": {
+      "toggle": "Switch {{name}}",
+      "open": "{{name}}: show details",
+      "brightness": "Brightness of {{name}}"
+    },
+    "more": {
+      "turn_on": "Turn on",
+      "turn_off": "Turn off",
+      "not_connected": "Switching works once the live connection is up.",
+      "last_changed": "Last changed",
+      "entity": "Identifier"
+    },
+    "confirm": {
+      "title": "Really run this?",
+      "body": "\"{{name}}\" is only switched after a confirmation. Run it now?",
+      "no": "Cancel",
+      "yes": "Run"
+    },
+    "page": {
+      "back": "Dashboards",
+      "views": "Views",
+      "enter_full": "Full screen",
+      "leave_full": "Leave full screen",
+      "offline_title": "Server not reachable",
+      "offline_body": "The dashboard could not be loaded. It will try again in a few seconds.",
+      "stale_note": "No connection to the server. Showing the last state, trying again.",
+      "not_found_title": "Dashboard not found or no access",
+      "not_found_body": "There is no dashboard with this identifier, or you may not see it. Check the address or pick one from the overview.",
+      "forbidden_title": "No access",
+      "forbidden_body": "You lack the read permission for this plugin. Ask an administrator to grant it.",
+      "error_title": "The dashboard could not be loaded",
+      "empty_title": "This view has no cards",
+      "empty_body": "Cards are defined in the dashboard file. Whoever may edit dashboards can add some there.",
+      "to_overview": "To the overview"
+    },
+    "overview": {
+      "title": "Dashboards",
+      "views_one": "{{count}} view",
+      "views_other": "{{count}} views",
+      "view_only": "view only",
+      "legacy_title": "Wall dashboard (previous view)",
+      "legacy_meta": "The previous wall view",
+      "empty_title": "No dashboard for you yet",
+      "empty_body": "Dashboards are created by users with the manage right, as a file in a source. There is no editor in this interface yet. As soon as one is visible to you, it shows up here.",
+      "forbidden_title": "No access to dashboards",
+      "forbidden_body": "You lack the read permission for this plugin. Ask an administrator to grant it.",
+      "error_title": "The dashboards could not be loaded"
+    }
   }
 }
