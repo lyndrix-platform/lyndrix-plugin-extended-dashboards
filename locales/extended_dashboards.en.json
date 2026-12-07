@@ -344,6 +344,13 @@
     "go": "Everyone out",
     "running": "Running …",
     "open": "Still open: {{names}}",
+    "unknown": "State unknown: {{names}}",
+    "unchecked": "Windows cannot be checked.",
+    "unchecked_hint": "Check them yourself before you leave.",
+    "reason_connecting": "The live connection is being set up.",
+    "reason_retrying": "The live connection is interrupted, retrying.",
+    "go_anyway": "Leave anyway",
+    "server_confirm": "The server asks you to confirm before it runs the steps.",
     "done": "Done. Have a good day!",
     "partly": "Almost done: {{count}} step(s) did not work."
   },

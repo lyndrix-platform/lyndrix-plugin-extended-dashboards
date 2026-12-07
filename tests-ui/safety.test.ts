@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { detectorLevel, firingIds, firingKey, openIds, problemActive, readSafety, smokeLevel, worstLevel } from '../app/ui/react/dash/features/safety/logic'
+import { checkOpenings, detectorLevel, openingState, firingIds, firingKey, openIds, problemActive, readSafety, smokeLevel, worstLevel } from '../app/ui/react/dash/features/safety/logic'
 import type { SmokeDetector } from '../app/ui/react/dash/features/safety/logic'
 import type { EntityState } from '../app/ui/react/dash/types'
 
@@ -74,4 +74,34 @@ test('readSafety fills in what is missing and is null without a block', () => {
   assert.equal(read?.smoke.length, 1)
   assert.deepEqual(read?.smoke[0].problems, [])
   assert.equal(read?.smoke[0].room, 'hall')
+})
+
+test('openingState: only on is open, only off is closed; unavailable, unknown, odd values and a missing entity are unknown', () => {
+  assert.equal(openingState(s('on')), 'open')
+  assert.equal(openingState(s('off')), 'closed')
+  assert.equal(openingState(s('unavailable')), 'unknown')
+  assert.equal(openingState(s('unknown')), 'unknown')
+  assert.equal(openingState(s('')), 'unknown')
+  assert.equal(openingState(undefined), 'unknown')
+})
+
+test('checkOpenings sorts open and unknown ones apart, in configured order; closed ones are in neither list', () => {
+  const openings = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ entity: `demo/binary_sensor.${x}` }))
+  const check = checkOpenings(openings, world({
+    'demo/binary_sensor.a': s('off'), 'demo/binary_sensor.b': s('unavailable'), 'demo/binary_sensor.c': s('on'), 'demo/binary_sensor.d': s('unknown'),
+  }))
+  assert.deepEqual(check.open, ['demo/binary_sensor.c'])
+  assert.deepEqual(check.unknown, ['demo/binary_sensor.b', 'demo/binary_sensor.d', 'demo/binary_sensor.e'], 'e is not in the store at all')
+  assert.deepEqual(openIds(openings, world({ 'demo/binary_sensor.c': s('on') })), ['demo/binary_sensor.c'])
+})
+
+test('no stream yet (empty store): every configured opening is unknown, none is open', () => {
+  const openings = [{ entity: 'demo/binary_sensor.a' }, { entity: 'demo/binary_sensor.b' }]
+  assert.deepEqual(checkOpenings(openings, world({})), { open: [], unknown: ['demo/binary_sensor.a', 'demo/binary_sensor.b'] })
+})
+
+test('a dead smoke detector never reads as ok (it is a problem), also one that is missing from the store', () => {
+  assert.equal(detectorLevel(detector, world({ 'demo/binary_sensor.smoke': s('unknown') })), 'problem')
+  assert.equal(detectorLevel(detector, world({})), 'problem')
+  assert.equal(smokeLevel([detector], world({ 'demo/binary_sensor.smoke': s('unavailable') })), 'problem')
 })

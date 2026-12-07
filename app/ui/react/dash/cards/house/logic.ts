@@ -118,6 +118,50 @@ export function awayOutcome(result: { ok: boolean; steps: AwayStepResult[] }): A
   return { ok: result.ok && failed.length === 0, failed }
 }
 
+/** A window or door the server lists in its `409 confirmation_required` answer to "everybody leaves". */
+export interface AwayOpening { entity: string; name?: string; state: 'open' | 'unknown' }
+
+/** `error.openings` of that answer, whatever it holds; anything that is not "open" counts as unknown. */
+export function awayOpeningsOf(raw: unknown): AwayOpening[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item): AwayOpening[] => {
+    if (typeof item !== 'object' || item === null) return []
+    const { entity, name, state } = item as Record<string, unknown>
+    if (typeof entity !== 'string' || !entity) return []
+    return [{ entity, name: typeof name === 'string' && name ? name : undefined, state: state === 'open' ? 'open' : 'unknown' }]
+  })
+}
+
+export interface AwayWarnings {
+  /** names of windows and doors that are open (without a live link: as last known) */
+  open: string[]
+  /** names whose state is not known (unavailable, unknown, not delivered) */
+  unknown: string[]
+  /** the live connection is not up, so the windows cannot be checked */
+  unchecked: boolean
+}
+
+/**
+ * What the "everybody leaves" dialog warns about. The server's list (its 409 answer) wins once there is one. Without
+ * it: nothing when the check is off or nothing is configured; without an open live link the windows are "not
+ * checkable" (the last known open ones are still named, unknown ones are not listed one by one).
+ */
+export function awayWarnings(input: {
+  checking: boolean
+  live: boolean
+  check: { open: readonly string[]; unknown: readonly string[] }
+  server: readonly AwayOpening[] | null
+  nameFor: (entity: string) => string
+}): AwayWarnings {
+  const { checking, live, check, server, nameFor } = input
+  if (server) {
+    const names = (state: AwayOpening['state']) => server.filter((o) => o.state === state).map((o) => o.name ?? nameFor(o.entity))
+    return { open: names('open'), unknown: names('unknown'), unchecked: false }
+  }
+  if (!checking) return { open: [], unknown: [], unchecked: false }
+  return { open: check.open.map(nameFor), unknown: live ? check.unknown.map(nameFor) : [], unchecked: !live }
+}
+
 /** What the "away" sequence lists for one step. */
 export function awayStepLabel(step: { entity: string; action: string; name?: string }): string {
   return step.name ?? `${step.entity} · ${step.action}`
