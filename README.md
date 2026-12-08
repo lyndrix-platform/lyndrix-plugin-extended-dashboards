@@ -384,6 +384,7 @@ ruff check . && black --check . && mypy
 # Oberfläche
 npm install
 npm run typecheck
+npm test                    # Tests der Oberfläche (tests-ui/, Node-Testläufer über scripts/run-tests.mjs)
 npm run build               # schreibt app/ui/static/ui_bundle.js und ui_manage.js (werden mit eingecheckt)
 npm run size
 

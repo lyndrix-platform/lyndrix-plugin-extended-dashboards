@@ -233,11 +233,14 @@ export const dashApi = {
    */
   legacyConfigured: async (): Promise<boolean> => {
     try {
-      return ((await (await request('/status')).json()) as { configured?: boolean }).configured === true
+      return await dashApi.legacyWall()
     } catch {
       return false
     }
   },
+  /** The same question, for a caller that must tell "no" from "could not ask": throws DashApiError. */
+  legacyWall: async (signal?: AbortSignal): Promise<boolean> =>
+    ((await (await request('/status', { signal })).json()) as { configured?: boolean }).configured === true,
 
   // The unchanged routes behind the timer and notice cards.
   timers: async (): Promise<TimersBody> => (await request('/timers')).json(),

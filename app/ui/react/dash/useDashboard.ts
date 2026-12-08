@@ -109,6 +109,49 @@ export type ListState =
   | { phase: 'ready'; items: DashboardSummary[] }
   | { phase: 'error'; status: number; code: string; items: DashboardSummary[] | null }
 
+/** Wait before asking for the old wall again, or null when the failure is an answer ("no"). Pure. */
+export function legacyWallRetry(failure: Failure, attempt: number, rnd: Random = Math.random): number | null {
+  if (failure.status === 403) return null
+  return planDocumentRetry(failure, attempt, true, rnd)?.delayMs ?? 30_000
+}
+
+/**
+ * Is the old wall set up here? Null while that is not known. Asked only while
+ * `enabled` (a bare kiosk address, see `isBareKiosk`); otherwise the answer is
+ * "no" without a request. A wall tablet may boot before the network or the
+ * server is there, and it must not fall onto the dashboard list because one
+ * question failed: every failure is asked again (growing, jittered waits)
+ * until an answer comes. The one exception is 403: who may not read the
+ * plugin's status may not see the old wall either, so that counts as "no".
+ */
+export function useLegacyWall(enabled: boolean): boolean | null {
+  const [known, setKnown] = React.useState<boolean | null>(null)
+  React.useEffect(() => {
+    if (!enabled) return
+    const life = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+    const ask = (): void => {
+      dashApi.legacyWall(life.signal).then(
+        (configured) => !life.signal.aborted && setKnown(configured),
+        (err) => {
+          if (life.signal.aborted) return
+          const failure = { status: err instanceof DashApiError ? err.status : 0, code: err instanceof DashApiError ? err.code : 'network' }
+          const wait = legacyWallRetry(failure, attempt++)
+          if (wait === null) return setKnown(false)
+          timer = setTimeout(ask, wait)
+        },
+      )
+    }
+    ask()
+    return () => {
+      life.abort()
+      clearTimeout(timer)
+    }
+  }, [enabled])
+  return enabled ? known : false
+}
+
 /** The caller's dashboards. Loads when `enabled` turns on; keeps the last list while it reloads. */
 export function useDashboardList(enabled: boolean): { state: ListState; retry: () => void } {
   const [state, setState] = React.useState<ListState>({ phase: 'loading', items: null })
