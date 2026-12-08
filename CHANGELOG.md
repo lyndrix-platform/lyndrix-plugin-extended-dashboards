@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+
+### Geändert
+- Das Plugin hat keinen festen Eintrag in der Seitenleiste mehr. Bisher stand dort „Extended Dashboards" neben dem
+  Eintrag des Dashboards und zeigte dieselbe Seite. Jetzt gibt es je Dashboard mit `nav: true` einen Eintrag; nur
+  solange kein Dashboard einen hat, führt ein Eintrag „Dashboards" zur Seite des Plugins. Deren Adresse bleibt.
+  Auch die Kachel des Plugins auf dem eingebauten Dashboard der Shell entfällt (sie hängt am selben Merkmal).
+
 ## [0.3.0] - 2026-12-07
 
 Karten-Pakete: eigene Plugins können Kartentypen mitbringen. Für bestehende Dashboards ändert sich nichts.

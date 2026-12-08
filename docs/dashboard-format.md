@@ -46,7 +46,7 @@ Rechte-Beispiel in `examples/access.example.yaml`.
 | `id` | ja | Kennung des Dashboards: `[a-z0-9][a-z0-9_-]{0,47}`. |
 | `title` | ja | Titel, 1–80 Zeichen. |
 | `icon` | | Material-Symbol, Standard `dashboard`. |
-| `nav` | | Eintrag in der Seitenleiste, Standard `true`. |
+| `nav` | | Eigener Eintrag in der Seitenleiste, Standard `true`. Nur für Dashboards ohne `access.view`, siehe [API, Navigation](api.md#navigation). |
 | `access` | | `view` und `control`: lokale Rechte-IDs (siehe unten). |
 | `defaults` | | `connector`: Konnektor für Entity-IDs ohne Präfix. |
 | `connectors` | | je Konnektor `account: personal` verlangt den eigenen Zugang des Benutzers. |

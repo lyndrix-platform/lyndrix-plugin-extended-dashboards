@@ -332,13 +332,22 @@ scheiterte). Auf einem Core ohne Anmeldung von Rechten ist `supported` `false`, 
 
 ## Navigation
 
-Dashboards mit `nav: true` erscheinen in der Seitenleiste des Cores. Der Core kann einen Eintrag aber nur nach dem
-Plugin-Recht filtern, nicht nach einem Recht je Eintrag. Deshalb meldet der Host **nur Dashboards ohne
-`access.view`** (und mit mindestens einer Ansicht ohne eigenes Recht) als Eintrag an. Ein Dashboard mit eigenem
-Leserecht ist über die Übersicht der Dashboards erreichbar, aber nicht in der Seitenleiste – sonst sähen Benutzer
-ohne Recht seinen Titel.
+Das Plugin hat keinen festen Eintrag in der Seitenleiste. Die Einträge meldet der Host zur Laufzeit an, in der
+Gruppe „Dashboards":
 
-Den Eintrag sieht nur, wer zwei Rechte des Cores hat: das allgemeine `api:read` (ohne es liefert `GET /api/nav`
+- **Je Dashboard mit `nav: true` ein Eintrag.** Der Core kann einen Eintrag aber nur nach dem Plugin-Recht filtern,
+  nicht nach einem Recht je Eintrag. Deshalb meldet der Host **nur Dashboards ohne `access.view`** (und mit
+  mindestens einer Ansicht ohne eigenes Recht) an. Ein Dashboard mit eigenem Leserecht ist über die Übersicht der
+  Dashboards erreichbar, aber nicht in der Seitenleiste – sonst sähen Benutzer ohne Recht seinen Titel.
+- **Hat kein Dashboard einen Eintrag, steht dort der Eintrag „Dashboards" (Kennung `plugin.overview`).** Er führt
+  zur Seite des Plugins. So bleibt die Seite erreichbar, bevor es das erste Dashboard gibt und wenn alle Dashboards ein
+  eigenes Leserecht oder `nav: false` haben. Sobald ein Dashboard einen Eintrag hat, entfällt er: Beide Einträge
+  öffneten sonst dieselbe Seite.
+
+Die Seite selbst bleibt unter ihrer Adresse (`/apps/lyndrix-plugin-extended_dashboards/dashboards`) erreichbar,
+mit und ohne Eintrag: für Adressen von Wand-Tablets, für die Startseite der Shell und für Links.
+
+Die Einträge sieht nur, wer zwei Rechte des Cores hat: das allgemeine `api:read` (ohne es liefert `GET /api/nav`
 nichts) und das Plugin-Recht `plugin:lyndrix.plugin.extended_dashboards`, nach dem der Core die Einträge filtert.
 Das Leserecht dieses Plugins (`plugin:lyndrix.plugin.extended_dashboards:api:read`) allein reicht für die
 Seitenleiste nicht, wohl aber für die Übersicht und die Dashboards selbst.
