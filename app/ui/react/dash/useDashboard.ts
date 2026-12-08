@@ -109,9 +109,16 @@ export type ListState =
   | { phase: 'ready'; items: DashboardSummary[] }
   | { phase: 'error'; status: number; code: string; items: DashboardSummary[] | null }
 
-/** Wait before asking for the old wall again, or null when the failure is an answer ("no"). Pure. */
-export function legacyWallRetry(failure: Failure, attempt: number, rnd: Random = Math.random): number | null {
-  if (failure.status === 403) return null
+/**
+ * What follows a failed old-wall question. Pure.
+ *   a number  wait this long, then ask again
+ *   'no'      the failure is an answer: 403, the account may not read the plugin's status
+ *   'stop'    401: the session ended and the API client is already on its way to /login; asking again
+ *             would only repeat that
+ */
+export function legacyWallRetry(failure: Failure, attempt: number, rnd: Random = Math.random): number | 'no' | 'stop' {
+  if (failure.status === 401) return 'stop'
+  if (failure.status === 403) return 'no'
   return planDocumentRetry(failure, attempt, true, rnd)?.delayMs ?? 30_000
 }
 
@@ -121,8 +128,9 @@ export function legacyWallRetry(failure: Failure, attempt: number, rnd: Random =
  * "no" without a request. A wall tablet may boot before the network or the
  * server is there, and it must not fall onto the dashboard list because one
  * question failed: every failure is asked again (growing, jittered waits)
- * until an answer comes. The one exception is 403: who may not read the
- * plugin's status may not see the old wall either, so that counts as "no".
+ * until an answer comes. The exceptions: 403 counts as "no" (who may not read
+ * the plugin's status may not see the old wall either), and after a 401 the
+ * API client leaves for the login page, so nothing more is asked.
  */
 export function useLegacyWall(enabled: boolean): boolean | null {
   const [known, setKnown] = React.useState<boolean | null>(null)
@@ -137,9 +145,10 @@ export function useLegacyWall(enabled: boolean): boolean | null {
         (err) => {
           if (life.signal.aborted) return
           const failure = { status: err instanceof DashApiError ? err.status : 0, code: err instanceof DashApiError ? err.code : 'network' }
-          const wait = legacyWallRetry(failure, attempt++)
-          if (wait === null) return setKnown(false)
-          timer = setTimeout(ask, wait)
+          const next = legacyWallRetry(failure, attempt++)
+          if (next === 'stop') return
+          if (next === 'no') return setKnown(false)
+          timer = setTimeout(ask, next)
         },
       )
     }

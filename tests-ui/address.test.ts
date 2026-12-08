@@ -98,15 +98,16 @@ test('which addresses ask whether the old wall is set up', () => {
   assert.equal(isBareKiosk('?kiosk=1&legacy=1'), false)
 })
 
-test('a failed old-wall question is asked again; only 403 is an answer', () => {
+test('a failed old-wall question is asked again; 403 is an answer, 401 leaves it to the login redirect', () => {
   const mid = () => 0.5
-  assert.equal(legacyWallRetry({ status: 403, code: 'forbidden' }, 0, mid), null)
+  assert.equal(legacyWallRetry({ status: 403, code: 'forbidden' }, 0, mid), 'no')
+  assert.equal(legacyWallRetry({ status: 401, code: 'unauthorized' }, 0, mid), 'stop')
   for (const failure of [{ status: 0, code: 'network' }, { status: 0, code: 'timeout' }, { status: 503, code: 'not_ready' }, { status: 500, code: 'internal' }, { status: 404, code: 'not_found' }, { status: 429, code: 'rate_limited' }]) {
     const wait = legacyWallRetry(failure, 0, mid)
     assert.ok(typeof wait === 'number' && wait >= 1000, `${failure.status} ${failure.code} is retried`)
   }
   // the waits grow and stay bounded
-  const first = legacyWallRetry({ status: 0, code: 'network' }, 0, mid)!
-  const later = legacyWallRetry({ status: 0, code: 'network' }, 20, mid)!
+  const first = legacyWallRetry({ status: 0, code: 'network' }, 0, mid) as number
+  const later = legacyWallRetry({ status: 0, code: 'network' }, 20, mid) as number
   assert.ok(later > first && later <= 5 * 60_000)
 })
