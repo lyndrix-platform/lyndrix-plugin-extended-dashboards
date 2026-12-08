@@ -107,7 +107,7 @@ manifest = ModuleManifest(
     # statically from this file (identity check, recorded version).
     id="lyndrix.plugin.extended_dashboards",
     name="Extended Dashboards",
-    version="0.3.0",
+    version="0.3.1",
     description=(
         "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
         "card plugins. The wall dashboard for tablets (Home Assistant rooms, lights, shutters, timers) "
@@ -127,8 +127,11 @@ manifest = ModuleManifest(
     ui_route="/dashboards",
     react_ui=True,
     i18n_namespace="extended_dashboards",
+    # The page exists, but the plugin has no sidebar entry of its own: the host publishes one entry per
+    # dashboard at runtime (app/logic/host, ``nav_entries``), and one for the page itself only while no
+    # dashboard has an entry. A fixed entry next to them showed the same page twice.
     react_routes=[
-        {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": True},
+        {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": False},
     ],
     settings_schema=[
         {
