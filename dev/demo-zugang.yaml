@@ -1,0 +1,15 @@
+# Preview dashboard: cards whose data source has no usable access.
+# `demo` is a personal account here (nobody has set one up), `ha` is not installed.
+id: demo-zugang
+title: Zugänge (Demo)
+icon: key
+nav: true
+defaults: {connector: demo}
+connectors:
+  demo: {account: personal}
+views:
+  - id: main
+    title: Zugänge
+    cards:
+      - {type: light, id: eigenes, name: Lampe mit eigenem Zugang, entity: light.desk}
+      - {type: sensor, id: ha, name: Nicht installierte Quelle, entity: ha/sensor.attic_temperature}

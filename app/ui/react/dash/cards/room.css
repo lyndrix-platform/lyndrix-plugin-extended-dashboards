@@ -1,0 +1,697 @@
+/* Room card: the tile and its popup. Ported from the wall's `wd-tile` and
+ * `wd-pop` rules; every class is `ed-room…` and lives under `.ed-root`.
+ *
+ * Tokens the dashboard base lacks (the wall had them as --wd-*), defined here:
+ *   --ed-room-lamp / -deep   amber of a lit room (--wd-lamp, --wd-lamp-deep)
+ *   --ed-room-lamp-fg        amber for icons and text on either theme
+ *   --ed-room-night          the thermostat's heating colour (--wd-night)
+ *   --ed-room-lock           violet of the lock marker (was a fixed #c4b5fd)
+ */
+.ed-root {
+  --ed-room-lamp: #ffcf7a;
+  --ed-room-lamp-deep: #ffb347;
+  --ed-room-night: #ff9d4d;
+  /* amber for icons and text: stays readable on the light theme's pale surfaces */
+  --ed-room-lamp-fg: color-mix(in srgb, var(--ed-room-lamp-deep) 78%, var(--ed-ink));
+  --ed-room-lock: color-mix(in srgb, #8b5cf6 62%, var(--ed-ink));
+}
+
+/* ── Tile ───────────────────────────────────────────────────────────────── */
+.ed-root .ed-card--room.ed-bare {
+  flex: 1;
+  align-items: stretch;
+  height: 100%;
+}
+.ed-root .ed-room {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: var(--ed-radius);
+  background: var(--ed-card-bg);
+  border: 1px solid var(--ed-card-bd);
+  box-shadow: var(--ed-card-shadow);
+}
+/* The whole tile opens the room; the round icon on top of it switches the light. */
+.ed-root .ed-room__open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.ed-root .ed-room > :not(.ed-room__open) {
+  position: relative;
+  pointer-events: none;
+}
+.ed-root .ed-room > .ed-roompres {
+  position: absolute;
+}
+.ed-root .ed-room > .ed-room__ic {
+  z-index: 2;
+  pointer-events: auto;
+}
+.ed-root .ed-room__ic {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  transition: transform 0.18s var(--ed-ease), opacity 0.18s var(--ed-ease);
+}
+/* A 44 px disc with a 64 px touch target. */
+.ed-root .ed-room__ic::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.ed-root .ed-room__ic:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ed-root .ed-room__ic:disabled {
+  opacity: 1;
+}
+.ed-root .ed-room__ic.ed-busy {
+  opacity: 0.62;
+}
+.ed-root .ed-room__name {
+  font-size: 1.06em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ed-root .ed-room__st {
+  color: var(--ed-muted);
+  font-size: 0.875em;
+  line-height: 1.3;
+}
+.ed-root .ed-room__ft {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  overflow: hidden;
+  color: var(--ed-muted);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.ed-root .ed-room.is-lit {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ed-room-lamp-deep) 20%, transparent),
+    var(--ed-card-bg) 62%
+  );
+  border-color: color-mix(in srgb, var(--ed-room-lamp) 32%, transparent);
+}
+.ed-root .ed-room.is-lit .ed-room__ic {
+  background: color-mix(in srgb, var(--ed-room-lamp) 18%, transparent);
+  color: var(--ed-room-lamp-fg);
+}
+/* On a lit tile secondary text is tinted from the lamp colour, not grey. */
+.ed-root .ed-room.is-lit .ed-room__st,
+.ed-root .ed-room.is-lit .ed-room__ft {
+  color: color-mix(in srgb, var(--ed-room-lamp) 30%, var(--ed-ink) 55%);
+}
+.ed-root .ed-room.is-bad {
+  border-color: color-mix(in srgb, var(--ed-down) 35%, transparent);
+}
+.ed-root .ed-room.is-bad .ed-room__ic {
+  color: var(--ed-down);
+}
+.ed-root .ed-roompres {
+  top: 8px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ed-ok);
+}
+.ed-root .ed-roommanual {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ed-room-lamp-fg);
+}
+
+/* ── Popup frame ────────────────────────────────────────────────────────── */
+.ed-root .ed-roompop {
+  container: ed-roompop / inline-size;
+  /* never shrinks below its content: the sheet body scrolls instead */
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.ed-root .ed-roombar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.ed-root .ed-roombar:not(:has(.ed-roomchip, .ed-roomauto)) {
+  display: none;
+}
+.ed-root .ed-roombar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.ed-root .ed-roomchip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  font-size: 0.875em;
+  white-space: nowrap;
+}
+.ed-root .ed-roomchip.is-live {
+  color: color-mix(in srgb, var(--ed-acc) 55%, var(--ed-ink));
+}
+.ed-root .ed-roomchip.is-lock {
+  color: var(--ed-room-lock);
+}
+.ed-root .ed-roomgrid {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-height: 30em;
+}
+.ed-root .ed-roomcol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+/* ── Panels ─────────────────────────────────────────────────────────────── */
+.ed-root .ed-roompanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ed-ink) 3%, transparent);
+  border: 1px solid var(--ed-soft);
+}
+.ed-root .ed-roompanel.is-lit {
+  /* A coloured lamp lights the border in its colour, white light in amber. */
+  border-color: color-mix(in srgb, var(--ed-room-glow, var(--ed-room-lamp)) 34%, transparent);
+}
+.ed-root .ed-roompanel__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ed-root .ed-roompanel__title > svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-roompanel__title b {
+  display: block;
+  font-size: 1.06em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ed-root .ed-roompanel__title span {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.8em;
+}
+.ed-root .ed-roomcdot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+/* ── Controls shared by the popup: pressed feedback, disabled ───────────── */
+.ed-root .ed-roombtn,
+.ed-root .ed-roomseg__b,
+.ed-root .ed-roomswatch,
+.ed-root .ed-roompreset,
+.ed-root .ed-roomlt,
+.ed-root .ed-roomtune,
+.ed-root .ed-roomscene,
+.ed-root .ed-roomcbtn button {
+  transition: transform 0.18s var(--ed-ease), opacity 0.18s var(--ed-ease), background 0.18s var(--ed-ease);
+}
+.ed-root .ed-roombtn:active:not(:disabled),
+.ed-root .ed-roomseg__b:active:not(:disabled),
+.ed-root .ed-roomswatch:active:not(:disabled),
+.ed-root .ed-roompreset:active:not(:disabled),
+.ed-root .ed-roomlt:active:not(:disabled),
+.ed-root .ed-roomtune:active:not(:disabled),
+.ed-root .ed-roomscene:active:not(:disabled),
+.ed-root .ed-roomcbtn button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ed-root .ed-roombtn:disabled,
+.ed-root .ed-roomseg__b:disabled,
+.ed-root .ed-roomswatch:disabled,
+.ed-root .ed-roompreset:disabled,
+.ed-root .ed-roomlt:disabled,
+.ed-root .ed-roomtune:disabled,
+.ed-root .ed-roomscene:disabled,
+.ed-root .ed-roomcbtn button:disabled {
+  opacity: 0.5;
+}
+.ed-root .ed-roombtn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--ed-faint);
+  border: 1px solid var(--ed-soft);
+  color: var(--ed-ink);
+}
+
+/* ── Segmented switches ─────────────────────────────────────────────────── */
+.ed-root .ed-roomseg {
+  display: flex;
+  gap: 6px;
+}
+.ed-root .ed-roomseg--fill > .ed-roomseg__b {
+  flex: 1;
+}
+.ed-root .ed-roomseg__b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  font-size: 0.875em;
+  white-space: nowrap;
+}
+.ed-root .ed-roomseg__b.is-on {
+  background: color-mix(in srgb, var(--ed-acc) 15%, transparent);
+  color: var(--ed-ink);
+}
+.ed-root .ed-roomauto {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+}
+.ed-root .ed-roomauto .ed-roomseg__b {
+  background: none;
+}
+.ed-root .ed-roomauto .ed-roomseg__b.is-on {
+  background: color-mix(in srgb, var(--ed-acc) 15%, transparent);
+}
+.ed-root .ed-roomauto .ed-roomseg__b.is-lamp {
+  background: color-mix(in srgb, var(--ed-room-lamp) 18%, transparent);
+}
+.ed-root .ed-roomseg__b.is-lamp svg {
+  color: var(--ed-room-lamp-fg);
+}
+.ed-root .ed-roomwins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── Dimmer, swatches, wheel ────────────────────────────────────────────── */
+.ed-root .ed-roomdim {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ed-ink) 6%, transparent);
+  border: 1px solid var(--ed-soft);
+  touch-action: none;
+  cursor: ns-resize;
+}
+.ed-root .ed-roomdim__fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--ed-room-lamp-deep), #ffe0ad);
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+/* A lamp in a colour mode fills the slider in its own colour. */
+.ed-root .ed-roomdim.is-rgb .ed-roomdim__fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--ed-room-fill) 62%, #000), var(--ed-room-fill));
+}
+.ed-root .ed-roomdim.is-off .ed-roomdim__fill {
+  opacity: 0.25;
+}
+.ed-root .ed-roomdim__val {
+  position: absolute;
+  left: 18px;
+  top: 14px;
+  font-size: 2.5em;
+  font-weight: 600;
+  line-height: 1.2;
+  /* Readable on the dark track and on the amber fill alike. */
+  color: #fff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+.ed-root .ed-roomdim.is-ro {
+  cursor: default;
+}
+.ed-root .ed-roomsw {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ed-root .ed-roomswatch {
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+}
+.ed-root .ed-roomswatch.is-on {
+  border-color: var(--ed-ink);
+}
+.ed-root .ed-roomwheel {
+  display: grid;
+  place-items: center;
+  padding: 4px 0;
+  touch-action: none;
+}
+.ed-root .ed-roomwheel.is-ro {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ed-root .ed-roomwheel__handle > div {
+  width: 30px;
+  height: 30px;
+  transform: translate(-15px, -15px);
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+}
+.ed-root .ed-roompresets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.ed-root .ed-roompreset {
+  height: 44px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, #fff 20%, transparent);
+}
+
+/* ── Lamps and sockets, scenes ──────────────────────────────────────────── */
+.ed-root .ed-roomlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ed-root .ed-roomscenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7em, 1fr));
+  gap: 8px;
+}
+.ed-root .ed-roomltw {
+  position: relative;
+  min-width: 0;
+}
+.ed-root .ed-roomlt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ed-ink) 4%, transparent);
+  border: 1px solid var(--ed-soft);
+}
+.ed-root .ed-roomlt > svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-roomlt.is-on {
+  border-color: color-mix(in srgb, var(--ed-room-lamp) 32%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ed-room-lamp-deep) 15%, transparent),
+    color-mix(in srgb, var(--ed-ink) 3%, transparent) 60%
+  );
+}
+.ed-root .ed-roomlt.is-on > svg {
+  color: var(--ed-room-lamp-fg);
+}
+.ed-root .ed-roomlt.is-rgb {
+  border-color: color-mix(in srgb, var(--ed-room-glow) 45%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ed-room-glow) 20%, transparent),
+    color-mix(in srgb, var(--ed-ink) 3%, transparent) 60%
+  );
+}
+.ed-root .ed-roomlt.is-rgb > svg {
+  color: var(--ed-room-glow);
+}
+.ed-root .ed-roomlt.is-bad {
+  border-color: color-mix(in srgb, var(--ed-down) 30%, transparent);
+}
+.ed-root .ed-roomlt.is-bad > svg {
+  color: var(--ed-down);
+}
+.ed-root .ed-roomlt__txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+.ed-root .ed-roomlt__txt b {
+  font-size: 0.94em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ed-root .ed-roomlt__txt span {
+  color: var(--ed-muted);
+  font-size: 0.8em;
+}
+/* A lamp tile with its own controls: the tune button sits inside the tile. */
+.ed-root .ed-roomltw.has-tune > .ed-roomlt {
+  padding-right: 64px;
+}
+.ed-root .ed-roomtune {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 12px;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+}
+.ed-root .ed-roomltw.is-sel > .ed-roomlt {
+  box-shadow: inset 0 0 0 2px var(--ed-acc);
+}
+.ed-root .ed-roomltw.is-sel > .ed-roomtune {
+  background: color-mix(in srgb, var(--ed-acc) 18%, transparent);
+  color: var(--ed-ink);
+}
+.ed-root .ed-roomscene {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ed-ink) 4%, transparent);
+  border: 1px solid var(--ed-soft);
+  font-size: 0.875em;
+}
+.ed-root .ed-roomscene > svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-roomscene.is-on {
+  border-color: color-mix(in srgb, var(--ed-acc) 22%, transparent);
+  background: color-mix(in srgb, var(--ed-acc) 12%, transparent);
+}
+.ed-root .ed-roomscene.is-on > svg {
+  color: var(--ed-acc);
+}
+
+/* ── Speaker and thermostat row, sensor values ──────────────────────────── */
+.ed-root .ed-roomrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ed-ink) 4%, transparent);
+  border: 1px solid var(--ed-soft);
+}
+.ed-root .ed-roomrow__art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+}
+.ed-root .ed-roomrow__txt {
+  flex: 1;
+  min-width: 0;
+}
+.ed-root .ed-roomrow__txt b {
+  display: block;
+  font-weight: 600;
+}
+.ed-root .ed-roomrow__sub {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.8em;
+}
+.ed-root .ed-roomclim.is-heat .ed-roomrow__art {
+  color: var(--ed-room-night);
+}
+.ed-root .ed-roomclim__t {
+  min-width: 64px;
+  text-align: center;
+  font-size: 1.4em;
+  font-weight: 600;
+}
+.ed-root .ed-roomkvs {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  margin-top: auto;
+  padding: 16px 12px;
+}
+.ed-root .ed-roomkv {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ed-muted);
+  font-size: 0.8em;
+}
+.ed-root .ed-roomkv b {
+  color: var(--ed-ink);
+  font-size: 1.4em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ed-root .ed-roomempty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  color: var(--ed-muted);
+  text-align: center;
+}
+
+/* ── Shutters ───────────────────────────────────────────────────────────── */
+.ed-root .ed-roomcover__body {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+}
+.ed-root .ed-roomshutter {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--ed-soft);
+  /* The open window behind the shutter. */
+  background: linear-gradient(180deg, #26406b, #14213d);
+}
+.ed-root .ed-roomshutter__slats {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(180deg, #2a3552 0 9px, #222b44 9px 11px);
+  transform-origin: 50% 0;
+  will-change: transform;
+  transition: transform 0.5s var(--ed-ease);
+}
+.ed-root .ed-roomcbtn {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+  width: 64px;
+}
+.ed-root .ed-roomcbtn button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 14px;
+  background: var(--ed-faint);
+  border: 1px solid var(--ed-soft);
+}
+
+/* ── Layout by the popup's own width (after the base rules, so these win) ── */
+@container ed-roompop (min-width: 860px) {
+  .ed-root .ed-roomgrid.has-light { grid-template-columns: 17em minmax(0, 1fr); }
+  .ed-root .ed-roomgrid.has-cover { grid-template-columns: minmax(0, 1fr) 17.5em; }
+  .ed-root .ed-roomgrid.has-light.has-cover { grid-template-columns: 17em minmax(0, 1fr) 17.5em; }
+}
+@container ed-roompop (min-width: 560px) and (max-width: 859px) {
+  .ed-root .ed-roomgrid.has-light,
+  .ed-root .ed-roomgrid.has-cover { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ed-root .ed-roomgrid.has-cover:not(.has-light) .ed-roomcover,
+  .ed-root .ed-roomgrid.has-light.has-cover .ed-roomcover { grid-column: 1 / -1; min-height: 16em; }
+}
+@container ed-roompop (max-width: 859px) {
+  .ed-root .ed-roomrow { gap: 8px; padding: 10px; }
+  .ed-root .ed-roomrow__art { width: 40px; height: 40px; }
+  .ed-root .ed-roomclim__t { min-width: 52px; }
+}
+@container ed-roompop (max-width: 559px) {
+  .ed-root .ed-roomgrid { min-height: 0; }
+  .ed-root .ed-roomdim { flex: none; height: 14em; }
+  .ed-root .ed-roomcover__body { flex: none; height: 15em; }
+  .ed-root .ed-roomlights { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-root .ed-room__ic,
+  .ed-root .ed-roombtn,
+  .ed-root .ed-roomseg__b,
+  .ed-root .ed-roomswatch,
+  .ed-root .ed-roompreset,
+  .ed-root .ed-roomlt,
+  .ed-root .ed-roomtune,
+  .ed-root .ed-roomscene,
+  .ed-root .ed-roomcbtn button,
+  .ed-root .ed-roomshutter__slats {
+    transition: none;
+  }
+  .ed-root .ed-room__ic:active:not(:disabled),
+  .ed-root .ed-roombtn:active:not(:disabled),
+  .ed-root .ed-roomseg__b:active:not(:disabled),
+  .ed-root .ed-roomlt:active:not(:disabled) {
+    transform: none;
+  }
+}

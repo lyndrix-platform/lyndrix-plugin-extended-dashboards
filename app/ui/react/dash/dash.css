@@ -1,0 +1,1270 @@
+/* Dashboard runtime — pages, layouts and card chrome for the new dashboards.
+ *
+ * Injected once by pages/useStyle.ts (Vite `?inline`); every class is
+ * `ed-`-prefixed and every rule lives under `.ed-root`, so nothing leaks into
+ * the shell. Colours come from the shell's `--lx-*` tokens, with the default
+ * dark theme's values as fallbacks.
+ *
+ * One card implementation, two skins (a modifier on the root):
+ *   .ed-root--grid   sits on the shell's content area: cards use the shell's
+ *                    own `lx-card` surface (class added by CardHost), no
+ *                    background of our own, the page scrolls;
+ *   .ed-root--stage  the wall's look: flat translucent glass on a dark stage,
+ *                    scaled as a whole, no scrolling.
+ *
+ * Performance rules of the wall apply to the stage skin: no backdrop-filter or
+ * blur of our own, animate only transform and opacity. Sizes inside cards are
+ * `em` of the root font size (14 px grid, 16 px stage), so a card scales with
+ * its skin. Text never overlaps: it is cut with an ellipsis inside cards.
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+.ed-root {
+  --ed-bg: var(--lx-bg, #0a0e1a);
+  --ed-surface: var(--lx-surface, #0f1629);
+  --ed-raised: var(--lx-elevated, #162040);
+  --ed-acc: var(--lx-accent, #00d4ff);
+  --ed-ink: var(--lx-text, #f0f6ff);
+  --ed-muted: var(--lx-text-muted, #94a3b8);
+  --ed-soft: color-mix(in srgb, var(--ed-ink) 10%, transparent);
+  --ed-faint: color-mix(in srgb, var(--ed-ink) 6%, transparent);
+  --ed-ok: var(--lx-state-success, #10b981);
+  --ed-warn: var(--lx-warning, #fbbf24);
+  --ed-down: var(--lx-state-down, #f87171);
+  --ed-alert-text: color-mix(in srgb, var(--ed-down) 78%, var(--ed-ink));
+  --ed-lamp: #ffb347;
+  --ed-on-acc: var(--lx-on-accent-text, #0a0e1a);
+  --ed-focus: var(--lx-focus-ring, var(--lx-accent, #00d4ff));
+  --ed-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ed-row: 56px;
+  --ed-gap: 12px;
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ed-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ed-root.ed-root--grid {
+  --ed-card-bg: var(--lx-surface-glass, rgba(15, 22, 41, 0.62));
+  --ed-card-bd: var(--lx-glass-border, rgba(255, 255, 255, 0.12));
+  --ed-radius: var(--lx-radius-md, 0.375rem);
+  --ed-card-shadow: var(--lx-glass-shadow, 0 8px 32px -10px rgba(0, 0, 0, 0.55));
+  --ed-pad: 16px;
+  --ed-sheet-bg: var(--lx-popover-glass, rgba(13, 19, 36, 0.96));
+}
+.ed-root.ed-root--stage {
+  --ed-card-bg: color-mix(in srgb, var(--ed-raised) 42%, transparent);
+  --ed-card-bd: var(--ed-soft);
+  --ed-radius: 18px;
+  --ed-card-shadow: none;
+  --ed-pad: 12px 14px;
+  --ed-sheet-bg: var(--ed-surface);
+  --ed-gap: 14px;
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.ed-root *,
+.ed-root *::before,
+.ed-root *::after {
+  box-sizing: border-box;
+}
+/* :where() keeps the reset at zero specificity, so every component class wins. */
+:where(.ed-root) :where(button, input) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+:where(.ed-root) :where(button) {
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ed-root button:disabled {
+  cursor: default;
+}
+.ed-root :focus-visible {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 2px;
+}
+.ed-root svg {
+  flex: none;
+  display: block;
+}
+.ed-root h1,
+.ed-root h2,
+.ed-root h3,
+.ed-root p,
+.ed-root ul {
+  margin: 0;
+}
+.ed-root .ed-clip {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed-root .ed-num {
+  font-variant-numeric: tabular-nums;
+}
+.ed-root .ed-mono {
+  font-family: var(--lx-font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.92em;
+}
+/* Waiting for the next state after a switch. */
+.ed-root .ed-busy {
+  opacity: 0.62;
+}
+/* The link is down: the values are the last known ones. They step back, but stay readable from across the room
+   (the badge in the header says why); smoke that was reported is never played down. */
+.ed-root.ed-stale .ed-live {
+  opacity: 0.7;
+}
+.ed-root.ed-stale .ed-smoke-badge--fire {
+  opacity: 1;
+}
+.ed-root .ed-tone--unavailable,
+.ed-root .ed-tone--missing,
+.ed-root .ed-tone--off {
+  color: var(--ed-muted);
+}
+.ed-root .ed-tone--ok {
+  color: var(--ed-ok);
+}
+.ed-root .ed-tone--alert {
+  color: var(--ed-alert-text);
+}
+
+/* ── Root, fullscreen, kiosk ────────────────────────────────────────────── */
+/* The shell's content area has no padding of its own; like the shell's pages,
+   every page of the plugin brings it (fullscreen has its own below). */
+.ed-root:not(.ed-root--full) {
+  padding: 24px 32px 32px;
+}
+@media (max-width: 767px) {
+  .ed-root:not(.ed-root--full) {
+    padding: 16px 12px 24px;
+  }
+}
+.ed-root.ed-root--full {
+  position: fixed;
+  inset: 0;
+  /* Above the shell's navigation, header and drawer; below its dialogs and toasts. */
+  z-index: calc(var(--lx-z-dropdown, 1000) - 1);
+  padding: 12px;
+  overflow: auto;
+  background: var(--ed-bg);
+}
+.ed-root.ed-root--full.ed-root--stage {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+.ed-root .ed-panel {
+  min-width: 0;
+}
+.ed-root.ed-root--full .ed-panel {
+  flex: 1;
+}
+
+/* ── Chrome: back link, title, tabs, indicator ──────────────────────────── */
+.ed-root .ed-chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.ed-root .ed-chrome__title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  max-width: 100%;
+}
+.ed-root .ed-chrome__grow {
+  flex: 1 1 0;
+}
+.ed-root .ed-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px 0 6px;
+  margin-left: -6px;
+  border-radius: var(--lx-radius-sm, 4px);
+  color: var(--ed-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ed-root .ed-back:hover {
+  color: var(--ed-ink);
+  background: var(--ed-faint);
+}
+.ed-root .ed-tabs {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Phone width: back, title and the page's tools share the first line (labels
+   become icons, their text stays readable to assistive tech), the view tabs
+   take the second. */
+@media (max-width: 640px) {
+  .ed-root .ed-chrome--page {
+    gap: 4px 8px;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__grow {
+    display: none;
+  }
+  .ed-root .ed-chrome--page .ed-tabs {
+    order: 10;
+    flex: 1 0 100%;
+  }
+  .ed-root .ed-chrome--page .ed-chrome__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ed-root .ed-chrome--page .ed-back {
+    padding: 0;
+    margin-left: 0;
+    width: 44px;
+    justify-content: center;
+  }
+  .ed-root .ed-chrome--page .ed-btn {
+    position: relative;
+    min-width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+.ed-root .lx-tab {
+  min-height: 44px;
+}
+.ed-root .ed-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--lx-radius-md, 6px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ed-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.ed-root .ed-iconbtn:not(:disabled):hover {
+  background: var(--ed-soft);
+  color: var(--ed-ink);
+}
+.ed-root .ed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 9999px;
+  color: var(--ed-muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.ed-root .ed-spin {
+  animation: ed-spin 1s linear infinite;
+}
+@keyframes ed-spin {
+to {
+    transform: rotate(360deg);
+  }
+}
+.ed-root .ed-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ed-soft);
+  border-radius: var(--lx-radius-md, 6px);
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  font-size: 0.92em;
+}
+.ed-root .ed-note > span {
+  flex: 1;
+  min-width: 0;
+}
+.ed-root .ed-note svg {
+  color: var(--ed-muted);
+}
+
+/* The way back in fullscreen for the grid layout and the page states: views and the exit, quiet, at the bottom centre. */
+.ed-root .ed-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--ed-surface) 88%, transparent);
+  opacity: 0.5;
+  transition: opacity 0.2s var(--ed-ease);
+}
+.ed-root .ed-dock:hover,
+.ed-root .ed-dock:focus-within {
+  opacity: 1;
+}
+.ed-root .ed-dock__views {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+}
+.ed-root .ed-dock__btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  color: var(--ed-muted);
+  white-space: nowrap;
+}
+.ed-root .ed-dock__btn[aria-pressed='true'] {
+  background: var(--ed-acc);
+  color: var(--ed-on-acc);
+}
+
+/* Fullscreen tools of the stage: the right end of the header strip. */
+.ed-root .ed-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.ed-root .ed-strip:has(.ed-header__rest .ed-card--mode-select) .ed-tools,
+.ed-root .ed-strip:has(.ed-header__rest .ed-card--people) .ed-tools {
+  margin-left: 0;
+}
+.ed-root .ed-strip__title {
+  min-width: 0;
+  font-size: 1.5em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ed-root .ed-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 0;
+}
+.ed-root .ed-toolbar h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.15em;
+  font-weight: 600;
+}
+.ed-root .ed-tools__views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 9999px;
+  background: var(--ed-card-bg);
+}
+.ed-root .ed-tools__btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  color: var(--ed-muted);
+  white-space: nowrap;
+}
+.ed-root .ed-tools__btn--icon {
+  padding: 0;
+}
+.ed-root .ed-tools__btn[aria-pressed='true'] {
+  background: var(--ed-acc);
+  color: var(--ed-on-acc);
+}
+
+/* ── States: loading, empty, errors ─────────────────────────────────────── */
+.ed-root .ed-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 64px 16px;
+  text-align: center;
+  color: var(--ed-muted);
+}
+.ed-root .ed-state h2 {
+  color: var(--ed-ink);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.ed-root .ed-state p {
+  max-width: 54ch;
+}
+.ed-root .ed-state .ed-btn {
+  margin-top: 8px;
+}
+.ed-root .ed-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ed-root .ed-skel__bar {
+  width: min(240px, 60%);
+  height: 28px;
+  border-radius: var(--lx-radius-md, 6px);
+  background: var(--ed-faint);
+  animation: ed-pulse 1.4s ease-in-out infinite;
+}
+.ed-root .ed-skel__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.ed-root .ed-skel__card {
+  height: 124px;
+  border-radius: var(--lx-radius-md, 6px);
+  border: 1px solid var(--ed-soft);
+  background: var(--ed-faint);
+  animation: ed-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ed-pulse {
+50% {
+    opacity: 0.45;
+  }
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+.ed-root .ed-btn {
+  min-height: 44px;
+  text-decoration: none;
+}
+
+/* ── Grid layout ────────────────────────────────────────────────────────── */
+.ed-root .ed-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-gap);
+  min-width: 0;
+}
+/* Width rules are container queries: the page is narrower than the window when the shell shows its sidebar. */
+.ed-root .ed-page--grid {
+  container-type: inline-size;
+}
+.ed-root .ed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  min-width: 0;
+}
+.ed-root .ed-header__first {
+  flex: none;
+  margin-right: auto;
+  max-width: 100%;
+}
+.ed-root .ed-strip .ed-header__first {
+  margin-right: 0;
+}
+.ed-root .ed-header__rest {
+  min-width: 0;
+}
+.ed-root .ed-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ed-gap);
+  align-items: start;
+  min-width: 0;
+}
+.ed-root .ed-cards {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--ed-row);
+  gap: var(--ed-gap);
+  min-width: 0;
+}
+.ed-root .ed-cell {
+  grid-column: var(--c) / span var(--cs);
+  grid-row: var(--r) / span var(--rs);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ed-root .ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-gap);
+  min-width: 0;
+}
+.ed-root .ed-cell--stack {
+  grid-column: auto;
+  grid-row: auto;
+  min-height: calc(var(--rs, 2) * var(--ed-row) + (var(--rs, 2) - 1) * var(--ed-gap));
+}
+/* A card that draws nothing (no notice to show) takes no room in a stack. */
+.ed-root .ed-cell--stack:has(> .ed-bare:empty) {
+  display: none;
+}
+@container (min-width: 1100px) {
+.ed-root .ed-body--side {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+/* One column: cards in order, each as tall as its rows, taller when its content needs it. */
+@container (max-width: 699px) {
+.ed-root .ed-cards {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+.ed-root .ed-cell {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: calc(var(--rs, 2) * var(--ed-row) + (var(--rs, 2) - 1) * var(--ed-gap));
+  }
+}
+
+/* ── Stage layout ───────────────────────────────────────────────────────── */
+.ed-root .ed-stagehost {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--ed-bg);
+  border-radius: var(--lx-radius-lg, 8px);
+}
+.ed-root.ed-root--full .ed-stagehost {
+  border-radius: 0;
+}
+.ed-root .ed-stagehost--compact {
+  overflow: visible;
+  padding: 12px;
+}
+.ed-root .ed-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  isolation: isolate;
+}
+.ed-root .ed-stage__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* ── Aura: the stage's background, three drifting light fields ──────────── */
+.ed-root .ed-aura {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 2s ease;
+  --ed-a3c: var(--lx-accent-3, #8b5cf6);
+}
+.ed-root .ed-aura i {
+  position: absolute;
+  width: 1000px;
+  height: 1000px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--ed-aura), transparent);
+  will-change: transform;
+  animation: 50s ease-in-out infinite alternate;
+}
+.ed-root .ed-aura i:nth-child(1) {
+  --ed-aura: color-mix(in srgb, var(--ed-a1) 55%, transparent);
+  right: -300px;
+  top: -460px;
+  animation-name: ed-drift-1;
+  animation-duration: 47s;
+}
+.ed-root .ed-aura i:nth-child(2) {
+  --ed-aura: color-mix(in srgb, var(--ed-a2) 50%, transparent);
+  left: -340px;
+  bottom: -480px;
+  animation-name: ed-drift-2;
+  animation-duration: 61s;
+}
+.ed-root .ed-aura i:nth-child(3) {
+  --ed-aura: color-mix(in srgb, var(--ed-a3) 34%, transparent);
+  width: 760px;
+  height: 760px;
+  left: 24%;
+  top: 8%;
+  animation-name: ed-drift-3;
+  animation-duration: 73s;
+}
+.ed-root .ed-aura[data-phase='day'] {
+  --ed-a1: var(--ed-acc);
+  --ed-a2: #2dd4bf;
+  --ed-a3: #60a5fa;
+}
+.ed-root .ed-aura[data-phase='evening'] {
+  --ed-a1: #ff9d4d;
+  --ed-a2: var(--ed-a3c);
+  --ed-a3: #f472b6;
+}
+.ed-root .ed-aura[data-phase='night'] {
+  --ed-a1: #6366f1;
+  --ed-a2: #7c3aed;
+  --ed-a3: #0ea5e9;
+  opacity: 0.55;
+}
+@keyframes ed-drift-1 {
+from { transform: translate3d(0, 0, 0) scale(1); }
+to { transform: translate3d(-340px, 200px, 0) scale(1.2); }
+}
+@keyframes ed-drift-2 {
+from { transform: translate3d(0, 0, 0) scale(1.1); }
+to { transform: translate3d(380px, -170px, 0) scale(0.9); }
+}
+@keyframes ed-drift-3 {
+from { transform: translate3d(-140px, 70px, 0) scale(0.9); }
+to { transform: translate3d(220px, -90px, 0) scale(1.15); }
+}
+.ed-root .ed-page--stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 4px 20px 20px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  overflow: hidden;
+}
+.ed-root .ed-page--strip {
+  grid-template-rows: 72px minmax(0, 1fr);
+}
+.ed-root .ed-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px 20px;
+  min-width: 0;
+  overflow: hidden;
+}
+.ed-root .ed-page--stage .ed-body {
+  min-height: 0;
+  align-items: stretch;
+}
+.ed-root .ed-page--stage .ed-body--side {
+  /* the wall's proportions */
+  grid-template-columns: minmax(0, 1fr) 376px;
+}
+.ed-root .ed-page--stage .ed-cards {
+  min-height: 0;
+  grid-auto-rows: unset;
+}
+.ed-root .ed-page--stage .ed-side {
+  /* a card's `grow` (CardDefinition) sets the flex of its cell */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ed-root .ed-page--stage .ed-cell--stack {
+  min-height: 0;
+}
+
+/* ── Card chrome ────────────────────────────────────────────────────────── */
+.ed-root .ed-card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ed-pad);
+  overflow: hidden;
+  background: var(--ed-card-bg);
+  border: 1px solid var(--ed-card-bd);
+  border-radius: var(--ed-radius);
+  box-shadow: var(--ed-card-shadow);
+}
+.ed-root .ed-card__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--ed-muted);
+  font-size: 0.92em;
+  font-weight: 600;
+}
+.ed-root .ed-card__title svg {
+  color: var(--ed-acc);
+}
+.ed-root .ed-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ed-root .ed-bare {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.ed-root .ed-card--soon {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-style: dashed;
+  box-shadow: none;
+  background: transparent;
+}
+.ed-root .ed-notice {
+  margin: auto;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  color: var(--ed-muted);
+  text-align: center;
+}
+.ed-root .ed-notice__line {
+  color: var(--ed-ink);
+  font-weight: 500;
+}
+.ed-root .ed-notice__more {
+  max-width: 100%;
+  font-size: 0.88em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-notice--error svg {
+  color: var(--ed-alert-text);
+}
+.ed-root .ed-element {
+  display: block;
+  flex: 1;
+  min-height: 0;
+}
+.ed-root .ed-tap {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  border-radius: var(--lx-radius-sm, 4px);
+}
+
+/* A card whose data source has no access: icon, one line, at most two lines of explanation, inside the card's own size. */
+.ed-root .ed-card--blocked .ed-notice {
+  gap: 2px;
+  width: 100%;
+}
+.ed-root .ed-card--blocked .ed-notice__line {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A card in the header region is a chip, not a tile: a placeholder there shrinks to icon and type. */
+.ed-root .ed-header .ed-card,
+.ed-root .ed-strip .ed-card {
+  flex: none;
+  padding: 6px 12px;
+}
+.ed-root .ed-header .ed-notice,
+.ed-root .ed-strip .ed-notice {
+  flex-direction: row;
+  gap: 8px;
+  margin: 0;
+}
+.ed-root .ed-header .ed-notice__line,
+.ed-root .ed-strip .ed-notice__line {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.ed-root .ed-clock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+.ed-root .ed-clock__time {
+  font-size: 2.75em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.ed-root .ed-clock__date {
+  display: flex;
+  flex-direction: column;
+  color: var(--ed-muted);
+  font-size: 0.95em;
+  line-height: 1.25;
+}
+.ed-root .ed-clock__date b {
+  color: var(--ed-ink);
+  font-size: 1.1em;
+  font-weight: 500;
+}
+.ed-root .ed-sensor {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  height: 100%;
+}
+.ed-root .ed-sensor__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ed-muted);
+}
+.ed-root .ed-sensor__head svg {
+  color: var(--ed-acc);
+}
+.ed-root .ed-sensor__value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  font-size: 2em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.ed-root .ed-sensor__value--text {
+  font-size: 1.2em;
+}
+.ed-root .ed-sensor__value small {
+  flex: none;
+  color: var(--ed-muted);
+  font-size: 0.5em;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ed-root .ed-card--light {
+  padding: 12px 14px;
+}
+.ed-root .ed-light {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-content: center;
+  gap: 4px 12px;
+  align-items: center;
+  height: 100%;
+}
+.ed-root .ed-light__ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  transition: background 0.2s var(--ed-ease), color 0.2s var(--ed-ease);
+}
+.ed-root .ed-light__ic::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.ed-root .ed-light__ic:disabled {
+  opacity: 0.6;
+}
+.ed-root .ed-light.is-on .ed-light__ic {
+  background: color-mix(in srgb, var(--ed-lamp) 26%, transparent);
+  color: color-mix(in srgb, var(--ed-lamp) 65%, var(--ed-ink));
+}
+.ed-root .ed-light__title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+}
+.ed-root .ed-light__name {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ed-root .ed-light__st {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ed-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.ed-root .ed-range {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 44px;
+  cursor: pointer;
+  accent-color: var(--ed-acc);
+}
+.ed-root .ed-range:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.ed-root .ed-entities {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ed-root .ed-rows {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ed-root .ed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.ed-root .ed-row > svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-row__name {
+  flex: 1;
+}
+.ed-root .ed-row__value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  max-width: 55%;
+  font-weight: 600;
+}
+.ed-root .ed-row__value small {
+  flex: none;
+  color: var(--ed-muted);
+  font-weight: 500;
+}
+.ed-root .ed-rows li + li {
+  border-top: 1px solid var(--ed-soft);
+}
+
+/* ── Overlays: sheet, dialog, toast ─────────────────────────────────────── */
+.ed-root .ed-overlays {
+  position: fixed;
+  inset: 0;
+  z-index: var(--lx-z-modal, 1100);
+  pointer-events: none;
+}
+.ed-root .ed-stage .ed-overlays {
+  position: absolute;
+  z-index: 5;
+}
+.ed-root .ed-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.ed-root .ed-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--lx-scrim, rgb(3 5 10 / 0.7));
+  animation: ed-fade 0.2s var(--ed-ease);
+}
+@keyframes ed-fade {
+from {
+    opacity: 0;
+  }
+}
+.ed-root .ed-sheet {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(var(--ed-sheet-w, 1140px), calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 20px;
+  background: var(--ed-sheet-bg);
+  border: 1px solid var(--ed-card-bd);
+  border-radius: calc(var(--ed-radius) + 6px);
+  box-shadow: var(--lx-popover-shadow, 0 30px 80px -10px #000);
+  animation: ed-fade 0.22s var(--ed-ease);
+}
+.ed-root .ed-sheet:focus {
+  outline: none;
+}
+.ed-root .ed-sheet--mid {
+  --ed-sheet-w: 720px;
+}
+.ed-root .ed-sheet__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.ed-root .ed-sheet__head h2 {
+  flex: 1;
+  font-size: 1.5em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.ed-root .ed-sheet__ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--ed-acc);
+  background: color-mix(in srgb, var(--ed-acc) 12%, transparent);
+}
+.ed-root .ed-sheet__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ed-root .ed-sec {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ed-soft);
+  border-radius: calc(var(--ed-radius) + 2px);
+  background: var(--ed-faint);
+}
+.ed-root .ed-sec__h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  color: var(--ed-muted);
+  font-size: 0.92em;
+  font-weight: 600;
+}
+.ed-root .ed-sec__h svg {
+  color: var(--ed-acc);
+}
+.ed-root .ed-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ed-root .ed-more__state {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  font-size: 2.4em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.ed-root .ed-more__unit {
+  color: var(--ed-muted);
+  font-size: 0.5em;
+  font-weight: 500;
+}
+.ed-root .ed-more__control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ed-root .ed-more__hint {
+  color: var(--ed-muted);
+  font-size: 0.92em;
+}
+.ed-root .ed-defs {
+  display: grid;
+  grid-template-columns: minmax(8em, max-content) minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ed-soft);
+}
+.ed-root .ed-defs dt {
+  color: var(--ed-muted);
+  text-transform: capitalize;
+}
+.ed-root .ed-defs dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-dialog {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 24px));
+  padding: 22px;
+  background: var(--ed-sheet-bg);
+  border: 1px solid var(--ed-card-bd);
+  border-radius: calc(var(--ed-radius) + 4px);
+  box-shadow: var(--lx-popover-shadow, 0 30px 80px -10px #000);
+  animation: ed-fade 0.2s var(--ed-ease);
+}
+.ed-root .ed-dialog:focus {
+  outline: none;
+}
+.ed-root .ed-dialog h3 {
+  margin-bottom: 6px;
+  font-size: 1.25em;
+  font-weight: 600;
+}
+.ed-root .ed-dialog p {
+  color: var(--ed-muted);
+}
+.ed-root .ed-dialog__row {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.ed-root .ed-dialog__row .ed-btn {
+  flex: 1;
+}
+.ed-root .ed-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(720px, calc(100% - 24px));
+  padding: 4px 4px 4px 14px;
+  background: var(--ed-sheet-bg);
+  border: 1px solid var(--ed-card-bd);
+  border-radius: calc(var(--ed-radius) + 2px);
+  box-shadow: var(--lx-popover-shadow, 0 16px 40px -12px #000);
+  pointer-events: auto;
+  animation: ed-fade 0.2s var(--ed-ease);
+}
+.ed-root .ed-toast--error {
+  border-color: color-mix(in srgb, var(--ed-down) 50%, transparent);
+}
+.ed-root .ed-toast--error > svg {
+  color: var(--ed-alert-text);
+}
+.ed-root .ed-toast--ok > svg {
+  color: var(--ed-ok);
+}
+.ed-root .ed-toast__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 0;
+}
+.ed-root .ed-toast__detail {
+  color: var(--ed-muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+/* ── Overview ───────────────────────────────────────────────────────────── */
+.ed-root .ed-overview {
+  gap: 16px;
+}
+.ed-root .ed-overview__title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ed-root .ed-tiles {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.ed-root .ed-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 14px 16px;
+  color: var(--ed-ink);
+  text-decoration: none;
+}
+.ed-root .ed-tile__ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--ed-acc);
+  background: color-mix(in srgb, var(--ed-acc) 12%, transparent);
+}
+.ed-root .ed-tile__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.ed-root .ed-tile__title {
+  font-size: 1.05em;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ed-root .ed-tile__meta {
+  color: var(--ed-muted);
+  font-size: 0.92em;
+}
+.ed-root .ed-tile__quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--ed-muted);
+  font-size: 0.8em;
+}
+.ed-root .ed-skel__tile {
+  height: 76px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.ed-root *,
+.ed-root *::before,
+.ed-root *::after,
+.ed-root .ed-overlays *,
+.ed-root .ed-overlays *::before,
+.ed-root .ed-overlays *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+.ed-root .ed-skel__bar,
+.ed-root .ed-skel__card,
+.ed-root .ed-aura i,
+.ed-root .ed-spin {
+    animation: none !important;
+  }
+}

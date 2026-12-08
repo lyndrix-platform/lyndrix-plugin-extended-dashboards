@@ -1,0 +1,69 @@
+# Preview dashboard: a grid dashboard over the built-in demo connector.
+# Synthetic ids and names only.
+id: demo-haus
+title: Musterhaus (Raster)
+icon: home
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+views:
+  - id: erdgeschoss
+    title: Erdgeschoss
+    header:
+      - {type: clock}
+      - {type: weather, entity: weather.musterhaus}
+    cards:
+      - {type: light, id: kueche, name: Küche, entity: light.kitchen}
+      - {type: light, id: wohnzimmer, name: Wohnzimmer, entity: light.livingroom_ceiling}
+      - {type: light, id: terrasse, name: Terrasse (nur ansehen), entity: light.terrace, readonly: true}
+      - {type: light, id: garage, name: Garage (fragt nach), entity: light.garage, confirm: true}
+      - {type: sensor, id: temp, name: Wohnzimmer, entity: sensor.livingroom_temperature}
+      - {type: sensor, id: feuchte, name: Luftfeuchte, entity: sensor.livingroom_humidity}
+      - {type: sensor, id: tuer, name: Haustür, entity: binary_sensor.front_door}
+      - {type: sensor, id: bewegung, name: Flur, entity: binary_sensor.hallway_motion}
+      - type: entities
+        id: werte
+        title: Werte im Haus
+        icon: monitoring
+        entities:
+          - {entity: sensor.livingroom_temperature, name: Wohnzimmer}
+          - {entity: sensor.bathroom_temperature, name: Bad}
+          - {entity: sensor.bathroom_humidity, name: Luftfeuchte Bad}
+          - {entity: binary_sensor.livingroom_window, name: Fenster Wohnzimmer}
+          - {entity: sensor.house_power, name: Verbrauch}
+          - {entity: sensor.unknown_gadget, name: Unbekanntes Gerät}
+      - {type: energy, id: energie, power: sensor.house_power, price: sensor.electricity_price}
+      - {type: calendar, id: termine, entities: [calendar.family]}
+      - {type: timer, id: timer}
+      - type: sensor
+        id: strom
+        name: Verbrauch (fest platziert)
+        entity: sensor.house_power
+        at: {column: 10, row: 5, columns: 3, rows: 2}
+    side:
+      - {type: notices, id: hinweise}
+      - type: entities
+        id: seite
+        title: Schnellblick
+        entities:
+          - {entity: sensor.kitchen_temperature}
+          - {entity: binary_sensor.kitchen_presence}
+  - id: technik
+    title: Technik
+    header:
+      - {type: clock}
+    cards:
+      - {type: sensor, id: cpu, name: Server CPU, entity: sensor.server_cpu_temp}
+      - {type: sensor, id: platte, name: Speicher frei, entity: sensor.nas_disk_free}
+      - {type: sensor, id: last, name: Last, entity: sensor.node_load}
+      - {type: sensor, id: online, name: Dienst erreichbar, entity: binary_sensor.node_online}
+      - type: entities
+        id: technik-liste
+        title: Technik
+        icon: dns
+        entities:
+          - {entity: sensor.server_cpu_temp, name: Server CPU}
+          - {entity: sensor.nas_disk_free, name: Speicher frei}
+          # device_class is display only: `healthy` reads "in Ordnung" while the sensor is on
+          - {entity: binary_sensor.node_online, name: Dienst erreichbar, device_class: healthy}
+      - {type: checks, id: pruefungen, nodes: []}

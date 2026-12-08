@@ -1,0 +1,530 @@
+/* Stand-in for the Lyndrix shell's public stylesheet, for the local preview only.
+ *
+ * The real shell provides the `--lx-*` tokens and the `lx-*` classes to plugin
+ * pages at runtime. This file copies the tokens (dark theme) and the few
+ * classes the dashboard runtime uses (lx-card, lx-btn*, lx-tabs/lx-tab,
+ * lx-icon-btn, lx-input) so the preview resembles the shell. `?theme=light`
+ * switches to the light token set. Not shipped with the plugin.
+ */
+
+:root {
+  /* Lyndrix design tokens — homepage palette */
+  --lx-bg: #0a0e1a;
+  --lx-surface: #0f1629;
+  --lx-surface-glass: rgba(15, 22, 41, 0.62);
+  --lx-elevated: #162040;
+  --lx-elevated-glass: rgba(22, 32, 64, 0.55);
+  --lx-accent: #00d4ff;
+  --lx-accent-2: #0ea5e9;
+  --lx-accent-3: #8b5cf6;
+  --lx-text: #f0f6ff;
+  --lx-text-muted: #94a3b8;
+  --lx-border: rgba(0, 212, 255, 0.2);
+  --lx-border-soft: rgba(255, 255, 255, 0.08);
+  /* Theming v2 Phase 1 — radius, aligned to Tailwind's default border-radius
+     scale (see lyndrix-core/docs/theming-v2-plan.md token contract) so the
+     rounded-* utilities are theme-driven instead of hardcoded. */
+  --lx-radius-sm: 0.125rem;
+  --lx-radius: 0.25rem;
+  --lx-radius-md: 0.375rem;
+  --lx-radius-lg: 0.5rem;
+  --lx-radius-xl: 0.75rem;
+  --lx-radius-2xl: 1rem;
+  --lx-radius-3xl: 1.5rem;
+  --lx-radius-full: 9999px;
+  /* Spacing — one density knob; Tailwind's numeric spacing scale is
+     n * this unit (see tailwind.config.js `spacing`). */
+  --lx-space-unit: 0.25rem;
+  /* Typography */
+  --lx-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --lx-font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
+  --lx-text-scale: 1;
+  /* Shadow */
+  --lx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+  --lx-shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+  --lx-shadow-lg: 0 30px 80px -20px rgb(0 0 0 / 0.6);
+  --lx-shadow-glow: 0 0 30px rgb(0 212 255 / 0.3);
+  --lx-glow: 0 0 30px rgb(0 212 255 / 0.3); /* alias of --lx-shadow-glow */
+  /* Blur (backdrop glass tiers, distinct from the dedicated --lx-glass-blur
+     used by the .lx-glass/.lx-card family below) */
+  --lx-blur-sm: 8px;
+  --lx-blur-md: 16px;
+  --lx-blur-lg: 24px;
+  /* Transition */
+  --lx-transition-fast: 150ms;
+  --lx-transition-base: 250ms;
+  --lx-transition-slow: 400ms;
+  --lx-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Gradient (accent bars / buttons) */
+  --lx-gradient-accent: linear-gradient(135deg, var(--lx-accent), var(--lx-accent-2), var(--lx-accent-3));
+  /* Border */
+  --lx-border-width: 1px;
+  --lx-state-up: #22d3ee;
+  --lx-state-down: #f87171;
+  --lx-state-paused: #fbbf24;
+  --lx-state-unknown: #94a3b8;
+  --lx-warning: #fbbf24;
+  --lx-log-bg: #0a0e1a;
+  --lx-log-fg: #f0f6ff;
+  --lx-log-accent: #22d3ee;
+  /* Theming v2 T0 — semantic state extensions + categorical 8-hue palette.
+     Mirrors lyndrix-core's ThemeEngine dark output; the server payload
+     overrides these at runtime, they are the offline/first-paint fallback. */
+  --lx-state-success: #10b981;
+  --lx-state-marked: #6366f1;
+  --lx-state-maintenance: #a78bfa;
+  --lx-chart-1: #8b5cf6;
+  --lx-chart-2: #0ea5e9;
+  --lx-chart-3: #10b981;
+  --lx-chart-4: #f59e0b;
+  --lx-chart-5: #f43f5e;
+  --lx-chart-6: #6366f1;
+  --lx-chart-7: #06b6d4;
+  --lx-chart-8: #14b8a6;
+  /* Gradient family (the header-stripe motif; built off the state/accent/chart
+     tokens so it re-skins with the theme) */
+  --lx-gradient-success: linear-gradient(90deg, var(--lx-state-success), var(--lx-chart-8));
+  --lx-gradient-warning: linear-gradient(90deg, var(--lx-warning), var(--lx-chart-4));
+  --lx-gradient-info: linear-gradient(90deg, var(--lx-accent-2), var(--lx-accent));
+  --lx-gradient-danger: linear-gradient(90deg, var(--lx-state-down), var(--lx-chart-5));
+  /* Terminal/console variant (green-on-black; distinct from theme-tracking
+     --lx-log-*, a raw console is always dark) */
+  --lx-terminal-bg: #050807;
+  --lx-terminal-fg: #4ade80;
+  --lx-terminal-accent: #22d3ee;
+  /* Icon-size scale (material-icons font-size / svg box) */
+  --lx-icon-xs: 14px;
+  --lx-icon-sm: 16px;
+  --lx-icon-md: 18px;
+  --lx-icon-lg: 32px;
+  /* Z-index scale + overlay scrim */
+  --lx-z-dropdown: 1000;
+  --lx-z-modal: 1100;
+  --lx-z-toast: 1200;
+  --lx-scrim: rgb(0 0 0 / 0.55);
+  /* Shell chrome layers. They sit below the overlay scale above, so a plugin
+     dropdown/modal always clears the shell, and are ordered among themselves:
+     rail < floating panels < header < mobile drawer. */
+  --lx-z-nav: 30;
+  --lx-z-panel: 35;
+  --lx-z-header: 40;
+  --lx-z-drawer: 45;
+  /* Keyboard focus ring colour (outline on links/buttons, ring on lx controls). */
+  --lx-focus-ring: var(--lx-accent);
+  /* Smallest comfortable hit area on touch screens (applied under
+     `pointer: coarse` only — mouse layouts keep their density). */
+  --lx-touch-target: 2.75rem;
+  /* Warning colour for *text*. The warning hue itself is a fill colour (amber on
+     white is ~2:1); mixed with the text colour it stays amber but reads in both
+     modes. Follows whatever --lx-warning / --lx-text a theme sets. */
+  --lx-warning-text: color-mix(in srgb, var(--lx-warning) 55%, var(--lx-text));
+  /* Veil between the themed backdrop image and the page content, so text that
+     sits directly on the page (titles, tabs, labels) stays readable over a busy
+     image. `transparent` turns it off. */
+  --lx-content-veil: color-mix(in srgb, var(--lx-bg) 72%, transparent);
+  /* Micro-typography (scaled by --lx-text-scale like the Tailwind fontSize scale) */
+  --lx-text-2xs: calc(0.6875rem * var(--lx-text-scale));
+  --lx-text-3xs: calc(0.625rem * var(--lx-text-scale));
+  /* Small backdrop blur (below -sm) */
+  --lx-blur-xs: 10px;
+  /* Promoted glass saturate magic number (consumed by .lx-glass/.lx-card/…) */
+  --lx-glass-saturate: 160%;
+  /* Theme-stable near-black foreground on bright accent/success surfaces */
+  --lx-on-accent-text: #0a0e1a;
+  --lx-on-accent-text-light: #ffffff;
+  /* Status-rail / accent-stripe thickness */
+  --lx-rail-width: 3px;
+  /* Badge tint opacities (drive the token-based badge modifiers) */
+  --lx-badge-bg-opacity: 0.15;
+  --lx-badge-border-opacity: 0.30;
+  /* Liquid glass */
+  --lx-glass-blur: 18px;
+  --lx-glass-border: rgba(255, 255, 255, 0.12);
+  --lx-glass-highlight: rgba(255, 255, 255, 0.18);
+  --lx-glass-shadow: 0 8px 32px -10px rgba(0, 0, 0, 0.55);
+  /* Floating menus (dropdowns/popovers) — glass look but near-opaque so they
+     stay readable over bright content, unlike the translucent page surfaces. */
+  --lx-popover-glass: rgba(13, 19, 36, 0.92);
+  --lx-popover-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.7);
+  /* Background image (themed; overridable per user). Default: none. */
+  --lx-bg-image: none;
+  --lx-bg-image-size: cover;
+  --lx-bg-image-position: center;
+}
+
+:root[data-theme='light'] {
+  --lx-bg: #f1f5f9;
+  --lx-surface: #ffffff;
+  --lx-elevated: #e2e8f0;
+  --lx-accent: #0891b2;
+  --lx-accent-2: #0284c7;
+  --lx-accent-3: #7c3aed;
+  --lx-text: #0f172a;
+  --lx-text-muted: #64748b;
+  --lx-state-up: #0891b2;
+  --lx-state-down: #ef4444;
+  --lx-state-paused: #f59e0b;
+  --lx-warning: #f59e0b;
+  --lx-state-unknown: #94a3b8;
+  --lx-state-success: #059669;
+  --lx-state-marked: #4f46e5;
+  --lx-state-maintenance: #7c3aed;
+  --lx-chart-1: #7c3aed;
+  --lx-chart-2: #0284c7;
+  --lx-chart-3: #059669;
+  --lx-chart-4: #d97706;
+  --lx-chart-5: #e11d48;
+  --lx-chart-6: #4f46e5;
+  --lx-chart-7: #0891b2;
+  --lx-chart-8: #0d9488;
+  --lx-surface-glass: rgba(255, 255, 255, 0.72);
+  --lx-elevated-glass: rgba(255, 255, 255, 0.6);
+  --lx-glass-border: rgba(0, 0, 0, 0.12);
+  --lx-border: rgba(8, 145, 178, 0.3);
+  --lx-border-soft: rgba(0, 0, 0, 0.09);
+  --lx-radius-sm: 0.125rem;
+  --lx-radius: 0.25rem;
+  --lx-radius-md: 0.375rem;
+  --lx-radius-lg: 0.5rem;
+  --lx-radius-xl: 0.75rem;
+  --lx-radius-2xl: 1rem;
+  --lx-radius-3xl: 1.5rem;
+  --lx-radius-full: 9999px;
+  --lx-space-unit: 0.25rem;
+  --lx-font-sans: 'Lyndrix System Sans', 'JetBrainsMonoNL Nerd Font Propo', 'JetBrainsMono Nerd Font Propo', 'JetBrains Mono', 'Noto Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --lx-font-mono: 'Lyndrix System Mono', 'JetBrainsMonoNL Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+  --lx-text-scale: 1;
+  --lx-text-2xs: calc(0.6875rem * var(--lx-text-scale));
+  --lx-text-3xs: calc(0.625rem * var(--lx-text-scale));
+  --lx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+  --lx-shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.45);
+  --lx-shadow-lg: 0 30px 80px -20px rgb(0 0 0 / 0.6);
+  --lx-shadow-glow: 0 0 30px rgb(0 212 255 / 0.3);
+  --lx-blur-xs: 10px;
+  --lx-blur-sm: 8px;
+  --lx-blur-md: 16px;
+  --lx-blur-lg: 24px;
+  --lx-transition-fast: 150ms;
+  --lx-transition-base: 250ms;
+  --lx-transition-slow: 400ms;
+  --lx-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --lx-gradient-accent: linear-gradient(135deg, var(--lx-accent), var(--lx-accent-2), var(--lx-accent-3));
+  --lx-gradient-success: linear-gradient(90deg, var(--lx-state-success), var(--lx-chart-8));
+  --lx-gradient-warning: linear-gradient(90deg, var(--lx-warning), var(--lx-chart-4));
+  --lx-gradient-info: linear-gradient(90deg, var(--lx-accent-2), var(--lx-accent));
+  --lx-gradient-danger: linear-gradient(90deg, var(--lx-state-down), var(--lx-chart-5));
+  --lx-border-width: 1px;
+  --lx-rail-width: 3px;
+  --lx-icon-xs: 14px;
+  --lx-icon-sm: 16px;
+  --lx-icon-md: 18px;
+  --lx-icon-lg: 32px;
+  --lx-z-dropdown: 1000;
+  --lx-z-modal: 1100;
+  --lx-z-toast: 1200;
+  --lx-glass-saturate: 160%;
+  --lx-badge-bg-opacity: 0.15;
+  --lx-badge-border-opacity: 0.30;
+  --lx-glow: 0 0 30px rgb(0 212 255 / 0.3);
+  --lx-log-bg: #f1f5f9;
+  --lx-log-fg: #0f172a;
+  --lx-log-accent: #0891b2;
+  --lx-scrim: rgb(0 0 0 / 0.55);
+  --lx-on-accent-text: #0a0e1a;
+  --lx-on-accent-text-light: #ffffff;
+  --lx-terminal-bg: #050807;
+  --lx-terminal-fg: #4ade80;
+  --lx-terminal-accent: #22d3ee;
+  --lx-bg-image: url("/api/themes/default/assets/background-light.webp?v=1782696447-196386");
+  --lx-bg-image-size: cover;
+  --lx-bg-image-position: center;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--lx-bg);
+  color: var(--lx-text);
+  font-family: var(--lx-font-sans);
+}
+
+/* The shell's frame, reduced to a header and a sidebar. */
+.dev-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100%;
+}
+.dev-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font-weight: 600;
+  background: var(--lx-surface-glass);
+  border-bottom: 1px solid var(--lx-glass-border);
+}
+.dev-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  background: var(--lx-surface-glass);
+  border-right: 1px solid var(--lx-glass-border);
+  font-size: 0.8125rem;
+}
+.dev-nav a {
+  padding: 8px 12px;
+  border-radius: var(--lx-radius-sm);
+  color: var(--lx-text-muted);
+  text-decoration: none;
+}
+.dev-nav a:hover {
+  background: var(--lx-elevated);
+  color: var(--lx-text);
+}
+/* No padding: the real shell's content area has none either, pages bring their own. */
+.dev-main {
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .dev-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dev-nav {
+    display: none;
+  }
+}
+
+.lx-card {
+  background: var(--lx-surface-glass);
+  -webkit-backdrop-filter: blur(var(--lx-glass-blur)) saturate(var(--lx-glass-saturate));
+  backdrop-filter: blur(var(--lx-glass-blur)) saturate(var(--lx-glass-saturate));
+  border: 1px solid var(--lx-glass-border);
+  border-radius: var(--lx-radius-md);
+  box-shadow: var(--lx-glass-shadow);
+}
+
+.lx-card-hover {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lx-card-hover:hover {
+  border-color: var(--lx-border);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* ── Form controls ── */
+.lx-input,
+.lx-select,
+.lx-textarea {
+  width: 100%;
+  padding: calc(var(--lx-space-unit) * 2) calc(var(--lx-space-unit) * 3);
+  font-size: 0.8125rem;
+  font-family: inherit;
+  color: var(--lx-text);
+  background: var(--lx-elevated-glass);
+  border: 1px solid var(--lx-glass-border);
+  border-radius: var(--lx-radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+}
+
+.lx-input::placeholder,
+.lx-textarea::placeholder {
+  color: var(--lx-text-muted);
+  opacity: 0.7;
+}
+
+.lx-input:hover,
+.lx-select:hover,
+.lx-textarea:hover {
+  border-color: var(--lx-border);
+}
+
+.lx-input:focus-visible,
+.lx-select:focus-visible,
+.lx-textarea:focus-visible {
+  border-color: var(--lx-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 40%, transparent);
+}
+
+.lx-input:disabled,
+.lx-select:disabled,
+.lx-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Buttons ── */
+.lx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--lx-space-unit) * 1.75);
+  padding: calc(var(--lx-space-unit) * 2) calc(var(--lx-space-unit) * 4);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1.1;
+  border: 1px solid transparent;
+  border-radius: var(--lx-radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease,
+    transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.lx-btn:active {
+  transform: translateY(1px);
+}
+
+.lx-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lx-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-accent) 45%, transparent);
+}
+
+.lx-btn--sm {
+  padding: calc(var(--lx-space-unit) * 1.25) calc(var(--lx-space-unit) * 2.75);
+  font-size: 0.75rem;
+  gap: calc(var(--lx-space-unit) * 1.25);
+}
+
+.lx-btn--block {
+  width: 100%;
+}
+
+.lx-btn--primary {
+  background: linear-gradient(135deg, var(--lx-accent), var(--lx-accent-2));
+  /* The token for text on the accent. --lx-bg happened to match it in dark
+     themes but is white in light ones, which put white on cyan (~3.5:1). */
+  color: var(--lx-on-accent-text);
+  font-weight: 600;
+}
+
+.lx-btn--primary:not(:disabled):hover {
+  box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--lx-accent) 55%, transparent);
+}
+
+.lx-btn--secondary {
+  background: var(--lx-elevated-glass);
+  -webkit-backdrop-filter: blur(var(--lx-blur-sm));
+  backdrop-filter: blur(var(--lx-blur-sm));
+  color: var(--lx-text);
+  border-color: var(--lx-glass-border);
+}
+
+.lx-btn--secondary:not(:disabled):hover {
+  border-color: var(--lx-border);
+  color: var(--lx-text);
+}
+
+.lx-btn--ghost {
+  background: transparent;
+  color: var(--lx-text-muted);
+}
+
+.lx-btn--ghost:not(:disabled):hover {
+  background: var(--lx-elevated);
+  color: var(--lx-text);
+}
+
+.lx-btn--danger {
+  background: color-mix(in srgb, var(--lx-state-down) 15%, transparent);
+  color: var(--lx-state-down);
+  border-color: color-mix(in srgb, var(--lx-state-down) 35%, transparent);
+}
+
+.lx-btn--danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--lx-state-down) 25%, transparent);
+}
+
+/* Square icon button */
+.lx-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--lx-space-unit) * 1.75);
+  border-radius: var(--lx-radius-sm);
+  color: var(--lx-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lx-icon-btn:not(:disabled):hover {
+  background: var(--lx-elevated);
+  color: var(--lx-text);
+}
+
+.lx-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-focus-ring) 45%, transparent);
+  color: var(--lx-text);
+}
+
+.lx-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.lx-icon-btn--danger:not(:disabled):hover {
+  color: var(--lx-state-down);
+  background: color-mix(in srgb, var(--lx-state-down) 12%, transparent);
+}
+
+/* ── Tabs (underline) ── */
+.lx-tabs {
+  display: flex;
+  gap: 2px;
+  /* The rule is an inset shadow rather than a border so the row can scroll
+     sideways on narrow screens without clipping the active underline. */
+  box-shadow: inset 0 -1px 0 var(--lx-border-soft);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lx-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.lx-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--lx-space-unit) * 1.75);
+  padding: calc(var(--lx-space-unit) * 2.25) calc(var(--lx-space-unit) * 4);
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--lx-text-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.lx-tab:hover {
+  color: var(--lx-text);
+}
+
+.lx-tab:focus-visible {
+  outline: 2px solid var(--lx-focus-ring);
+  outline-offset: -2px;
+  color: var(--lx-text);
+}
+
+.lx-tab--active {
+  color: var(--lx-accent);
+  border-bottom-color: var(--lx-accent);
+}

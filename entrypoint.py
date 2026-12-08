@@ -23,7 +23,8 @@ Architecture
   app/logic/host/          — wiring: runtime, registration, nav entries, streams
   app/api/router.py        — REST + SSE (both UIs would use only this)
   app/api/dashboards.py    — the dashboard host's routes (/dashboards/…)
-  app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js)
+  app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js; the management UI is a second
+                            file, ui_manage.js, which the bundle loads on demand)
 
 Events emitted (all ``cluster=True``)
 -------------------------------------

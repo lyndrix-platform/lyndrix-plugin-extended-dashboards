@@ -1,0 +1,116 @@
+# Preview dashboard: the house cards (all-lights, covers, quick, media, energy,
+# devices, vacuum) in the grid skin, with a read-only and a confirming card of each
+# kind where that makes sense. Synthetic ids and names only.
+id: demo-house
+title: Haus-Karten (Demo)
+icon: home
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+features:
+  away:
+    steps:
+      - {entity: light.all_lights, action: turn_off, name: Alle Lichter aus}
+      - {entity: media_player.livingroom_speaker, action: media_pause, name: Musik aus}
+  guests:
+    wifi: image.guest_wifi_qr
+    pairdrop: image.pairdrop_qr
+    text: Das Gäste-WLAN reicht bis in den Garten.
+views:
+  - id: main
+    title: Haus
+    header:
+      - type: mode-select
+        entity: input_select.house_mode
+        options:
+          - {value: Tag, icon: light_mode}
+          - {value: Abend, icon: wb_twilight}
+    cards:
+      - type: all-lights
+        id: all_lights
+        entity: light.all_lights
+        light_groups:
+          - {entity: light.inside_all, name: Innen}
+          - {entity: light.basement_all, name: Keller}
+          - {entity: light.outside_all, name: Außen}
+      - {type: covers, id: covers, entity: cover.all_shutters}
+      - {type: quick, id: quick}
+      - {type: all-lights, id: all_lights_ro, name: Lichter (nur ansehen), entity: light.terrace, readonly: true, light_groups: [{entity: light.desk, name: Schreibtisch}]}
+      - {type: covers, id: covers_confirm, name: Rollläden (fragt nach), entity: cover.dining_window, confirm: true}
+      - {type: all-lights, id: all_lights_confirm, name: Lichter (fragt nach), entity: light.garage, confirm: true}
+      - {type: energy, id: energy, power: sensor.house_power, price: sensor.electricity_price, month_energy: sensor.house_energy_month, month_cost: sensor.house_cost_month}
+      - type: devices
+        id: devices
+        devices:
+          - {entity: switch.console_socket, name: Konsole, icon: sports_esports}
+          - {entity: switch.office_pc_socket, name: PC, icon: computer}
+          - {entity: light.tv_backlight, name: TV-Licht, icon: tv}
+      - type: vacuum
+        id: vacuum
+        vacuums:
+          - {entity: vacuum.ground_floor, name: Erdgeschoss}
+          - {entity: vacuum.basement, name: Keller}
+      - type: devices
+        id: devices_ro
+        name: Geräte (nur ansehen)
+        readonly: true
+        devices:
+          - {entity: switch.laundry_dryer, name: Trockner}
+          - {entity: switch.livingroom_console, name: Spielkonsole}
+      - type: devices
+        id: devices_confirm
+        name: Geräte (fragt nach)
+        confirm: true
+        devices:
+          - {entity: switch.workshop_socket, name: Werkstatt}
+          - {entity: switch.attic_fan, name: Dachboden, icon: mode_fan}
+      - type: vacuum
+        id: vacuum_ro
+        name: Saugroboter (nur ansehen)
+        readonly: true
+        vacuums:
+          - {entity: vacuum.attic, name: Dachboden}
+      - type: media
+        id: media
+        players:
+          - {entity: media_player.livingroom_speaker, name: Wohnzimmer}
+          - {entity: media_player.kitchen_speaker, name: Küche}
+      - type: media
+        id: media_ro
+        name: Büro (nur ansehen)
+        readonly: true
+        players:
+          - {entity: media_player.office_pc, name: Büro-PC}
+      - type: energy
+        id: energy_small
+        name: Leistung
+        power: sensor.house_power
+      - type: room
+        id: livingroom
+        name: Wohnzimmer
+        icon: weekend
+        light: light.livingroom_all
+        covers:
+          - {entity: cover.livingroom_window, name: Fenster}
+          - {entity: cover.livingroom_terrace_door, name: Terrassentür}
+        scenes:
+          - {entity: scene.livingroom_day, name: Tag, icon: light_mode, mode: Tag}
+          - {entity: scene.livingroom_evening, name: Abend, icon: wb_twilight, mode: Abend}
+          - {entity: scene.livingroom_cinema, name: Kino, icon: movie}
+      - type: room
+        id: bedroom
+        name: Schlafzimmer
+        icon: bed
+        light: light.bedroom_all
+        covers:
+          - {entity: cover.bedroom_window, name: Fenster}
+        scenes:
+          - {entity: scene.bedroom_night, name: Nacht, icon: bedtime}
+      - type: room
+        id: balcony
+        name: Balkon
+        icon: deck
+        hidden: true
+        light: light.balcony_all
+        covers:
+          - {entity: cover.balcony_awning, name: Markise}

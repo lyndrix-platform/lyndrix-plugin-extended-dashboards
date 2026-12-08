@@ -1,0 +1,640 @@
+/* Side-column and admin cards: jarvis, timer, calendar, tasks, checks, pipeline.
+ *
+ * Ported from the wall's `wd-` rules (wall.css: side column, admin). Every
+ * class is `ed-<card>…`, scoped under `.ed-root`. Sizes are em of the root font
+ * size (16 px stage, 14 px grid); the wall's 15 px text is 0.94em. Only
+ * transform and opacity move; nothing reflows when a value changes. */
+
+.ed-root {
+  /* Text in the state colours: the plain tokens are fills and read thin on a light surface. */
+  --ed-warn-text: var(--lx-warning-text, color-mix(in srgb, var(--ed-warn) 55%, var(--ed-ink)));
+  --ed-ok-text: color-mix(in srgb, var(--ed-ok) 70%, var(--ed-ink));
+}
+.ed-root .ed-sidequiet {
+  color: var(--ed-muted);
+  font-size: 0.875em;
+  line-height: 1.4;
+}
+.ed-root .ed-stalemark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+  color: var(--ed-muted);
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ed-root .ed-stalemark svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-stalemark + .ed-chk__chip {
+  margin-left: 8px;
+}
+
+/* ── Shared shape: a column that gives its list the spare height ────────── */
+.ed-root .ed-tm,
+.ed-root .ed-cal,
+.ed-root .ed-tk,
+.ed-root .ed-chk,
+.ed-root .ed-pl {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.ed-root .ed-tm__h,
+.ed-root .ed-cal__h,
+.ed-root .ed-tk__h,
+.ed-root .ed-chk__h,
+.ed-root .ed-pl__h {
+  flex: none;
+  margin-bottom: 6px;
+}
+.ed-root .ed-card__title > .ed-clip {
+  flex: 0 1 auto;
+}
+
+/* ── Jarvis ─────────────────────────────────────────────────────────────── */
+.ed-root .ed-bare.ed-card--jarvis {
+  flex: 1;
+  align-items: stretch;
+}
+.ed-root .ed-jv {
+  justify-content: center;
+}
+.ed-root.ed-root--stage .ed-jv {
+  border-color: color-mix(in srgb, var(--ed-acc) 22%, transparent);
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--ed-acc) 13%, transparent),
+    color-mix(in srgb, var(--ed-raised) 45%, transparent) 55%
+  );
+}
+.ed-root.ed-root--stage .ed-jv--off,
+.ed-root.ed-root--stage .ed-jv--muted {
+  border-color: var(--ed-soft);
+  background: var(--ed-card-bg);
+}
+.ed-root .ed-jv__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ed-root .ed-jv__txt {
+  flex: 1;
+  min-width: 0;
+}
+.ed-root .ed-jv__txt b {
+  display: block;
+  font-size: 1.125em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ed-root .ed-jv__txt span {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+  line-height: 1.35;
+}
+.ed-root .ed-jv__txt .ed-jv__hint {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ed-root .ed-jv__orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: var(--ed-muted);
+  background: var(--ed-faint);
+  border: 1px solid var(--ed-soft);
+  transition: color 0.3s, background-color 0.3s, border-color 0.3s;
+}
+/* The orb tells the state from across the room. Only transform and opacity
+   move, on a pseudo-element, so weak tablets composite it without repainting. */
+.ed-root .ed-jv__orb::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid var(--ed-acc);
+  opacity: 0;
+  pointer-events: none;
+}
+.ed-root .ed-jv__orb--idle,
+.ed-root .ed-jv__orb--listening {
+  color: var(--ed-acc);
+  border-color: color-mix(in srgb, var(--ed-acc) 45%, transparent);
+  background: color-mix(in srgb, var(--ed-acc) 10%, transparent);
+}
+.ed-root .ed-jv__orb--followup {
+  color: var(--ed-acc);
+  border-color: var(--ed-acc);
+  background: color-mix(in srgb, var(--ed-acc) 22%, transparent);
+}
+.ed-root .ed-jv__orb--recording,
+.ed-root .ed-jv__orb--speaking {
+  color: var(--ed-on-acc);
+  border-color: var(--ed-acc);
+  background: var(--ed-acc);
+}
+.ed-root .ed-jv__orb--recording::after,
+.ed-root .ed-jv__orb--speaking::after {
+  animation: ed-jv-ring 1.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+.ed-root .ed-jv__orb--speaking::after {
+  animation-duration: 1.1s;
+}
+.ed-root .ed-jv__orb--thinking {
+  color: var(--ed-acc);
+  border-color: var(--ed-acc);
+  background: color-mix(in srgb, var(--ed-acc) 16%, transparent);
+}
+.ed-root .ed-jv__orb--muted {
+  color: var(--ed-warn);
+  border-color: color-mix(in srgb, var(--ed-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--ed-warn) 10%, transparent);
+}
+@keyframes ed-jv-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+.ed-root .ed-jv--err .ed-jv__orb {
+  color: var(--ed-warn);
+  border-color: color-mix(in srgb, var(--ed-warn) 45%, transparent);
+}
+.ed-root .ed-jv__mute {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--ed-card-bg);
+  border: 1px solid var(--ed-soft);
+}
+.ed-root .ed-jv__mute--on {
+  color: var(--ed-warn);
+}
+.ed-root .ed-jv__btn {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+  color: var(--ed-ink);
+  font-size: 0.8125em;
+  white-space: nowrap;
+}
+.ed-root .ed-jv__note {
+  margin-top: 10px;
+  color: var(--ed-warn-text);
+  font-size: 0.8125em;
+}
+.ed-root .ed-jv__turn {
+  display: grid;
+  gap: 4px;
+  min-height: 0;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ed-soft);
+  overflow: hidden;
+}
+.ed-root .ed-jv__q {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+}
+.ed-root .ed-jv__a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 0.94em;
+  line-height: 1.4;
+}
+
+/* ── Timer ──────────────────────────────────────────────────────────────── */
+.ed-root .ed-tm__more {
+  margin-left: auto;
+  font-weight: 500;
+}
+/* The list scrolls in a cell that is too small; the presets stay in reach. */
+.ed-root .ed-tm__list {
+  list-style: none;
+  padding: 0;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* A grid cell too small for the list and the presets (4 x 3 with two timers): the list scrolls and a soft fade
+   marks the edge that hides more (set from the scroll position, so a list that fits has no fade at all). */
+.ed-root.ed-root--grid .ed-tm__list[data-edges='below'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+.ed-root.ed-root--grid .ed-tm__list[data-edges='above'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px);
+}
+.ed-root.ed-root--grid .ed-tm__list[data-edges='both'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+}
+/* Grid cells are short (4 x 3): tighter rows, so two timers fit without scrolling. The close button keeps its 44 px hit area. */
+.ed-root.ed-root--grid .ed-tm__row {
+  padding: 4px 0;
+}
+.ed-root.ed-root--grid .ed-tm__x {
+  margin-top: -7px;
+  margin-bottom: -7px;
+}
+/* the button's overhang below the last row would count as scrollable overflow */
+.ed-root.ed-root--grid .ed-tm__list {
+  padding-bottom: 4px;
+}
+.ed-root.ed-root--grid .ed-tm__list:empty {
+  padding: 0;
+}
+.ed-root .ed-tm__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+.ed-root .ed-tm__row + .ed-tm__row {
+  border-top: 1px solid var(--ed-soft);
+}
+.ed-root .ed-tm__ring {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.ed-root .ed-tm__name {
+  flex: 1;
+  font-size: 0.94em;
+}
+.ed-root .ed-tm__value {
+  flex: none;
+  color: var(--ed-warn-text);
+  font-size: 1.375em;
+  font-weight: 600;
+}
+.ed-root .ed-tm__row--done .ed-tm__value {
+  color: var(--ed-ok-text);
+  font-size: 1.0625em;
+}
+.ed-root .ed-tm__x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -2px -6px -2px 0;
+  border-radius: 12px;
+  color: var(--ed-muted);
+}
+.ed-root .ed-tm__presets {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+.ed-root .ed-tm__presets--5 {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 44px;
+}
+.ed-root .ed-tm__stepper {
+  grid-template-columns: 44px minmax(0, 1fr) 44px auto 44px;
+  align-items: center;
+}
+.ed-root .ed-tm__preset {
+  display: grid;
+  place-items: center;
+  width: auto;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--ed-faint);
+  border: 1px solid var(--ed-soft);
+  font-size: 0.94em;
+  text-align: center;
+  transition: transform 0.18s var(--ed-ease), opacity 0.18s var(--ed-ease);
+}
+/* In a narrow card (four grid columns) the five buttons get about 44 px each:
+   the label stays on one line and gets smaller instead of breaking. */
+.ed-root .ed-card--timer .ed-card__body {
+  container-type: inline-size;
+}
+.ed-root .ed-tm__preset {
+  white-space: nowrap;
+}
+@container (max-width: 300px) {
+  .ed-root .ed-tm__presets--5 {
+    gap: 4px;
+  }
+  .ed-root .ed-tm__presets--5 .ed-tm__preset {
+    padding: 0;
+    font-size: 0.78em;
+    letter-spacing: -0.01em;
+  }
+}
+.ed-root .ed-tm__preset:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ed-root .ed-tm__preset:disabled {
+  opacity: 0.5;
+}
+.ed-root .ed-tm__preset--go {
+  padding: 0 14px;
+  background: var(--ed-acc);
+  border-color: var(--ed-acc);
+  color: var(--ed-on-acc);
+  font-weight: 600;
+}
+.ed-root .ed-tm__stepv {
+  text-align: center;
+  font-size: 1.0625em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ── Calendar ───────────────────────────────────────────────────────────── */
+.ed-root .ed-cal__list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* More days than fit fade out at the bottom edge instead of being cut. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+.ed-root .ed-cal__day + .ed-cal__day {
+  margin-top: 10px;
+}
+.ed-root .ed-cal__day h4 {
+  margin: 0 0 2px;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ed-root .ed-cal__day:first-child h4 {
+  color: var(--ed-acc);
+}
+.ed-root .ed-cal__ev {
+  display: grid;
+  /* Wide enough for "10:30 AM" and "ganztägig". */
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 0.94em;
+  line-height: 1.3;
+}
+.ed-root .ed-cal__ev b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ed-root .ed-cal__ev--allday b {
+  color: var(--ed-muted);
+  font-weight: 500;
+}
+.ed-root .ed-cal__waste {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ed-soft);
+  font-size: 0.875em;
+}
+.ed-root .ed-cal__waste svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-cal__waste span {
+  flex: 1;
+  color: var(--ed-muted);
+}
+
+/* ── Tasks ──────────────────────────────────────────────────────────────── */
+.ed-root .ed-tk__tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  overflow-x: auto;
+}
+.ed-root .ed-tk__tab {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+  white-space: nowrap;
+}
+.ed-root .ed-tk__tab--on {
+  background: color-mix(in srgb, var(--ed-acc) 15%, transparent);
+  color: var(--ed-ink);
+}
+.ed-root .ed-tk__list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.ed-root .ed-tk__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 6px 0;
+  font-size: 0.94em;
+  line-height: 1.3;
+}
+.ed-root .ed-tk__item + .ed-tk__item {
+  border-top: 1px solid var(--ed-soft);
+}
+.ed-root .ed-tk__item svg {
+  margin-top: 1px;
+  color: var(--ed-muted);
+}
+.ed-root .ed-tk__txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ed-root .ed-tk__txt small {
+  color: var(--ed-muted);
+  font-size: 0.8125rem;
+}
+
+/* ── Checks ─────────────────────────────────────────────────────────────── */
+.ed-root .ed-chk__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ed-faint);
+  font-size: 0.9em;
+  font-weight: 500;
+}
+.ed-root .ed-chk__chip--ok {
+  color: var(--ed-ok-text);
+}
+.ed-root .ed-chk__chip--down {
+  color: var(--ed-alert-text);
+  background: color-mix(in srgb, var(--ed-down) 12%, transparent);
+}
+.ed-root .ed-chk__groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ed-root .ed-chk__group + .ed-chk__group {
+  margin-top: 10px;
+}
+.ed-root .ed-chk__gh {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 2px;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+  font-weight: 600;
+}
+.ed-root .ed-chk__list {
+  list-style: none;
+  padding: 0;
+}
+.ed-root .ed-chk__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 0;
+  font-size: 0.94em;
+}
+.ed-root .ed-chk__row + .ed-chk__row {
+  border-top: 1px solid var(--ed-soft);
+}
+.ed-root .ed-chk__row > svg {
+  color: var(--ed-muted);
+}
+.ed-root .ed-chk__row--down > svg {
+  color: var(--ed-alert-text);
+}
+.ed-root .ed-chk__t {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.ed-root .ed-chk__t b {
+  display: block;
+  font-weight: 600;
+}
+.ed-root .ed-chk__t span {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.93em;
+}
+.ed-root .ed-chk__row--down .ed-chk__t span {
+  color: var(--ed-alert-text);
+}
+.ed-root .ed-chk__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ed-muted);
+}
+.ed-root .ed-chk__dot--up {
+  background: var(--ed-ok);
+}
+.ed-root .ed-chk__dot--down {
+  background: var(--ed-down);
+}
+.ed-root .ed-chk__dot--wait {
+  background: var(--ed-soft);
+}
+.ed-root .ed-chk__temp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+  color: var(--ed-muted);
+  font-size: 0.875em;
+}
+.ed-root .ed-chk__temp--warm {
+  color: var(--ed-warn-text);
+}
+.ed-root .ed-chk__temp--hot {
+  color: var(--ed-alert-text);
+}
+
+/* ── Pipeline ───────────────────────────────────────────────────────────── */
+.ed-root .ed-pl__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ed-root .ed-pl__task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 9px;
+  padding: 8px 0;
+  font-size: 0.94em;
+  line-height: 1.3;
+}
+.ed-root .ed-pl__task + .ed-pl__task {
+  border-top: 1px solid var(--ed-soft);
+}
+.ed-root .ed-pl__task svg {
+  grid-row: 1 / 3;
+  margin-top: 1px;
+  color: var(--ed-muted);
+}
+.ed-root .ed-pl__task small {
+  color: var(--ed-muted);
+  font-size: 0.8125rem;
+}
+.ed-root .ed-pl__task--waiting svg,
+.ed-root .ed-pl__task--waiting small {
+  color: var(--ed-warn-text);
+}
+.ed-root .ed-pl__task--work svg,
+.ed-root .ed-pl__task--work small {
+  color: var(--ed-acc);
+}
+.ed-root .ed-pl__task--review svg,
+.ed-root .ed-pl__task--review small {
+  color: var(--ed-ok-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed-root .ed-jv__orb::after {
+    animation: none !important;
+  }
+}
