@@ -5,7 +5,7 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-12-08
+## [0.3.1] - 2026-12-09
 
 ### Geändert
 - Das Plugin hat keinen festen Eintrag in der Seitenleiste mehr. Bisher stand dort „Extended Dashboards" neben dem
