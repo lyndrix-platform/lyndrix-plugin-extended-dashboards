@@ -8,7 +8,8 @@ One ``DashboardHost`` per plugin instance (process). It owns
 * the registration of runtime permissions and roles: after the catalog's
   first build and after every catalog change, one coalesced job builds the plan
   and applies it off the event loop (``Registrar`` skips an unchanged plan);
-* the sidebar entries of dashboards with ``nav: true``;
+* the sidebar entries: one per dashboard with ``nav: true``, or the overview
+  alone while no dashboard has one (the manifest declares no entry itself);
 * the open streams: limits, and one shared timer that re-checks every stream's
   rights at least every ``RECHECK_SECONDS`` (and at once after a catalog change).
 
@@ -67,6 +68,9 @@ RECHECK_SECONDS = 60.0
 CARD_DATA_TTL = {"checks": ADMIN_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
 EMPTY_CARD_PACKS = {"active": 0, "leaving": 0, "missing": 0, "refused": 0, "types": 0}
 DASHBOARD_ROUTE = "/apps/lyndrix-plugin-extended_dashboards/dashboards"
+NAV_GROUP = "Dashboards"
+#: Id of the sidebar entry for the overview. The dot keeps it apart from every dashboard id (a slug has none).
+OVERVIEW_NAV_ID = "plugin.overview"
 
 
 def dashboard_url(dashboard_id: str) -> str:
@@ -160,10 +164,16 @@ def entry_key(entry: DashboardEntry | None) -> tuple[Any, ...]:
 
 
 def nav_entries(snapshot: Snapshot) -> list[dict[str, Any]]:
-    """Sidebar entries for ``nav: true`` dashboards. The core filters entries
-    only by the caller's right on the plugin, not per entry, so a dashboard
-    that not everyone with that right may open (``access.view`` on it, or on
-    every view) gets no entry."""
+    """The plugin's sidebar entries: one per ``nav: true`` dashboard. The core
+    filters entries only by the caller's right on the plugin, not per entry, so
+    a dashboard that not everyone with that right may open (``access.view`` on
+    it, or on every view) gets no entry.
+
+    The manifest declares no sidebar entry. So that the page stays reachable
+    before the first dashboard exists, and when every dashboard is restricted
+    or has ``nav: false``, the overview gets an entry while no dashboard has
+    one — never next to one: for a user who sees a single dashboard the
+    overview opens that dashboard, and the sidebar would show it twice."""
     entries = []
     for entry in snapshot.dashboards:
         model = entry.model
@@ -178,7 +188,18 @@ def nav_entries(snapshot: Snapshot) -> list[dict[str, Any]]:
                 "url": dashboard_url(model.id),
                 "icon": model.icon,
                 "open_mode": "route",
-                "group": "Dashboards",
+                "group": NAV_GROUP,
+            }
+        )
+    if not entries:
+        entries.append(
+            {
+                "id": OVERVIEW_NAV_ID,
+                "label": "Dashboards",
+                "url": DASHBOARD_ROUTE,
+                "icon": "dashboard",
+                "open_mode": "route",
+                "group": NAV_GROUP,
             }
         )
     return entries

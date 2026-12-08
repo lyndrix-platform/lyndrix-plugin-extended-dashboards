@@ -20,6 +20,12 @@ def test_manifest_declares_the_connector_topics(loaded):
     assert manifest.min_core_version == "1.13.0", "rights per dashboard need the runtime permissions of core 1.13"
 
 
+def test_the_page_exists_but_the_manifest_declares_no_sidebar_entry(loaded):
+    routes = [dict(r) if isinstance(r, dict) else r.model_dump() for r in loaded.manifest.react_routes]
+    assert [r["path"] for r in routes] == ["/dashboards"], "nav entries and tablet addresses point at this page"
+    assert not any(r.get("sidebar_visible") for r in routes), "sidebar entries come from the host, per dashboard"
+
+
 def test_new_settings_and_defaults(loaded):
     fields = {_get(f, "key"): f for f in loaded.manifest.settings_schema}
     assert _get(fields["demo_connector"], "default") == "false"
