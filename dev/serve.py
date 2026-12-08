@@ -57,7 +57,7 @@ from tests.core_stub import FakeIdentity, install_core_stub  # noqa: E402
 install_core_stub()
 
 from fastapi import FastAPI, HTTPException, Request  # noqa: E402
-from fastapi.responses import FileResponse, HTMLResponse  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, Response  # noqa: E402
 from sqlalchemy import create_engine, event  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
@@ -66,6 +66,7 @@ import app.api.router as router_module  # noqa: E402
 import app.api.sources as sources_module  # noqa: E402
 from app.api.router import build_plugin_router  # noqa: E402
 from app.logic import repository  # noqa: E402
+from app.logic.cardpacks import BYE, CARDS  # noqa: E402
 from app.logic.catalog import Catalog  # noqa: E402
 from app.logic.demo import DemoBackend  # noqa: E402
 from app.logic.host import DashboardHost  # noqa: E402
@@ -79,6 +80,7 @@ from app.logic.sources import SourcesService  # noqa: E402
 from app.model import database  # noqa: E402
 from app.model.card_schema import CardRegistry  # noqa: E402
 from app.testing.bus import MemoryBus  # noqa: E402
+from dev import demo_pack  # noqa: E402
 from dev.fake_jarvis import PREVIEW_TOKENS, FakeJarvis  # noqa: E402
 from tests.host_support import GROUPS, USERS, HostCtx, checker_for, groups_for, settle_host  # noqa: E402
 
@@ -186,6 +188,7 @@ PAGE = """<!doctype html>
     <a href="?dashboard=demo-haus">Musterhaus</a>
     <a href="?dashboard=demo-haus&amp;view=technik">Musterhaus: Technik</a>
     <a href="?dashboard=wall">Wand (stage)</a>
+    <a href="?dashboard=demo-pack">Karten-Paket (Demo)</a>
     <a href="?dashboard=demo-zugang">Zugänge (Demo)</a>
     <a href="?legacy=1">Wand (bisherige Ansicht)</a>
   </nav>
@@ -397,10 +400,27 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     manifest = SimpleNamespace(
         custom_permissions=[{"id": "config:manage"}], roles=[{"id": "admin"}, {"id": "tablet"}, {"id": "viewer"}]
     )
-    host = DashboardHost(sources.catalog, manifest=manifest, recheck_seconds=3600)
+    # The demo card package counts as an active card plugin while it is in `active_packs`; a short grace
+    # period lets `POST /dev/pack/bye` show the "package is gone" case within seconds.
+    active_packs: set[str] = {demo_pack.PLUGIN}
+    pack_state = {"variant": "ok"}
+    host = DashboardHost(
+        sources.catalog,
+        manifest=manifest,
+        recheck_seconds=3600,
+        card_pack_options={
+            "plugin_check": lambda plugin: None if plugin in active_packs else "plugin_not_active",
+            "grace": 4.0,
+            "sweep_seconds": 1.0,
+        },
+    )
     host.set_context(ctx)
     host.user_checker = checker_for({user: set(perms) for user, perms in USERS.items()})
     host.group_loader = groups_for(GROUPS)
+
+    def announce_demo_pack() -> None:
+        active_packs.add(demo_pack.PLUGIN)
+        ctx.emit(CARDS, {"plugin": demo_pack.PLUGIN, "version": demo_pack.VERSION, "cards": demo_pack.CARDS})
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -425,6 +445,8 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
             )
         await sources.start("preview")
         await host.start()
+        await settle_host(host)
+        announce_demo_pack()
         await settle_host(host)
         if host.demo is not None:
             # Values the side cards show (waste collection, a warm node); the demo connector has no
@@ -462,6 +484,36 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         attrs = {"brightness": brightness} if brightness is not None else {}
         demo.change("default", entity_id, state, **attrs)
         return {"entity_id": entity_id, "state": state}
+
+    @app.post("/dev/pack/variant")
+    async def pack_variant(name: str) -> dict:
+        """What the demo package's bundle does from now on (see dev/demo_pack.py)."""
+        if name not in demo_pack.VARIANTS:
+            raise HTTPException(status_code=422, detail=f"one of {', '.join(demo_pack.VARIANTS)}")
+        pack_state["variant"] = name
+        return pack_state
+
+    @app.post("/dev/pack/bye")
+    async def pack_bye() -> dict:
+        """The demo package leaves: its types stay for the grace period, then the dashboards omit its cards."""
+        active_packs.discard(demo_pack.PLUGIN)
+        ctx.emit(BYE, {"plugin": demo_pack.PLUGIN})
+        return {"left": demo_pack.PLUGIN}
+
+    @app.post("/dev/pack/announce")
+    async def pack_announce() -> dict:
+        announce_demo_pack()
+        return {"announced": demo_pack.PLUGIN}
+
+    @app.get(f"/api/plugins/{demo_pack.PLUGIN}/static/ui_bundle.js")
+    async def pack_bundle() -> Response:
+        if pack_state["variant"] == "slow":
+            await asyncio.sleep(1.5)
+        return Response(
+            demo_pack.bundle_js(pack_state["variant"]),
+            media_type="text/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/dev/busy")
     async def set_busy(count: int = 1) -> dict:

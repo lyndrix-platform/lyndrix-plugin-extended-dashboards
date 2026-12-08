@@ -581,6 +581,11 @@
     },
     "card": {
       "soon": "Noch nicht verfügbar",
+      "pack_loading": "Karte „{{type}}“ wird geladen",
+      "pack_failed": "Karte nicht geladen",
+      "pack_failed_more": "Das Paket antwortet nicht.",
+      "pack_lacks": "Karte fehlt im Paket",
+      "pack_lacks_more": "Typ „{{type}}“ fehlt.",
       "error": "Die Karte „{{type}}“ konnte nicht angezeigt werden"
     },
     "sensor": {
@@ -962,6 +967,20 @@
         "template_comment": "Neues Dashboard. Die Kennung (id) muss unter allen Quellen eindeutig sein.",
         "continue": "Weiter zum Editor",
         "not_stored": "Bis zum Speichern im Editor wird nichts angelegt."
+      },
+      "packs": {
+        "title": "Karten-Pakete",
+        "lead": "Karten-Pakete sind Plugins, die zusätzliche Kartentypen für Dashboards mitbringen. Hier siehst du, welche gerade angemeldet sind.",
+        "empty": "Es sind keine Karten-Pakete installiert.",
+        "version": "Version",
+        "types": "Kartentypen",
+        "no_types": "keine",
+        "unknown_plugin": "unbekanntes Plugin",
+        "state_active": "aktiv",
+        "state_leaving": "wird abgemeldet",
+        "state_missing": "fehlt",
+        "state_refused": "abgelehnt",
+        "problems": "Hinweise"
       },
       "source": {
         "lead": "Quellen sind die Orte, an denen die Dokumente gepflegt werden. Ausgeliefert wird immer aus der Datenbank: Jede Quelle wird eingelesen, geprüft und als Revision abgelegt.",

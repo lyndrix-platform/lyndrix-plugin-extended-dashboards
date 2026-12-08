@@ -16,10 +16,10 @@ import { ManageLoader } from './entry/loader'
 import { DashboardPage } from './pages/DashboardPage'
 import { KioskWait } from './pages/KioskWait'
 import { Overview } from './pages/Overview'
-import { registerCard } from './registry'
+import { registerFromWindow } from './registry'
 import { useDashboardList, useLegacyWall } from './useDashboard'
 
-installHostApi(registerCard)
+installHostApi(registerFromWindow)
 
 export default function Root() {
   const search = useSearch()

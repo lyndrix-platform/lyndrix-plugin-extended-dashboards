@@ -8,6 +8,7 @@ import { openSheet, showToast } from '../uiState'
 import { toApiError, useRemote } from './hooks'
 import { IssueText } from './IssueText'
 import { MIcon } from './icons'
+import { PacksSection } from './PacksSection'
 import { countErrors, severityOf } from './issues'
 import { SourceSheet } from './SourceSheet'
 import { BusyButton, LoadError, Time, ViewLink, confirmAction, errorKey, useNumber, Skeleton } from './ui'
@@ -319,6 +320,7 @@ export function SourcesTab() {
           />
         ))}
       </ul>
+      <PacksSection />
     </div>
   )
 }

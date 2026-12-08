@@ -1,11 +1,14 @@
 // The card catalog (`GET /cards`) loaded once per page session, before any card
 // renders: it fills the schemas the built-in cards were declared with
 // (cards/schemas.ts). A failure is retried like the dashboard document is.
+//
+// Later answers (packLoader.ts `refreshCatalog`: a dashboard opened, a reload event) fill the very same
+// schema objects again in place, so a card file's `schema('<type>')` stays valid for the page's life.
 import * as React from 'react'
 import { DashApiError, dashApi } from './api'
 import { isTransient, persistentRetry, planDocumentRetry } from './backoff'
 import type { Failure, Random } from './backoff'
-import { fillCatalog } from './cards/schemas'
+import { applyCatalog, markFetched } from './packLoader'
 import type { DocState } from './useDashboard'
 
 let loaded = false
@@ -16,7 +19,8 @@ export function loadCatalog(): Promise<void> {
   if (!pending) {
     pending = dashApi.cards().then(
       (body) => {
-        fillCatalog(body.cards)
+        applyCatalog(body)
+        markFetched()
         loaded = true
       },
       (err) => {
