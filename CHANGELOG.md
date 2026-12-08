@@ -5,6 +5,8 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 Die neue Dashboard-Oberfläche: Die Seite des Plugins zeigt jetzt die Dashboards aus den Dokumenten statt der
 bisherigen Wandansicht. Die bisherige Wand bleibt als eigener Eintrag der Übersicht erreichbar, solange sie
 eingerichtet ist.
@@ -20,6 +22,10 @@ eingerichtet ist.
 - „Alle weg" fragt den Server nach offenen Fenstern und Türen und nennt offene und solche mit unbekanntem Zustand
   getrennt, bevor die Schritte laufen.
 - Zeile der Karte `entities`: die Klasse `healthy` für `device_class` (an = „in Ordnung", aus = „Problem").
+- Karten aus Karten-Paketen: Die Dashboard-Seite lädt das Bundle eines Pakets, sobald das gezeigte Dashboard eine
+  seiner Karten enthält, und übernimmt daraus nur die Typen, die der Server dem Paket zuordnet. Bis das Bundle da
+  ist, zeigt die Zelle einen Platzhalter (lädt, fehlgeschlagen, Typ fehlt im Paket). Die Verwaltung listet die
+  Pakete mit Zustand und Problemen unter dem Reiter „Quellen". Regeln: `docs/card-contract.md`, „Das Bundle".
 
 ### Geändert
 - Schalten braucht keinen offenen Stream mehr. Ein zweiter Tipp auf dasselbe Gerät geht nicht verloren (die letzte
@@ -32,10 +38,12 @@ eingerichtet ist.
   Tablet-Adresse `?kiosk=1` ohne Dashboard zeigt weiter die bisherige Wand, solange diese eingerichtet ist; ein
   Upgrade ändert also nicht, was ein Tablet an der Wand zeigt. Ohne eingerichtete Wand öffnet sie die Übersicht
   bzw. das einzige sichtbare Dashboard.
+- `window.__lyndrix_dashboard.registerCard` ersetzt keinen vergebenen Namen mehr (registriert, eingebaut oder
+  einem Karten-Paket zugeordnet); der Aufruf wird mit einer Warnung abgelehnt.
+- Kein fester Eintrag des Plugins in der Seitenleiste mehr, Einträge nur je Dashboard (wie in 0.3.1, siehe dort).
 
 ### Noch nicht enthalten
-- Karten aus Karten-Paketen werden noch nicht geladen (an ihrer Stelle steht ein Platzhalter); die Verwaltung hat
-  noch keine Seiten für die Zugänge der Konnektoren und für die Ziele der Online-Prüfung.
+- Die Verwaltung hat noch keine Seiten für die Zugänge der Konnektoren und für die Ziele der Online-Prüfung.
 
 ## [0.3.1] - 2026-12-09
 

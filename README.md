@@ -8,32 +8,37 @@ Core, und geschaltet wird nur, was in der Konfiguration steht.
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.3.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.4.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.13.0, Platzierung `any` |
 
 ## Stand und Grenzen
 
-Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete (siehe unten). Das Plugin setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
+Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die neue Dashboard-Oberfläche (siehe unten). Das Plugin setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
 
-- **Oberfläche:** Diese Version zeigt weiterhin die Wandansicht des Wall Dashboard. Die neue Dashboard-Oberfläche
-  und der Editor folgen in einer späteren Version; bis dahin sind die neuen Dashboards nur über die API erreichbar
-  (`docs/api.md`).
+- **Oberfläche (ab 0.4.0):** Die Seite zeigt die Dashboards aus den Dokumenten: eine Übersicht, die
+  Dashboard-Seite mit Raster-Ansicht für die Shell und Bühne für Wand-Tablets, und die Verwaltung (`?manage=1`:
+  Dokumente mit YAML-Editor, Quellen, Rechte). Die bisherige Wandansicht des Wall Dashboard bleibt erhalten, solange
+  sie eingerichtet ist: unter `?legacy=1`, als Eintrag der Übersicht und unter der bisherigen Tablet-Adresse (siehe
+  [Tablets](#tablets)). Die Abschnitte [Einrichtung](#einrichtung) bis [Jarvis](#jarvis) beschreiben diese
+  bisherige Wand; das Format der neuen Dashboards steht in `docs/dashboard-format.md`.
 - **Geprüft:** die automatischen Tests dieses Repositorys (Schema, Rechte, Quellen, Stream, Konnektor-Vertrag,
   jede API-Route mit Berechtigung) sowie API und Stream an einem echten Lyndrix-Core 1.13 – mit einer Instanz und
   mit zwei Instanzen hinter einem Verteiler, mit dem eingebauten Demo-Konnektor und mit dem Home-Assistant-Konnektor
   gegen eine nachgebaute Gegenstelle.
 - **Karten-Pakete (ab 0.3.0):** Plugins der Art `card` bringen eigene Kartentypen mit (`docs/card-contract.md`).
   Geprüft an einem echten Core mit einer und mit zwei Instanzen: Anmeldung, Ablehnungen, Wegfall und Rückkehr eines
-  Pakets, Neustart des Cores. Angezeigt werden Paket-Karten erst mit der neuen Dashboard-Oberfläche; die Wandansicht
-  dieser Version kennt sie nicht.
+  Pakets, Neustart des Cores. Ab 0.4.0 lädt die Dashboard-Seite das Bundle eines Pakets, sobald das gezeigte
+  Dashboard eine seiner Karten enthält, und die Verwaltung listet die Pakete mit ihrem Zustand (Reiter „Quellen").
+  Die bisherige Wandansicht kennt keine Paket-Karten.
 - **Nicht geprüft:** die Anzeige auf den Tablets selbst (Fully-Anbindung, Ladezeit, Bildrate) und Jarvis mit
   echtem Mikrofon und Lautsprecher am Gerät. Die Jarvis-Karte ist bisher nur in Chrome gegen eine nachgebaute
   Gegenstelle durchgespielt (siehe „Jarvis“).
 - **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein abgelaufener Timer wird
   angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt. Die Kachel-Reihenfolge
-  je Tablet lässt sich nur über die API setzen.
+  je Tablet lässt sich nur über die API setzen. Die Verwaltung hat noch keine Seiten für die Zugänge der
+  Konnektoren und für die Ziele der Online-Prüfung (beides geht über die API der Konnektoren).
 
 ## Umstieg vom Wall Dashboard
 
@@ -77,7 +82,9 @@ seine Kennung im Browser neu: einmal mit `?client=<id>` aufrufen.
    (alle Räume, Namen und Entity-IDs darin sind erfunden). Später erreicht man die Seite über das Zahnrad in
    der Kopfzeile; es erscheint nur für Konten mit der Berechtigung `config:manage`.
 4. **Rollen zuweisen** (siehe [Berechtigungen](#berechtigungen)).
-5. **Tablet aufrufen:** `…/apps/lyndrix-plugin-extended_dashboards/dashboards?kiosk=1&client=tablet-wohnzimmer`.
+5. **Tablet aufrufen:** `…/apps/lyndrix-plugin-extended_dashboards/dashboards?kiosk=1&client=tablet-wohnzimmer`
+   zeigt die bisherige Wand. Ein neues Dashboard auf der Bühne öffnet
+   `…/dashboards?dashboard=<id>&kiosk=1&client=tablet-wohnzimmer` (siehe [Tablets](#tablets)).
 
 Ein abgelehnter Token wird nicht erneut versucht: Home Assistant sperrt nach mehreren Fehlversuchen die
 Adresse des Absenders. Das Plugin wartet dann, bis die Einstellungen geändert werden, und zeigt den Zustand
@@ -121,6 +128,18 @@ curl -X PUT "$LYNDRIX/api/plugins/lyndrix.plugin.extended_dashboards/tablets/tab
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name": "Wohnzimmer", "room": "livingroom", "tile_order": ["all_lights", "livingroom", "kitchen"]}'
 ```
+
+**Adressen ab 0.4.0.** Raum und Kachel-Reihenfolge je Tablet gelten für die bisherige Wand. Welche Seite ein
+Tablet zeigt, entscheidet seine Adresse:
+
+| Adresse (hinter `…/dashboards`) | zeigt |
+|---|---|
+| `?kiosk=1&client=<kennung>` | die bisherige Wand, solange sie eingerichtet ist. Ein Upgrade ändert also nicht, was ein Tablet an der Wand zeigt. Ohne eingerichtete Wand: die Übersicht bzw. das einzige sichtbare Dashboard. |
+| `?dashboard=<id>&kiosk=1&client=<kennung>` | das Dashboard `<id>` auf der Bühne, mit `&view=<id>` eine bestimmte Ansicht |
+| `?legacy=1&kiosk=1&client=<kennung>` | immer die bisherige Wand |
+
+Auf der Bühne dient `client` nur noch den Timern und Jarvis. Einen eigenen Raum oder eine eigene Reihenfolge
+bekommt ein Tablet dort über eine eigene Ansicht (`&view=`) oder ein eigenes Dashboard.
 
 ## Bedienung
 
