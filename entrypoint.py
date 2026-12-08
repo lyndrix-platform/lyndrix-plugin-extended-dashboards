@@ -49,6 +49,12 @@ Connector contract (in process only, see docs/connector-contract.md)
   topics is declared too, for the built-in demo connector (setting
   ``demo_connector``), which runs in this process and uses the bus only.
 
+Card packages (in process only, see docs/card-contract.md)
+----------------------------------------------------------
+  dash:cards_discover → card packages (plugins of kind ``card``); dash:cards and
+  dash:cards_bye ← card packages. The host takes an announcement only from an active
+  plugin of kind ``card`` and vets every schema like its own app/cards.json.
+
 Cluster
 -------
 ``placement="any"``: every instance serves the tablets the load balancer sends
@@ -66,6 +72,8 @@ from core.api import ModuleManifest, PluginHealthStatus, db_instance
 from .app.api import build_plugin_router
 from .app.logic import repository
 from .app.logic.access import reserved_from_manifest
+from .app.logic.cardpacks import HOST_EMITS as CARDS_EMITS
+from .app.logic.cardpacks import HOST_SUBSCRIBES as CARDS_SUBSCRIBES
 from .app.logic.connectors.protocol import (
     ACCOUNTS,
     BYE,
@@ -100,7 +108,7 @@ manifest = ModuleManifest(
     # statically from this file (identity check, recorded version).
     id="lyndrix.plugin.extended_dashboards",
     name="Extended Dashboards",
-    version="0.1.0",
+    version="0.3.0",
     description=(
         "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
         "card plugins. The wall dashboard for tablets (Home Assistant rooms, lights, shutters, timers) "
@@ -112,7 +120,7 @@ manifest = ModuleManifest(
     # Optional manifest fields since core 1.13; ignored by older cores.
     kind="app",
     tags=["dashboard", "home-assistant"],
-    min_core_version="1.7.0",
+    min_core_version="1.13.0",
     # Needs the Home Assistant URL, a token and a dashboard configuration first.
     auto_enable_on_install=False,
     repo_url="https://github.com/lyndrix-platform/lyndrix-plugin-extended-dashboards",
@@ -271,6 +279,7 @@ manifest = ModuleManifest(
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
             *HOST_SUBSCRIBES,
+            *CARDS_SUBSCRIBES,
             *DEMO_SUBSCRIBES,
         ],
         "emit": [
@@ -282,6 +291,7 @@ manifest = ModuleManifest(
             "git:commit_push",
             "git:check_write",
             *HOST_EMITS,
+            *CARDS_EMITS,
             *DEMO_EMITS,
         ],
     },
@@ -395,6 +405,7 @@ def setup(ctx):
     async def _init(reason):
         await svc.init_db(reason)
         if svc.is_ready:
+            await host.load_card_memory()  # before the first catalog build: package types are "missing", not "unknown"
             await sources_service.start(reason)
 
     if db_instance.is_connected:

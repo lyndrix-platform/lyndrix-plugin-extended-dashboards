@@ -846,6 +846,10 @@ class CardType:
     # The schema every card of this type is validated with: the common card
     # keys plus ``schema``'s own properties.
     config_schema: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    # The card package (plugin id) that brought the type; ``None`` for the built-in cards.
+    plugin: str | None = None
+    # Does the schema allow switching anywhere (an ``x-entity`` with ``control``)?
+    control: bool = False
 
 
 @dataclass(frozen=True)
@@ -854,6 +858,23 @@ class FeatureType:
     title: str
     description: str
     schema: dict[str, Any]
+
+
+def schema_allows_control(schema: Any) -> bool:
+    """Does any ``x-entity`` marker in ``schema`` allow control (``true`` or a
+    non-empty action list)? Literal values (``default``, ``const``, ``enum``) are not schema."""
+    if isinstance(schema, dict):
+        spec = schema.get("x-entity")
+        if isinstance(spec, dict):
+            control = spec.get("control")
+            if control is True or (isinstance(control, list) and bool(control)):
+                return True
+        return any(
+            schema_allows_control(value) for key, value in schema.items() if key not in ("default", "const", "enum")
+        )
+    if isinstance(schema, list):
+        return any(schema_allows_control(item) for item in schema)
+    return False
 
 
 def _config_schema(schema: Mapping[str, Any]) -> dict[str, Any]:
@@ -877,6 +898,9 @@ class CardRegistry:
 
     cards: Mapping[str, CardType] = field(default_factory=dict)
     features: Mapping[str, FeatureType] = field(default_factory=dict)
+    # Card types of packages seen in this process that are gone now: type → plugin id.
+    # A card of such a type is left out with a warning instead of failing the document.
+    missing: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_data(cls, data: Any) -> CardRegistry:
@@ -918,7 +942,7 @@ class CardRegistry:
         clash = sorted((set(self.cards) & set(other.cards)) | (set(self.features) & set(other.features)))
         if clash:
             raise CardsFileError([f"defined twice: {', '.join(clash)}"])
-        return CardRegistry({**self.cards, **other.cards}, {**self.features, **other.features})
+        return CardRegistry({**self.cards, **other.cards}, {**self.features, **other.features}, self.missing)
 
 
 @lru_cache(maxsize=1)
@@ -966,7 +990,13 @@ def _read_entry(kind: str, name: Any, entry: Any, target: dict, errors: list[str
     description = entry.get("description", "")
     if kind == "cards":
         target[name] = CardType(
-            name, title, description, schema, tuple(attributes), config_schema=_config_schema(schema)
+            name,
+            title,
+            description,
+            schema,
+            tuple(attributes),
+            config_schema=_config_schema(schema),
+            control=schema_allows_control(schema),
         )
     else:
         target[name] = FeatureType(name, title, description, schema)

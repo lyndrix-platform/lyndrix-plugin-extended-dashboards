@@ -5,6 +5,36 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Karten-Pakete: eigene Plugins können Kartentypen mitbringen. Für bestehende Dashboards ändert sich nichts.
+
+### Hinzugefügt
+- Karten-Pakete (H8, `docs/card-contract.md`): Plugins der Art `card` (`lyndrix.card.<name>`) melden ihre Kartentypen
+  über den Bus an (`dash:cards_discover`, `dash:cards`, `dash:cards_bye`, nur lokal). Der Host nimmt eine Meldung nur
+  von einem aktiven Karten-Plugin an (`core.api.module_registry`; ohne sie wird alles abgelehnt), prüft jedes Schema
+  wie seine eigene `app/cards.json`, nimmt Meldungen ganz oder gar nicht an und lässt den Ersten einen Typnamen
+  behalten. Das Karten-Register ist deterministisch (eingebaut + Pakete nach Plugin-ID und Typ).
+- Fällt ein Paket weg, bleiben seine Typen 60 Sekunden (Neuladen/Upgrade); danach lassen Dashboards die Karte weg
+  und melden die Warnung `card_pack_missing` – das Dashboard bleibt gültig. Ein Typ, den es nie gab, bleibt
+  `unknown_type`.
+- Die Typnamen, die Karten-Pakete je brachten, werden in der gemeinsamen Datenbank gemerkt
+  (`extended_dashboards_meta`, Schlüssel `card_pack_types`; nur Namen, keine Schemas). Nach einem Neustart wird aus
+  `unknown_type` sofort `card_pack_missing` (Karte weggelassen, Dashboard ausgeliefert), bis das Paket sich meldet.
+  `GET /cards` → `packs` zeigt solche Pakete als `state: "missing"`, `/status` zählt sie (`missing`).
+- `GET /cards`: je Typ `plugin` und `control`, dazu `packs`; `GET /status`: `dashboards_host.card_packs`.
+- `app/testing/card_pack.py`: `check_cards_file` und `CardPackHarness` für die Tests eines Pakets.
+
+### Behoben
+- Der Katalog schlüsselt seinen Prüf-Cache nach einer Register-Nummer statt nach `id()`; nach mehreren schnellen
+  Wechseln des Karten-Registers konnte eine freigegebene Adresse einen veralteten Prüfbefund liefern.
+
+## [0.2.0] - 2026-12-07
+
+Erste veröffentlichte Version. Sie bringt den Unterbau für Dashboards aus mehreren Datenquellen; als Oberfläche
+zeigt sie weiterhin die Wandansicht des Wall Dashboard 0.4.0. Die neue Dashboard-Oberfläche und der Editor folgen
+in einer späteren Version. Braucht Lyndrix-Core ab 1.13.0.
+
 ### Hinzugefügt
 - Fensterprüfung im Host vor der Abwesenheitsfolge (H2e, `docs/api.md` „Weg-Modus“): `POST /dashboards/{id}/away`
   fragt die Kontakte aus `features.safety.openings` beim Konnektor ab (wenn `features.away.check_openings` nicht
@@ -66,12 +96,14 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
   `degraded`; der Zustand der Konnektoren steht unter `details.dashboards`.
 
 ### Behoben
+- Ein während des Sendens abgebrochener Aufruf (etwa ein zu großer Körper) hinterließ gelegentlich einen
+  Traceback im Log; er endet jetzt als gewöhnliche Ablehnung.
 - Demo-Konnektor antwortete nach Deaktivieren und Aktivieren des Plugins nicht mehr (Aufrufe liefen in `504 timeout`):
   Der Host baut ihn nach einem Neustart des Plugins neu auf.
 - Eine `access.yaml` mit falschem Typ (z. B. `permissions: 5`) führte beim Prüfen zu einem Absturz statt zu einer
   Fehlermeldung.
 
-## [0.1.0] - 2026-12-06
+## [0.1.0] - 2026-12-06 (nicht veröffentlicht)
 
 Neues Plugin `lyndrix.plugin.extended_dashboards`; setzt das Wall Dashboard 0.4.0 fort (dessen Verlauf steht im
 Repository `lyndrix-plugin-wall-dashboard`).

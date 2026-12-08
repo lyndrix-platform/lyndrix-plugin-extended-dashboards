@@ -400,7 +400,7 @@ def validate_dashboard_data(
     validator = _Validator(registry or CardRegistry.builtin(), Issues(positions))
     model = validator.run(data)
     errors = validator.issues.result()
-    return ValidationResult(errors=errors, model=None if errors else model)
+    return ValidationResult(errors=errors, model=None if errors else model, warnings=validator.notes.result())
 
 
 @dataclass
@@ -425,6 +425,7 @@ class _Validator:
     def __init__(self, registry: CardRegistry, issues: Issues) -> None:
         self.registry = registry
         self.issues = issues
+        self.notes = Issues(issues.positions)  # warnings: the document stays valid
         self.default_connector: str | None = None
         self.permission_refs: list[PermissionRef] = []
 
@@ -617,6 +618,15 @@ class _Validator:
             self.err(path, "a card needs a 'type'", "required")
             return None
         definition = self.registry.cards.get(card_type)
+        if definition is None and card_type in self.registry.missing:
+            # A card package that was here is gone for now: leave this card out, serve the rest.
+            self.notes.add(
+                (*path, "type"),
+                f"card type '{card_type}' comes from the card package '{self.registry.missing[card_type]}', "
+                "which is not available; the card is left out",
+                "card_pack_missing",
+            )
+            return None
         if definition is None:
             known = ", ".join(sorted(self.registry.cards))
             self.err(
