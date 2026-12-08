@@ -5,29 +5,24 @@
 // files, then loads the real bundle and mounts its PluginApp.
 //
 // Query: ?lang=de|en  ?theme=light|dark  ?kiosk=1  ?client=<id>
-//   no dashboard/overview/new address → the old wall (?legacy=1 is added)
-//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1  → the new runtime
-//   ?demo=element  renders `sensor` cards with a custom element
-//   ?demo=error    a `light` card that throws (the error card)
+//   The address is left as it is, so the plugin resolves it the way it does in the shell:
+//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1  ?legacy=1 (the old wall)
+//   ?kiosk=1 naming no page → the old wall where it is set up (a wall tablet's former address)
+//   nothing → the overview, or the one dashboard the account sees
+//   A custom-element card and a card that throws are variants of the preview's card package
+//   (dev/demo_pack.py: POST /dev/pack/variant?name=element|throw, then ?dashboard=demo-pack).
 //   ?nonav=1  hides the Navigation API (tests the click fallback)
 import React from 'react'
 import * as ReactDOMClient from 'react-dom/client'
 import i18n from 'i18next'
 import type { Resource } from 'i18next'
 import * as ReactI18next from 'react-i18next'
-import { defineDemoElement } from './demo-element'
 
 const w = window as unknown as Record<string, unknown>
 const params = new URLSearchParams(location.search)
 const lang = params.get('lang') === 'en' ? 'en' : 'de'
 
 if (params.get('nonav') === '1') Object.defineProperty(window, 'navigation', { value: undefined })
-
-// "/" without a query is the old wall, as before the new runtime existed.
-if (!['dashboard', 'overview', 'legacy', 'new', 'manage'].some((key) => params.has(key))) {
-  params.set('legacy', '1')
-  history.replaceState(history.state, '', `${location.pathname}?${params}`)
-}
 
 async function boot() {
   const resources: Resource = {}
@@ -61,33 +56,6 @@ async function boot() {
     script.onerror = () => reject(new Error('ui_bundle.js not found — run `npm run build`'))
     document.head.appendChild(script)
   })
-
-  if (params.get('demo') === 'element') {
-    defineDemoElement()
-    ;(w.__lyndrix_dashboard as { registerCard: (type: string, definition: unknown) => void }).registerCard('sensor', {
-      element: 'ed-demo-sensor',
-      schema: {
-        type: 'object',
-        properties: { entity: { type: 'string', 'x-entity': { domains: ['sensor', 'binary_sensor'] } }, icon: { type: 'string' } },
-        additionalProperties: false,
-        required: ['entity'],
-      },
-      size: () => ({ columns: 3, rows: 2 }),
-    })
-  }
-
-  if (params.get('demo') === 'error') {
-    ;(w.__lyndrix_dashboard as { registerCard: (type: string, definition: unknown) => void }).registerCard('light', {
-      component: () => {
-        throw new Error('Demo: die Karte ist kaputt')
-      },
-      schema: {
-        type: 'object',
-        properties: { entity: { type: 'string', 'x-entity': { domains: ['light'], control: true } } },
-        additionalProperties: false,
-      },
-    })
-  }
 
   const plugin = w.__lyndrix_plugin_lyndrix_plugin_extended_dashboards as { PluginApp: React.ComponentType }
   ReactDOMClient.createRoot(document.getElementById('root')!).render(<plugin.PluginApp />)

@@ -1,6 +1,7 @@
 // Shared by both layouts: ordering, sizing and placing the cards of a view.
 import React from 'react'
 import { CardHost } from '../CardHost'
+import { usePacksRevision } from '../packLoader'
 import { getCard } from '../registry'
 import type { CardConfig, ViewDoc } from '../types'
 import { arrange, footprint, place } from './place'
@@ -15,18 +16,21 @@ const sizeOf = (card: CardConfig) => {
 
 /** Ordered, hidden ones left out, and placed on the 12-column grid. */
 export function useCells(cards: readonly CardConfig[]): { cells: Cell[]; rows: number } {
+  // A package's cards get their size when its bundle has arrived.
+  const packs = usePacksRevision()
   return React.useMemo(() => {
     const ordered = arrange(cards)
     const placed = place(ordered.map((card) => ({ at: card.at, size: sizeOf(card) })))
     return { cells: ordered.map((card, i) => ({ card, rect: placed.rects[i] })), rows: placed.rows }
-  }, [cards])
+  }, [cards, packs])
 }
 
 /** Cards that stack (header, side): ordered, with the rows they would take, for a minimum height. */
 export function useStack(cards: readonly CardConfig[]): { card: CardConfig; rows: number; grow: number }[] {
+  const packs = usePacksRevision()
   return React.useMemo(
     () => arrange(cards).map((card) => ({ card, rows: footprint({ size: sizeOf(card) }).rows, grow: getCard(card.type)?.grow ?? 1 })),
-    [cards],
+    [cards, packs],
   )
 }
 

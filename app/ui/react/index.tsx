@@ -9,5 +9,5 @@ import Root from './dash'
 // URL: /apps/lyndrix-plugin-extended_dashboards/dashboards
 ;(window as unknown as Record<string, unknown>)['__lyndrix_plugin_lyndrix_plugin_extended_dashboards'] = {
   PluginApp: Root,
-  pluginRoutes: [{ path: '/dashboards', label: 'Dashboards', icon: 'dashboard', sidebar_visible: true }],
+  pluginRoutes: [{ path: '/dashboards', label: 'Dashboards', icon: 'dashboard', sidebar_visible: false }],
 }

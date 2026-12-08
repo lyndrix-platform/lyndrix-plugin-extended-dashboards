@@ -138,6 +138,30 @@ export interface CardCatalogEntry {
   description?: string
   schema: JSONSchema
   attributes?: string[]
+  /** the card package that owns the type (`lyndrix.card.<name>`); null or absent for built-in cards */
+  plugin?: string | null
+  control?: boolean
+}
+
+export type PackState = 'active' | 'leaving' | 'missing' | 'refused'
+
+/** An entry of `packs` in `GET /cards`. */
+export interface PackInfo {
+  /** null for a refused message without a valid plugin id */
+  plugin: string | null
+  /** null while the package is not loaded (`missing`, `refused`) */
+  version: string | null
+  types: string[]
+  state: PackState
+  problems: { code: string; message: string; types?: string[] }[]
+}
+
+/** `GET /cards` */
+export interface CardsBody {
+  cards: CardCatalogEntry[]
+  features: unknown[]
+  /** absent on a backend without card packages */
+  packs?: PackInfo[]
 }
 
 export interface ConnectorInfo {

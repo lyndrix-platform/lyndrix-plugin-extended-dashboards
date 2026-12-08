@@ -4,7 +4,7 @@
 // redirect to /login on 401), but errors carry the stable `code` of the host's
 // `{"error": {"code", "message", …}}` body.
 import type {
-  AccessBody, CardCatalogEntry, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
+  AccessBody, CardsBody, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
   QueryKind, RevisionBody, RevisionItem, SaveBody, SourceInput, SourceItem, SourcesBody, SyncReport, TimerItem, TimersBody,
   NoticesBody, ValidateBody,
 } from './types'
@@ -209,7 +209,7 @@ export const dashApi = {
     return body.connectors ?? []
   },
 
-  cards: async (): Promise<{ cards: CardCatalogEntry[]; features: unknown[] }> =>
+  cards: async (): Promise<CardsBody> =>
     (await request('/cards')).json(),
 
   /**
@@ -233,11 +233,14 @@ export const dashApi = {
    */
   legacyConfigured: async (): Promise<boolean> => {
     try {
-      return ((await (await request('/status')).json()) as { configured?: boolean }).configured === true
+      return await dashApi.legacyWall()
     } catch {
       return false
     }
   },
+  /** The same question, for a caller that must tell "no" from "could not ask": throws DashApiError. */
+  legacyWall: async (signal?: AbortSignal): Promise<boolean> =>
+    ((await (await request('/status', { signal })).json()) as { configured?: boolean }).configured === true,
 
   // The unchanged routes behind the timer and notice cards.
   timers: async (): Promise<TimersBody> => (await request('/timers')).json(),

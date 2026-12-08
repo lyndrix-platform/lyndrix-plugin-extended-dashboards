@@ -3,7 +3,7 @@
 import React from 'react'
 import {
   ArrowLeft, Check, ChevronRight, CircleCheck, CircleX, Columns2, Database, ExternalLink, Eye, FilePlus, FileText, Folder, GitBranch,
-  History, Info, KeyRound, Lock, LoaderCircle, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, Trash2,
+  History, Info, KeyRound, Lock, LoaderCircle, Package, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, Trash2,
   TriangleAlert, Users, X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -29,6 +29,7 @@ const OWN: Record<string, LucideIcon> = {
   lock: Lock,
   new_file: FilePlus,
   open: ExternalLink,
+  package: Package,
   plus: Plus,
   preview: Eye,
   progress: LoaderCircle,

@@ -12,6 +12,7 @@ The suite runs in two places:
 
 import logging
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,7 +36,7 @@ if not HAVE_CORE:
     install_core_stub()
 
 from sqlalchemy import create_engine, event  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
+from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
@@ -53,6 +54,40 @@ def config(example_yaml):
     return parse_config(example_yaml)
 
 
+def serial_sessionmaker(engine):
+    """Sessions that take turns.
+
+    Every session of a test shares the one in-memory SQLite connection (``StaticPool``). The plugin does its
+    database work in worker threads; two of them inside a transaction at once would commit and roll back each
+    other's work on that shared connection ("cannot commit - no transaction is active", lost writes, foreign
+    key errors — seen under load). A session therefore holds a lock from its creation until ``close()``, which
+    is the isolation a real server gives every connection."""
+    lock = threading.RLock()
+
+    class SerialSession(Session):
+        def __init__(self, *args, **kwargs):
+            lock.acquire()
+            self._holds_lock = True
+            try:
+                super().__init__(*args, **kwargs)
+            except BaseException:
+                self._release()
+                raise
+
+        def close(self):
+            try:
+                super().close()
+            finally:
+                self._release()
+
+        def _release(self):
+            if self._holds_lock:
+                self._holds_lock = False
+                lock.release()
+
+    return sessionmaker(bind=engine, class_=SerialSession)
+
+
 @pytest.fixture()
 def db(monkeypatch):
     """In-memory SQLite with foreign keys enforced, like MariaDB does — so a
@@ -64,7 +99,7 @@ def db(monkeypatch):
     monkeypatch.setattr(
         database,
         "db_instance",
-        SimpleNamespace(engine=engine, SessionLocal=sessionmaker(bind=engine), is_connected=True),
+        SimpleNamespace(engine=engine, SessionLocal=serial_sessionmaker(engine), is_connected=True),
     )
     database.ensure_tables()
     return engine

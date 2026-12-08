@@ -719,6 +719,11 @@ to { transform: translate3d(220px, -90px, 0) scale(1.15); }
   min-width: 0;
   min-height: 0;
 }
+.ed-root .ed-packload {
+  /* A package card waiting for its bundle: the skeleton look, filling the cell. */
+  height: 100%;
+  min-height: 48px;
+}
 .ed-root .ed-bare {
   display: flex;
   align-items: center;

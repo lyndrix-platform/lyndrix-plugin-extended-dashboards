@@ -142,6 +142,18 @@ window.__lyndrix_plugin_lyndrix_card_thermo = {
 
 Die Typnamen im Bundle und in `cards.json` müssen übereinstimmen; maßgeblich für den Server ist `cards.json`.
 
+Regeln der Dashboard-Seite (ab Host 0.4.0):
+
+- **Ein Paket bringt seine Karten nur über dieses Global.** Die Seite liest es einmal, nachdem sie das Bundle
+  geladen hat, und übernimmt daraus genau die Typen, die der Server diesem Paket zuordnet (`GET /cards`) – mit
+  Schema und Attributen des Servers. Weitere Einträge im Global werden übergangen.
+- **`window.__lyndrix_dashboard.registerCard(type, definition)` ist kein Weg für Karten-Pakete.** Der Aufruf
+  ersetzt nie einen Namen, der vergeben ist: einen registrierten Typ, einen eingebauten Typ oder einen Typ, den
+  der Server einem Paket zuordnet. Er wird dann mit einer Warnung in der Konsole abgelehnt, gleich wann er kommt.
+- **Ein Bundle wird je geöffneter Seite einmal geladen** (`…/ui_bundle.js?v=<version>`). Eine neue Version eines
+  Pakets gilt in einer offenen Seite erst nach dem Neuladen der Seite. Schlägt das Laden fehl, versucht es die
+  Seite beim nächsten Öffnen eines Dashboards erneut; bis dahin zeigt die Zelle der Karte einen Platzhalter.
+
 ## Nachrichten
 
 ### `dash:cards_discover` (Host → Pakete)

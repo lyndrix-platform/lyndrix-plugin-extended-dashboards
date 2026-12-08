@@ -581,6 +581,11 @@
     },
     "card": {
       "soon": "Not available yet",
+      "pack_loading": "Loading card “{{type}}”",
+      "pack_failed": "Card not loaded",
+      "pack_failed_more": "The package did not answer.",
+      "pack_lacks": "Card missing in the package",
+      "pack_lacks_more": "Type “{{type}}” is missing.",
       "error": "The \"{{type}}\" card could not be shown"
     },
     "sensor": {
@@ -962,6 +967,20 @@
         "template_comment": "New dashboard. The id must be unique across all sources.",
         "continue": "Continue to the editor",
         "not_stored": "Nothing is created until you save in the editor."
+      },
+      "packs": {
+        "title": "Card packages",
+        "lead": "Card packages are plugins that bring extra card types for dashboards. These are the ones registered right now.",
+        "empty": "No card packages are installed.",
+        "version": "Version",
+        "types": "Card types",
+        "no_types": "none",
+        "unknown_plugin": "unknown plugin",
+        "state_active": "active",
+        "state_leaving": "being removed",
+        "state_missing": "missing",
+        "state_refused": "refused",
+        "problems": "Notes"
       },
       "source": {
         "lead": "Sources are the places where you maintain documents. Serving always comes from the database: every source is read, validated and stored as a revision.",

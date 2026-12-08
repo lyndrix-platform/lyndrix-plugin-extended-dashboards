@@ -34,17 +34,35 @@ export type Address =
 /**
  * `search` is `location.search`; `dashboards` is the caller's list (null while
  * it is not loaded, which only matters when the address names no dashboard).
+ * `legacyWall` says whether the old wall is set up on this installation (null
+ * while that is not known); it only matters for a bare kiosk address.
  */
-export function resolveAddress(search: string, dashboards: Pick<DashboardSummary, 'id'>[] | null): Address {
+export function resolveAddress(search: string, dashboards: Pick<DashboardSummary, 'id'>[] | null, legacyWall: boolean | null = false): Address {
   const params = new URLSearchParams(search)
   if (params.get('legacy') === '1') return { kind: 'legacy' }
   if (params.get('manage') === '1') return { kind: 'manage', view: parseManageView(params) }
   const id = params.get('dashboard')
   if (id) return { kind: 'dashboard', id, view: params.get('view') || null, kiosk: params.get('kiosk') === '1' }
   if (params.get('overview') === '1') return { kind: 'overview' }
+  if (params.get('kiosk') === '1') {
+    // A wall tablet set up for the old wall: it keeps showing that wall until its address names a dashboard.
+    if (legacyWall === null) return { kind: 'loading' }
+    if (legacyWall) return { kind: 'legacy' }
+  }
   if (dashboards === null) return { kind: 'loading' }
   if (dashboards.length === 1) return { kind: 'redirect', id: dashboards[0].id }
   return { kind: 'overview' }
+}
+
+/**
+ * `?kiosk=1` naming no page: the address the wall tablets were given before
+ * there were dashboards (usually `?kiosk=1&client=<tablet>`). Where the old
+ * wall is set up it still opens that wall, so an upgrade does not change what
+ * a tablet on the wall shows.
+ */
+export const isBareKiosk = (search: string): boolean => {
+  const params = new URLSearchParams(search)
+  return params.get('kiosk') === '1' && !params.get('dashboard') && params.get('overview') !== '1' && params.get('manage') !== '1' && params.get('legacy') !== '1'
 }
 
 /** Does this address need the dashboard list to be resolved? */
