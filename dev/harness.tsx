@@ -5,8 +5,10 @@
 // files, then loads the real bundle and mounts its PluginApp.
 //
 // Query: ?lang=de|en  ?theme=light|dark  ?kiosk=1  ?client=<id>
-//   no dashboard/overview/new address → the old wall (?legacy=1 is added)
-//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1  → the new runtime
+//   The address is left as it is, so the plugin resolves it the way it does in the shell:
+//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1  ?legacy=1 (the old wall)
+//   ?kiosk=1 naming no page → the old wall where it is set up (a wall tablet's former address)
+//   nothing → the overview, or the one dashboard the account sees
 //   ?demo=element  renders `sensor` cards with a custom element
 //   ?demo=error    a `light` card that throws (the error card)
 //   ?nonav=1  hides the Navigation API (tests the click fallback)
@@ -22,12 +24,6 @@ const params = new URLSearchParams(location.search)
 const lang = params.get('lang') === 'en' ? 'en' : 'de'
 
 if (params.get('nonav') === '1') Object.defineProperty(window, 'navigation', { value: undefined })
-
-// "/" without a query is the old wall, as before the new runtime existed.
-if (!['dashboard', 'overview', 'legacy', 'new', 'manage'].some((key) => params.has(key))) {
-  params.set('legacy', '1')
-  history.replaceState(history.state, '', `${location.pathname}?${params}`)
-}
 
 async function boot() {
   const resources: Resource = {}

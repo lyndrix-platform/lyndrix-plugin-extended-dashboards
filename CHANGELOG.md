@@ -28,6 +28,10 @@ eingerichtet ist.
   versucht. Bei unterbrochener Verbindung bleiben die letzten Werte bis zu fünf Minuten abgedunkelt stehen.
 - Die Oberfläche wird in zwei Dateien gebaut (`npm run build`): `ui_bundle.js` (Budget 120 kB gzip) und
   `ui_manage.js` (Budget 40 kB gzip).
+- Adressen: Ein Dashboard hat die Adresse `?dashboard=<id>` (für Wand-Tablets mit `&kiosk=1`). Die bisherige
+  Tablet-Adresse `?kiosk=1` ohne Dashboard zeigt weiter die bisherige Wand, solange diese eingerichtet ist; ein
+  Upgrade ändert also nicht, was ein Tablet an der Wand zeigt. Ohne eingerichtete Wand öffnet sie die Übersicht
+  bzw. das einzige sichtbare Dashboard.
 
 ### Noch nicht enthalten
 - Karten aus Karten-Paketen werden noch nicht geladen (an ihrer Stelle steht ein Platzhalter); die Verwaltung hat
