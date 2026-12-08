@@ -4,7 +4,7 @@
 // redirect to /login on 401), but errors carry the stable `code` of the host's
 // `{"error": {"code", "message", …}}` body.
 import type {
-  AccessBody, CardCatalogEntry, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
+  AccessBody, CardsBody, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
   QueryKind, RevisionBody, RevisionItem, SaveBody, SourceInput, SourceItem, SourcesBody, SyncReport, TimerItem, TimersBody,
   NoticesBody, ValidateBody,
 } from './types'
@@ -209,7 +209,7 @@ export const dashApi = {
     return body.connectors ?? []
   },
 
-  cards: async (): Promise<{ cards: CardCatalogEntry[]; features: unknown[] }> =>
+  cards: async (): Promise<CardsBody> =>
     (await request('/cards')).json(),
 
   /**

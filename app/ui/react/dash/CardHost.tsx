@@ -12,7 +12,9 @@ import { getCard } from './registry'
 import { collectEntities, connectorsOf } from './schemaWalk'
 import { useConnectors } from './store'
 import type { CardConfig, ConnectorAccess } from './types'
-import { Placeholder } from './cards/Placeholder'
+import { PackPlaceholder, Placeholder } from './cards/Placeholder'
+import { ownerOf } from './packCatalog'
+import { usePackStatus } from './packLoader'
 
 /** The first connector this card uses whose access is not `ok`, if any. */
 export function blockedConnector(names: readonly string[], list: readonly ConnectorAccess[]): ConnectorAccess | null {
@@ -74,6 +76,7 @@ function Card({ config }: { config: CardConfig }) {
   const ctx = useDashboardContext()
   const live = useConnectors()
   const definition: CardDefinition | undefined = getCard(config.type)
+  const packStatus = usePackStatus(config.type)
   const refs = React.useMemo(() => (definition ? collectEntities(config, definition.schema) : []), [config, definition])
   const entityIds = React.useMemo(() => refs.map((r) => r.id), [refs])
   const merged = React.useMemo(() => {
@@ -84,7 +87,7 @@ function Card({ config }: { config: CardConfig }) {
   const readonly = config.readonly || !ctx.canControl
 
   let body: React.ReactNode
-  if (!definition) body = <Placeholder type={config.type} />
+  if (!definition) body = packStatus ? <PackPlaceholder type={config.type} plugin={ownerOf(config.type) ?? ''} status={packStatus} /> : <Placeholder type={config.type} />
   else if (blocked) body = <ConnectorNotice access={blocked} />
   else if (definition.component) body = <definition.component config={config} dashboard={ctx.api} readonly={readonly} />
   else body = <ElementCard element={definition.element!} config={config} entityIds={entityIds} readonly={readonly} />
@@ -94,7 +97,7 @@ function Card({ config }: { config: CardConfig }) {
   const title = config.name && !definition?.ownTitle && !blocked ? config.name : null
   return (
     <section
-      className={`ed-card ed-card--${config.type}${ctx.skin === 'grid' ? ' lx-card' : ''}${!definition ? ' ed-card--soon' : ''}${blocked ? ' ed-card--blocked' : ''}`}
+      className={`ed-card ed-card--${config.type}${ctx.skin === 'grid' ? ' lx-card' : ''}${!definition && packStatus !== 'loading' ? ' ed-card--soon' : ''}${blocked ? ' ed-card--blocked' : ''}`}
       data-card={config.id}
     >
       {title && <h3 className="ed-card__title ed-clip">{title}</h3>}

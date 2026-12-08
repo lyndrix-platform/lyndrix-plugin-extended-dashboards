@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildStates, mapElementEvent } from '../app/ui/react/dash/elementBridge'
-import { bundleGlobalName, bundleUrl } from '../app/ui/react/dash/registry'
+import { bundleGlobalName, bundleUrl } from '../app/ui/react/dash/packs'
 
 test('hass-more-info', () => {
   assert.deepEqual(mapElementEvent('hass-more-info', { entityId: 'demo/light.a' }), { kind: 'more-info', entityId: 'demo/light.a' })
@@ -39,5 +39,5 @@ test('states hold only the card\'s entities that exist', () => {
 
 test('card bundle global and url', () => {
   assert.equal(bundleGlobalName('lyndrix.plugin.energy-flow'), '__lyndrix_plugin_lyndrix_plugin_energy_flow')
-  assert.equal(bundleUrl('lyndrix.plugin.energy'), '/api/plugins/lyndrix.plugin.energy/static/ui_bundle.js')
+  assert.equal(bundleUrl('lyndrix.plugin.energy', '1.2.0'), '/api/plugins/lyndrix.plugin.energy/static/ui_bundle.js?v=1.2.0')
 })

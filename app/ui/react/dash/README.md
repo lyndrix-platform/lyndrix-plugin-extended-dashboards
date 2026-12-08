@@ -55,8 +55,16 @@ Add one line to `cards/index.ts` (`builtinCards`): `'weather': weather`. Types
 not registered show the "not available yet" placeholder. A custom element can
 be registered at runtime with
 `window.__lyndrix_dashboard.registerCard(type, definition)` (overrides a
-built-in). `loadCardBundle(pluginId)` in `registry.ts` is the unused seam for
-third-party bundles.
+built-in; while a card package's bundle is evaluating, the call is filtered like
+the bundle's `cards`). Card packages: `GET /cards` names each type's owner and each
+package's state (`packCatalog.ts`); `packLoader.ts` loads the bundle
+(`/api/plugins/<id>/static/ui_bundle.js?v=<version>`) of an `active` or `leaving`
+package when the open dashboard's `card_types` use one of its types, once per page
+life (a failed load waits for the next dashboard open or reload event). `registry.ts`
+registers only the types the server lists for that package, with the server's schema
+and attributes; `packs.ts` holds the pure rules (tests: `tests-ui/packs.test.ts`).
+Until the bundle is in, the card's cell shows a placeholder (loading, failed, or the
+package lacks the type). The management UI lists the packages under the sources tab.
 
 A card whose connector has no usable access is not rendered; the host shows a
 notice in its place. A card that throws is caught by an error boundary.

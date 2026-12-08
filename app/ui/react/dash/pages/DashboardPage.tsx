@@ -15,6 +15,7 @@ import { arrange } from '../layout/place'
 import { isPlainClick, navigateSearch, patchSearch } from '../location'
 import { EditButton } from '../entry/EditButton'
 import { schemaOf } from '../registry'
+import { useCardPacks, usePacksRevision } from '../packLoader'
 import { buildRules } from '../rules'
 import { setSession } from '../session'
 import { streamNoteKey, errorTextKey } from '../errors'
@@ -150,19 +151,28 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
   // One stream per shown view; switching closes the old one first.
   const refreshRef = React.useRef(refresh)
   refreshRef.current = refresh
+  // A reload event (also: the stream came back) may mean card packages came or went: ask again.
+  const [reloads, setReloads] = React.useState(0)
+  const refreshAndNote = React.useCallback(async () => {
+    await refreshRef.current()
+    setReloads((n) => n + 1)
+  }, [])
   const streaming = data !== null && viewId !== null
   React.useEffect(() => {
     if (!streaming || !viewId) return
-    const stream = new ViewStream({ dashboardId: id, view: viewId, refreshDocument: () => refreshRef.current() })
+    const stream = new ViewStream({ dashboardId: id, view: viewId, refreshDocument: refreshAndNote })
     stream.start()
     return () => stream.stop()
-  }, [id, viewId, streaming])
+  }, [id, viewId, streaming, refreshAndNote])
 
   // Popups belong to the view they were opened in.
   React.useEffect(() => resetOverlays, [viewId])
   React.useEffect(() => () => setSession(null), [])
 
-  const rules = React.useMemo(() => (view ? buildRules([...view.header, ...view.cards, ...view.side], schemaOf, canControl) : null), [view, canControl])
+  // The bundles of the card packages this dashboard uses; its cards show a placeholder until theirs is in.
+  useCardPacks(id, data ? data.card_types : null, reloads)
+  const packs = usePacksRevision()
+  const rules = React.useMemo(() => (view ? buildRules([...view.header, ...view.cards, ...view.side], schemaOf, canControl) : null), [view, canControl, packs])
   // A layout effect: the cards' own effects (their first query, `useCardData`) run after every
   // layout effect, so the session is there when they ask. A passive effect here ran after theirs.
   React.useLayoutEffect(() => {
