@@ -1,0 +1,14 @@
+# Preview dashboard: a card of the synthetic card package (dev/demo_pack.py) between built-in cards.
+id: demo-pack
+title: Karten-Paket (Demo)
+icon: extension
+nav: true
+defaults: {connector: demo}
+layout: {type: grid}
+views:
+  - id: main
+    title: Paket
+    cards:
+      - {type: light, id: kueche, name: Küche, entity: light.kitchen}
+      - {type: demo-meter, id: meter, name: Demo-Messwert, entity: sensor.livingroom_temperature}
+      - {type: sensor, id: temp, name: Wohnzimmer, entity: sensor.livingroom_temperature}
