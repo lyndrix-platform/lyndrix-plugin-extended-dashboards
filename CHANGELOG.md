@@ -22,6 +22,10 @@ eingerichtet ist.
 - Zeile der Karte `entities`: die Klasse `healthy` für `device_class` (an = „in Ordnung", aus = „Problem").
 
 ### Geändert
+- Das Plugin hat keinen festen Eintrag in der Seitenleiste mehr. Bisher stand dort „Extended Dashboards" neben dem
+  Eintrag des Dashboards und zeigte dieselbe Seite. Jetzt gibt es je Dashboard mit `nav: true` einen Eintrag; nur
+  solange kein Dashboard einen hat, führt ein Eintrag „Dashboards" zur Übersicht. Die Adresse der Seite bleibt.
+  Auch die Kachel des Plugins auf dem eingebauten Dashboard der Shell entfällt (sie hängt am selben Merkmal).
 - Schalten braucht keinen offenen Stream mehr. Ein zweiter Tipp auf dasselbe Gerät geht nicht verloren (die letzte
   Absicht wird nachgeschickt); Stopp, Pause und Aus gehen sofort raus.
 - Ein Wand-Tablet erholt sich von selbst: Dokument und Stream werden mit gestreuten, wachsenden Abständen erneut

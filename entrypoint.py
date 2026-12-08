@@ -128,8 +128,11 @@ manifest = ModuleManifest(
     ui_route="/dashboards",
     react_ui=True,
     i18n_namespace="extended_dashboards",
+    # The page exists, but the plugin has no sidebar entry of its own: the host publishes one entry per
+    # dashboard at runtime (app/logic/host, ``nav_entries``), and one for the overview only while no
+    # dashboard has an entry. A fixed entry next to them showed the same page twice.
     react_routes=[
-        {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": True},
+        {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": False},
     ],
     settings_schema=[
         {

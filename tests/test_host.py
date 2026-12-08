@@ -28,6 +28,7 @@ from app.logic.ingest import ingest
 from app.logic.sources import SourcesService
 from app.model.card_schema import CardRegistry
 from app.model.dashboard import validate_dashboard_text
+from app.model.ids import SLUG_RE
 from app.model.sources import SourceConfigError, allows_group_mapping, normalize_config
 from app.testing.bus import MemoryBus
 from tests.host_support import HOUSE, TECH, USERS, HostCtx, checker_for, settle_host
@@ -172,6 +173,26 @@ def test_nav_entries_only_for_dashboards_everyone_may_open():
     ]
 
 
+def test_overview_entry_only_while_no_dashboard_has_one():
+    overview = {
+        "id": "plugin.overview",
+        "label": "Dashboards",
+        "url": "/apps/lyndrix-plugin-extended_dashboards/dashboards",
+        "icon": "dashboard",
+        "open_mode": "route",
+        "group": "Dashboards",
+    }
+    hidden = HOUSE.replace("nav: true", "nav: false").replace("id: house", "id: plain")
+
+    def entries(*texts):
+        return nav_entries(SimpleNamespace(dashboards=[SimpleNamespace(model=model(t)) for t in texts]))
+
+    assert entries() == [overview], "no dashboard yet: the page must stay reachable"
+    assert entries(TECH, hidden) == [overview], "restricted or nav: false only: reachable through the overview"
+    assert [e["id"] for e in entries(TECH, hidden, HOUSE)] == ["house"], "never next to a dashboard's entry"
+    assert not SLUG_RE.match(overview["id"]), "no dashboard can take the overview's id"
+
+
 def test_resolve_without_personal_accounts():
     accounts = (
         Account("p-1", "Mine", "personal", "system", frozenset(), False),
@@ -245,7 +266,10 @@ def test_one_registration_per_change_and_none_when_unchanged(db, tmp_path, monke
     assert (first, unchanged, changed) == (1, 1, 2)
     assert {p["id"] for p in ctx.calls("permissions")[-1]} == {"dash.tech.view", "dash.house.admin"}
     assert host.registration.status == "registered"
-    assert [e["id"] for e in ctx.nav_calls[-1]] == ["house"], "tech has access.view: no nav entry"
+    assert [[e["id"] for e in call] for call in ctx.nav_calls] == [
+        ["plugin.overview"],  # tech has access.view: no entry of its own, so the overview stands in
+        ["house"],
+    ]
 
 
 def test_group_mapping_needs_the_flag_for_path_sources(db, tmp_path, monkeypatch):
