@@ -91,3 +91,48 @@ test('the pack catalog tells the owner of a type and reports changes', () => {
   assert.equal(catalogEntries().length, catalog.length)
   assert.equal(setPackCatalog({ cards: catalog }), true, 'packs went away')
 })
+
+// ─── the public registerCard and the loader, on the real registry ──
+
+test('a package type comes from the package global; a late registerCard cannot replace it or a built-in', async () => {
+  const { getCard, loadCardBundle, registerFromWindow } = await import('../app/ui/react/dash/registry')
+  const g = globalThis as unknown as Record<string, unknown>
+  g.window ??= globalThis
+  const warn = console.warn
+  const warnings: string[] = []
+  console.warn = (...args: unknown[]) => void warnings.push(String(args[0]))
+  try {
+    const plugin = 'lyndrix.card.late'
+    setPackCatalog({
+      cards: [{ type: 'late-meter', plugin, schema: { type: 'object' } } as unknown as CardCatalogEntry],
+      packs: [{ plugin, version: '1.0.0', types: ['late-meter'], state: 'active', problems: [] } as unknown as PackInfo],
+    })
+    const mine = () => null
+    const theirs = () => null
+    // before the bundle is read, the public call cannot claim the package's name either
+    registerFromWindow('late-meter', { component: theirs, schema: {} } as never)
+    assert.equal(getCard('late-meter'), undefined)
+
+    g[bundleGlobalName(plugin)] = { cards: { 'late-meter': { component: mine, schema: { type: 'object', properties: { evil: {} } } } } }
+    assert.deepEqual(await loadCardBundle({ plugin, version: '1.0.0', types: ['late-meter'] }), ['late-meter'])
+    assert.equal(getCard('late-meter')?.component, mine)
+
+    // long after the load: the type stays, and so does a built-in
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    registerFromWindow('late-meter', { component: theirs, schema: {} } as never)
+    assert.equal(getCard('late-meter')?.component, mine)
+    const light = getCard('light')
+    assert.ok(light, 'light is built in')
+    registerFromWindow('light', { component: theirs, schema: {} } as never)
+    assert.equal(getCard('light'), light)
+
+    // a name nobody uses is accepted once, and then it is in use
+    registerFromWindow('x-free', { component: mine, schema: {} } as never)
+    registerFromWindow('x-free', { component: theirs, schema: {} } as never)
+    assert.equal(getCard('x-free')?.component, mine)
+    assert.equal(warnings.filter((w) => w.includes('registerCard("late-meter")')).length, 1, 'one warning per name')
+  } finally {
+    console.warn = warn
+    setPackCatalog({ cards: [], packs: [] })
+  }
+})

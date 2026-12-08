@@ -78,7 +78,7 @@ let chain: Promise<unknown> = Promise.resolve()
 function start(pack: PackToLoad): void {
   records.set(pack.plugin, { kind: 'loading' })
   const attemptRound = round
-  // One bundle at a time: a script's `registerCard` calls are attributed to the package being evaluated.
+  // One bundle at a time, so the order in which packages register does not depend on the network.
   chain = chain.then(() =>
     loadCardBundle(pack).then(
       (types) => {

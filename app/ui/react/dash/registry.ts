@@ -35,7 +35,7 @@ export const schemaOf = (type: string): JSONSchema | undefined => definitions.ge
 const BUILTIN_TYPES: ReadonlySet<string> = new Set(Object.keys(builtinCards))
 const isBuiltin = (type: string): boolean => BUILTIN_TYPES.has(type)
 
-/** Types a package registered (also by calling `registerCard` while its script ran). */
+/** Types registered from a package's global. */
 const packRegistered = new Set<string>()
 const warned = new Set<string>()
 function warnOnce(plugin: string, ignored: readonly string[]): void {
@@ -43,9 +43,6 @@ function warnOnce(plugin: string, ignored: readonly string[]): void {
   warned.add(plugin)
   console.warn(`extended-dashboards: card package "${plugin}" offers types the server did not list for it; ignored: ${ignored.join(', ')}`)
 }
-
-/** The package whose script is being evaluated right now (scripts run synchronously), if any. */
-let evaluating: PackToLoad | null = null
 
 /**
  * Register one type of a package. The schema and the extra attributes are the server's, never the
@@ -56,12 +53,23 @@ function registerPackType(type: string, definition: CardDefinition): void {
   packRegistered.add(type)
 }
 
-/** What `window.__lyndrix_dashboard.registerCard` does: a package bundle cannot take over a type it does not own. */
+const refusedOnce = new Set<string>()
+
+/**
+ * What `window.__lyndrix_dashboard.registerCard` does. It is not the way a card package brings its cards
+ * (that is the package's global, read once by `loadCardBundle`), and it can never take a name that is in
+ * use: a type that is registered already, a built-in type, or a type the server assigns to a package is
+ * refused with one warning, whenever the call comes.
+ */
 export function registerFromWindow(type: string, definition: CardDefinition): void {
-  if (!evaluating) return registerCard(type, definition)
-  const { accepted, ignored } = filterRegistrations(evaluating.plugin, [type], evaluating.types, ownerOf, isBuiltin)
-  warnOnce(evaluating.plugin, ignored)
-  if (accepted.length) registerPackType(type, definition)
+  if (definitions.has(type) || isBuiltin(type) || ownerOf(type) !== null) {
+    if (!refusedOnce.has(type)) {
+      refusedOnce.add(type)
+      console.warn(`extended-dashboards: registerCard("${type}") ignored: the type is built in, registered already, or belongs to a card package`)
+    }
+    return
+  }
+  registerCard(type, definition)
 }
 
 type Exposed = { cards?: Record<string, CardDefinition> } | undefined
@@ -85,10 +93,7 @@ export async function loadCardBundle(pack: PackToLoad): Promise<string[]> {
         script.remove()
         reject(new Error(`card bundle of ${pack.plugin} did not load`))
       }
-      evaluating = pack
       document.head.appendChild(script)
-    }).finally(() => {
-      evaluating = null
     })
   }
   const cards = read()

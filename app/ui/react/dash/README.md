@@ -52,11 +52,10 @@ and `confirm` are resolved per card by the server.
 ### Registering a card
 
 Add one line to `cards/index.ts` (`builtinCards`): `'weather': weather`. Types
-not registered show the "not available yet" placeholder. A custom element can
-be registered at runtime with
-`window.__lyndrix_dashboard.registerCard(type, definition)` (overrides a
-built-in; while a card package's bundle is evaluating, the call is filtered like
-the bundle's `cards`). Card packages: `GET /cards` names each type's owner and each
+not registered show the "not available yet" placeholder. `window.__lyndrix_dashboard.registerCard(type, definition)` exists, but it is
+not how a card package brings its cards and it never takes a name that is in
+use: a registered type, a built-in type or a type the server assigns to a
+package is refused with one warning, whenever the call comes. Card packages: `GET /cards` names each type's owner and each
 package's state (`packCatalog.ts`); `packLoader.ts` loads the bundle
 (`/api/plugins/<id>/static/ui_bundle.js?v=<version>`) of an `active` or `leaving`
 package when the open dashboard's `card_types` use one of its types, once per page
@@ -157,7 +156,8 @@ download or parse it. Measured: `ui_bundle.js` 374 KiB raw / 101 KiB gzip, `ui_m
 
 `npm run build && npm run preview:build`, then `python dev/serve.py` (it serves `/ui_manage.js` too; `POST /dev/chunk-fail` makes the next load fail). See the
 header of `dev/serve.py` for the addresses (`?dashboard=demo-haus`,
-`?dashboard=wall`, `&as=viewer`, `&theme=light`, `&demo=element|error`).
+`?dashboard=wall`, `&as=viewer`, `&theme=light`; `?dashboard=demo-pack` with
+`POST /dev/pack/variant?name=ok|lacks|override|throw|slow|element` for card packages).
 
 ## Tests
 
