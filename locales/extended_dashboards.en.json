@@ -978,7 +978,7 @@
         "unknown_plugin": "unknown plugin",
         "state_active": "active",
         "state_leaving": "being removed",
-        "state_missing": "not loaded",
+        "state_missing": "missing",
         "state_refused": "refused",
         "problems": "Notes"
       },

@@ -978,7 +978,7 @@
         "unknown_plugin": "unbekanntes Plugin",
         "state_active": "aktiv",
         "state_leaving": "wird abgemeldet",
-        "state_missing": "nicht geladen",
+        "state_missing": "fehlt",
         "state_refused": "abgelehnt",
         "problems": "Hinweise"
       },

@@ -20,7 +20,7 @@ function PackRow({ pack }: { pack: PackInfo }) {
   return (
     <li className="lx-card ed-mg-pack">
       <header className="ed-mg-source__head">
-        <span className="ed-mg-source__ic"><MIcon name="database" size={20} /></span>
+        <span className="ed-mg-source__ic"><MIcon name="package" size={20} /></span>
         <h4 className="ed-mg-source__name ed-mono">{pack.plugin ?? t('dash.manage.packs.unknown_plugin')}</h4>
         {pack.version && <span className="ed-mg-badge">{t('dash.manage.packs.version')} {pack.version}</span>}
         <span className={BADGE[pack.state] ?? 'ed-mg-badge'}>{t(`dash.manage.packs.state_${pack.state}`, { defaultValue: pack.state })}</span>
