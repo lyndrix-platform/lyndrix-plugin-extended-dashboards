@@ -124,9 +124,13 @@
 .ed-root .ed-busy {
   opacity: 0.62;
 }
-/* The stream is retrying: the values are the last known ones. */
-.ed-root .ed-stale .ed-live {
-  opacity: 0.55;
+/* The link is down: the values are the last known ones. They step back, but stay readable from across the room
+   (the badge in the header says why); smoke that was reported is never played down. */
+.ed-root.ed-stale .ed-live {
+  opacity: 0.7;
+}
+.ed-root.ed-stale .ed-smoke-badge--fire {
+  opacity: 1;
 }
 .ed-root .ed-tone--unavailable,
 .ed-root .ed-tone--missing,

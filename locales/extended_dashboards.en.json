@@ -1135,6 +1135,7 @@
         "type": "The value has the wrong type, for example text instead of a number or a list instead of a single value.",
         "required": "A required field is missing. Add it here.",
         "unknown_key": "The document does not know this key here. A typo, perhaps?",
+        "card_pack_missing": "The card package for this card type is not installed or not active. The card is left out until the package is back.",
         "unknown_type": "There is no such card type. Check the spelling.",
         "unknown_feature": "There is no such feature. Check the spelling.",
         "enum": "This value is not allowed here. Use one of the allowed values.",

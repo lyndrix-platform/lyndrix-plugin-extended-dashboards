@@ -1135,6 +1135,7 @@
         "type": "Der Wert hat den falschen Typ, zum Beispiel Text statt Zahl oder Liste statt Einzelwert.",
         "required": "Ein Pflichtfeld fehlt. Ergänze es an dieser Stelle.",
         "unknown_key": "Diesen Schlüssel kennt das Dokument an dieser Stelle nicht. Vielleicht ein Tippfehler?",
+        "card_pack_missing": "Das Karten-Paket für diesen Kartentyp ist nicht installiert oder nicht aktiv. Die Karte wird weggelassen, bis das Paket wieder da ist.",
         "unknown_type": "Diesen Kartentyp gibt es nicht. Prüfe die Schreibweise.",
         "unknown_feature": "Diese Funktion („feature“) gibt es nicht. Prüfe die Schreibweise.",
         "enum": "Der Wert ist hier nicht erlaubt. Nimm einen der erlaubten Werte.",

@@ -5,6 +5,34 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+Die neue Dashboard-Oberfläche: Die Seite des Plugins zeigt jetzt die Dashboards aus den Dokumenten statt der
+bisherigen Wandansicht. Die bisherige Wand bleibt als eigener Eintrag der Übersicht erreichbar, solange sie
+eingerichtet ist.
+
+### Hinzugefügt
+- Übersicht aller Dashboards, die der Benutzer öffnen darf, und die Dashboard-Seite selbst: Raster-Ansicht für die
+  Shell und Bühne für Wand-Tablets (`?kiosk=1`), Ansichten als Reiter mit eigener Adresse, Vollbild.
+- Alle 22 eingebauten Karten (`app/cards.json`) sowie die Features `safety` (Rauchmelder, Fenster und Türen) und
+  `night` (Nachtansicht). Die Schemas der Karten kommen zur Laufzeit aus `GET /cards`.
+- Verwaltung unter `?manage=1` (Recht `dashboards.manage`): Dokumente mit YAML-Editor, Prüfung beim Tippen,
+  Revisionen und Konflikt-Auflösung; Quellen (`db`, `git`, `path`); Rechte (`access.yaml`). Sie wird als zweite
+  Datei `ui_manage.js` erst bei Bedarf nachgeladen.
+- „Alle weg" fragt den Server nach offenen Fenstern und Türen und nennt offene und solche mit unbekanntem Zustand
+  getrennt, bevor die Schritte laufen.
+- Zeile der Karte `entities`: die Klasse `healthy` für `device_class` (an = „in Ordnung", aus = „Problem").
+
+### Geändert
+- Schalten braucht keinen offenen Stream mehr. Ein zweiter Tipp auf dasselbe Gerät geht nicht verloren (die letzte
+  Absicht wird nachgeschickt); Stopp, Pause und Aus gehen sofort raus.
+- Ein Wand-Tablet erholt sich von selbst: Dokument und Stream werden mit gestreuten, wachsenden Abständen erneut
+  versucht. Bei unterbrochener Verbindung bleiben die letzten Werte bis zu fünf Minuten abgedunkelt stehen.
+- Die Oberfläche wird in zwei Dateien gebaut (`npm run build`): `ui_bundle.js` (Budget 120 kB gzip) und
+  `ui_manage.js` (Budget 40 kB gzip).
+
+### Noch nicht enthalten
+- Karten aus Karten-Paketen werden noch nicht geladen (an ihrer Stelle steht ein Platzhalter); die Verwaltung hat
+  noch keine Seiten für die Zugänge der Konnektoren und für die Ziele der Online-Prüfung.
+
 ## [0.3.0] - 2026-12-07
 
 Karten-Pakete: eigene Plugins können Kartentypen mitbringen. Für bestehende Dashboards ändert sich nichts.
