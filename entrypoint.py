@@ -1,35 +1,32 @@
 """lyndrix-plugin-extended-dashboards — Plugin entrypoint.
 
-A dashboard for wall-mounted tablets: one screen that shows the house as Home
-Assistant sees it (rooms, lights, shutters, timers, tasks) and switches it
-through a positive list. Tablets talk only to this plugin; the plugin holds
-the single Home Assistant connection and the access token.
+Dashboards from YAML documents: each document describes one dashboard (views,
+cards, who may see and switch what), lives in a source (database, git, folder)
+and gets its data from connector plugins. The browser talks only to this
+plugin; no address or token of a connected system ever reaches it.
 
 Architecture
 ------------
-  examples/dashboard.example.yaml — a complete synthetic configuration
-  app/model/catalog.py     — allowed services and forwarded attributes
-  app/model/config.py      — dashboard YAML → validated model → client view
+  examples/                — a dashboard document and an access document (synthetic)
+  app/cards.json           — the built-in card types and their schemas
+  app/model/dashboard.py   — dashboard document → validated model
   app/model/models.py      — sources, documents, meta, tablets, timers, notices
-  app/logic/ha_client.py   — Home Assistant WebSocket (subscribe_entities)
-  app/logic/state.py       — entity cache + field-level diff
-  app/logic/stream.py      — fan-out with 150 ms batching
-  app/logic/actions.py     — the positive list for service calls
-  app/logic/service.py     — singleton; opens the link only while tablets are on
+  app/model/legacy_convert.py — the old wall configuration → a dashboard document (upgrade only)
+  app/logic/service.py     — plugin-wide singleton: tables, settings, timers, notices, Jarvis
   app/logic/sources.py     — sources (db/git/path): sync, save, credentials, lease loop
   app/logic/catalog.py     — in-memory view of all validated documents
   app/logic/access/        — rights per dashboard; runtime permissions and roles
   app/logic/connectors/    — the host side of the dash:* connector contract
   app/logic/host/          — wiring: runtime, registration, nav entries, streams
-  app/api/router.py        — REST + SSE (both UIs would use only this)
-  app/api/dashboards.py    — the dashboard host's routes (/dashboards/…)
+  app/logic/stream.py      — fan-out to the open streams with 150 ms batching
+  app/api/router.py        — /status, Jarvis session, timers, notices; assembles the rest
+  app/api/dashboards.py    — the dashboard host's routes (/dashboards/…, REST + SSE)
+  app/api/sources.py       — sources and documents
   app/ui/react/            — React UI (bundle → app/ui/static/ui_bundle.js; the management UI is a second
                             file, ui_manage.js, which the bundle loads on demand)
 
 Events emitted (all ``cluster=True``)
 -------------------------------------
-  extended_dashboards:config_changed  — {etag, tablet?} after the configuration or
-                                        a tablet's layout changed
   extended_dashboards:timers_changed  — {reason, id?} after a timer was started or
                                         cancelled
   extended_dashboards:notices_changed — after a notice chip was put or removed
@@ -57,9 +54,8 @@ Card packages (in process only, see docs/card-contract.md)
 
 Cluster
 -------
-``placement="any"``: every instance serves the tablets the load balancer sends
-it and holds its own Home Assistant connection while it has tablets. All
-shared state (configuration, documents, tablets, timers) is in the database;
+``placement="any"``: every instance serves the browsers the load balancer sends
+it. All shared state (sources, documents, timers, notices) is in the database;
 bootstrap DDL runs under the core bootstrap lock. The periodic source sync runs
 on the instance that holds the lease ``extended_dashboards:sources``.
 """
@@ -90,7 +86,7 @@ from .app.logic.connectors.protocol import (
     WANT,
 )
 from .app.logic.host import DashboardHost
-from .app.logic.service import CONFIG_CHANGED_TOPIC, NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC
+from .app.logic.service import NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC
 from .app.logic.service import dashboards_service as svc
 from .app.logic.sources import CHANGED_TOPIC as DOCUMENTS_CHANGED_TOPIC
 from .app.logic.sources import sources_service
@@ -111,8 +107,7 @@ manifest = ModuleManifest(
     version="0.5.0",
     description=(
         "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
-        "card plugins. The wall dashboard for tablets (Home Assistant rooms, lights, shutters, timers) "
-        "is its first dashboard."
+        "card plugins - from a grid of cards in the shell to a full-screen stage for wall tablets."
     ),
     author="Lyndrix",
     icon="dashboard",
@@ -121,7 +116,7 @@ manifest = ModuleManifest(
     kind="app",
     tags=["dashboard", "home-assistant"],
     min_core_version="1.13.0",
-    # Needs the Home Assistant URL, a token and a dashboard configuration first.
+    # Needs a dashboard document and a connector account first.
     auto_enable_on_install=False,
     repo_url="https://github.com/lyndrix-platform/lyndrix-plugin-extended-dashboards",
     placement="any",
@@ -135,39 +130,6 @@ manifest = ModuleManifest(
         {"path": "/dashboards", "label": "Dashboards", "icon": "dashboard", "sidebar_visible": False},
     ],
     settings_schema=[
-        {
-            "key": "ha_url",
-            "label": "Home Assistant URL",
-            "kind": "str",
-            "category": "Home Assistant",
-            "description": "Base URL of Home Assistant as the core reaches it, e.g. https://homeassistant.example:8123",
-        },
-        {
-            "key": "ha_token",
-            "label": "Long-lived access token",
-            "kind": "secret",
-            "category": "Home Assistant",
-            "description": "Token of a dedicated Home Assistant user for this plugin. Stored in Vault.",
-        },
-        {
-            "key": "ha_verify_tls",
-            "label": "Verify the TLS certificate",
-            "kind": "bool",
-            "default": "true",
-            "category": "Home Assistant",
-            "description": "Turn off only for a self-signed certificate on a trusted network.",
-        },
-        {
-            "key": "demo_mode",
-            "label": "Demo mode",
-            "kind": "bool",
-            "default": "false",
-            "category": "Home Assistant",
-            "description": (
-                "Invent states for every configured entity instead of connecting to Home Assistant. "
-                "For previews; nothing is switched."
-            ),
-        },
         {
             "key": "jarvis_url",
             "label": "Jarvis address",
@@ -190,14 +152,14 @@ manifest = ModuleManifest(
             "key": "vikunja_url",
             "label": "Vikunja address",
             "kind": "str",
-            "category": "Admin",
-            "description": "Base URL of Vikunja for the Jarvis pipeline in the admin area, e.g. https://vikunja.example",
+            "category": "Pipeline",
+            "description": "Base URL of Vikunja for the pipeline card, e.g. https://vikunja.example",
         },
         {
             "key": "vikunja_token",
             "label": "Vikunja token",
             "kind": "secret",
-            "category": "Admin",
+            "category": "Pipeline",
             "description": "API token with read access to the Jarvis projects. Stored in Vault.",
         },
         {
@@ -266,7 +228,7 @@ manifest = ModuleManifest(
             "kind": "secret",
             "category": "Notifications",
             "description": (
-                "Token for POST /notify: automations and services send chips to the wall tablets with "
+                "Token for POST /notify: automations and services send chips to the notices card with "
                 "'Authorization: Bearer <token>'. Empty: the webhook is off. Stored in Vault."
             ),
         },
@@ -278,7 +240,6 @@ manifest = ModuleManifest(
             "plugin:settings_changed",
             DOCUMENTS_CHANGED_TOPIC,
             "git:status_update",
-            CONFIG_CHANGED_TOPIC,
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
             *HOST_SUBSCRIBES,
@@ -286,7 +247,6 @@ manifest = ModuleManifest(
             *DEMO_SUBSCRIBES,
         ],
         "emit": [
-            CONFIG_CHANGED_TOPIC,
             TIMERS_CHANGED_TOPIC,
             NOTICES_CHANGED_TOPIC,
             DOCUMENTS_CHANGED_TOPIC,
@@ -302,7 +262,7 @@ manifest = ModuleManifest(
         {
             "id": "config:manage",
             "label": "Manage the dashboards",
-            "description": "Change the dashboard configuration and the tablet registry.",
+            "description": "Manage sources, dashboard documents and access.",
             "icon": "tune",
         },
     ],
@@ -316,7 +276,7 @@ manifest = ModuleManifest(
                 f"plugin:{PLUGIN_ID}:config:manage",
             ],
             "auto_map_groups": ["INT_ADMIN"],
-            "description": "Configure the dashboard and the tablets; switch everything.",
+            "description": "Manage sources, documents and access; switch everything.",
         },
         {
             "id": "tablet",
@@ -359,27 +319,12 @@ async def health(ctx) -> PluginHealthStatus:
             details={"reason": "db_query_failed", "error": str(exc)},
             latency_ms=round((time.perf_counter() - start) * 1000, 1),
         )
-    view = svc.status_view()
-    details = {
-        "configured": view["configured"],
-        "ha": view["ha"]["phase"],
-        "streams": view["streams"],
-        **counts,
-    }
-    # An instance without tablets holds no connection — "idle" is healthy. Nothing
-    # set up yet is "ok" with a note (CONTRACTS §5): degraded means a service that
-    # is set up is failing, otherwise the shell shows red forever.
+    # Nothing set up yet is "ok" (CONTRACTS §5): degraded means a service that is
+    # set up is failing, otherwise the shell shows red forever.
     status = "ok"
-    if view["config_errors"]:
-        status, details["reason"] = "degraded", "stored_configuration_invalid"
-    elif not view["configured"]:
-        details["reason"], details["note"] = "no_configuration", "not_configured"
-    elif not svc.settings.usable:
-        details["reason"], details["note"] = "home_assistant_not_configured", "not_configured"
-    elif view["ha"]["phase"] == "auth_failed":
-        status, details["reason"] = "degraded", "home_assistant_token_rejected"
-    elif view["streams"] and view["ha"]["phase"] == "reconnecting":
-        status, details["reason"] = "degraded", "home_assistant_unreachable"
+    details: dict = {**counts}
+    if not sources_service.catalog.dashboards():
+        details["reason"], details["note"] = "no_dashboard", "not_configured"
     host_status, host_details = host.health()
     details["dashboards"] = host_details
     if host_status != "ok" and status == "ok":
@@ -438,17 +383,6 @@ def setup(ctx):
             await sources_service.apply_settings()
             await host.apply_settings()
 
-    @ctx.subscribe(CONFIG_CHANGED_TOPIC)
-    async def _on_config_changed(payload):
-        # Without _origin it is our own announcement — already applied here.
-        if isinstance(payload, dict) and payload.get("_origin") and svc.is_ready:
-            try:
-                await svc.reload_config()
-            except Exception as exc:
-                ctx.log.error(f"Extended Dashboards: reloading the configuration from a peer failed — {exc}")
-                return
-        svc.announce_config()
-
     @ctx.subscribe(TIMERS_CHANGED_TOPIC)
     async def _on_timers_changed(payload):
         await svc.broadcast_timers()
@@ -463,4 +397,3 @@ def setup(ctx):
 async def teardown(ctx):
     await host.stop()
     await sources_service.shutdown()
-    await svc.shutdown()

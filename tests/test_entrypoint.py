@@ -58,7 +58,7 @@ class SetupCtx:
         coro.close()
 
     def get_all_settings(self):
-        return {"demo_mode": True}
+        return {"notify_token": "not-a-real-token"}
 
 
 @pytest.fixture()
@@ -117,13 +117,20 @@ def test_manifest_basics(entrypoint):
     assert manifest.auto_enable_on_install is False
 
 
-def test_token_is_a_secret_setting(entrypoint):
+def test_tokens_are_secret_settings_without_defaults(entrypoint):
     fields = {_get(field, "key"): field for field in entrypoint.manifest.settings_schema}
-    assert _get(fields["ha_token"], "kind") == "secret"
-    assert _get(fields["ha_url"], "kind") == "str"
-    for key in ("ha_url", "ha_token"):
+    for key in ("jarvis_tokens", "vikunja_token", "notify_token"):
+        assert _get(fields[key], "kind") == "secret"
         default = fields[key].get("default") if isinstance(fields[key], dict) else fields[key].default
-        assert default is None, "no baked-in address or token"
+        assert default is None, "no baked-in token"
+
+
+def test_the_old_wall_has_no_setting_and_no_topic_left(entrypoint):
+    """Home Assistant is reached through a connector plugin and its accounts, not through plugin settings."""
+    keys = {_get(field, "key") for field in entrypoint.manifest.settings_schema}
+    assert not keys & {"ha_url", "ha_token", "ha_verify_tls", "demo_mode"}
+    for kind in ("subscribe", "emit"):
+        assert "extended_dashboards:config_changed" not in _declared(entrypoint.manifest, kind)
 
 
 def test_tablet_role_cannot_manage(entrypoint):
@@ -142,34 +149,11 @@ def test_setup_registers_one_public_router_and_only_declared_topics(entrypoint):
         "db:connected",
         "vault:ready_for_data",
         "plugin:settings_changed",
-        "extended_dashboards:config_changed",
         "extended_dashboards:timers_changed",
         "extended_dashboards:notices_changed",
         "extended_dashboards:documents_changed",
     }
     assert "extended_dashboards:settings" in ctx.tasks
-
-
-def test_peer_config_change_reloads_and_own_change_does_not(entrypoint, example_yaml):
-    async def scenario():
-        ctx = SetupCtx(entrypoint.manifest)
-        entrypoint.setup(ctx)
-        service = entrypoint.svc
-        await ctx.handlers["db:connected"]({})
-        await ctx.handlers["vault:ready_for_data"]({})
-        assert service.is_ready and service.settings.demo_mode
-        # A peer stored a configuration: this instance must pick it up.
-        from app.logic import repository
-
-        repository.save_config_doc(example_yaml, "peer")
-        await ctx.handlers["extended_dashboards:config_changed"]({"etag": "x"})
-        own = service.config
-        await ctx.handlers["extended_dashboards:config_changed"]({"etag": "x", "_origin": "core-b"})
-        return own, service.config
-
-    own, after_peer = asyncio.run(scenario())
-    assert own is None, "an announcement without _origin is our own — nothing to reload"
-    assert after_peer is not None and after_peer.title == "Musterhaus"
 
 
 def test_settings_change_of_another_plugin_is_ignored(entrypoint):
@@ -178,35 +162,30 @@ def test_settings_change_of_another_plugin_is_ignored(entrypoint):
         entrypoint.setup(ctx)
         service = entrypoint.svc
         await ctx.handlers["plugin:settings_changed"]({"plugin_id": "lyndrix.plugin.other", "keys": ["x"]})
-        untouched = service.settings.demo_mode
-        await ctx.handlers["plugin:settings_changed"]({"plugin_id": entrypoint.PLUGIN_ID, "keys": ["demo_mode"]})
-        return untouched, service.settings.demo_mode
+        untouched = service.settings.notify_token
+        await ctx.handlers["plugin:settings_changed"]({"plugin_id": entrypoint.PLUGIN_ID, "keys": ["notify_token"]})
+        return untouched, service.settings.notify_token
 
-    assert asyncio.run(scenario()) == (False, True)
+    assert asyncio.run(scenario()) == ("", "not-a-real-token")
 
 
-def test_health_states(entrypoint, example_yaml, monkeypatch):
+def test_health_states(entrypoint, monkeypatch):
     from types import SimpleNamespace
 
     async def scenario():
         ctx = SetupCtx(entrypoint.manifest)
         entrypoint.setup(ctx)
-        service = entrypoint.svc
         monkeypatch.setattr(entrypoint, "db_instance", SimpleNamespace(is_connected=True))
         before_db = await entrypoint.health(ctx)
         await ctx.handlers["db:connected"]({})
-        unconfigured = await entrypoint.health(ctx)
-        await service.save_config(example_yaml, "t")
-        no_ha = await entrypoint.health(ctx)
+        empty = await entrypoint.health(ctx)
         await ctx.handlers["vault:ready_for_data"]({})
-        ready = await entrypoint.health(ctx)
-        return before_db, unconfigured, no_ha, ready
+        return before_db, empty, await entrypoint.health(ctx)
 
-    before_db, unconfigured, no_ha, ready = asyncio.run(scenario())
+    before_db, empty, ready = asyncio.run(scenario())
     assert (before_db.status, before_db.details["reason"]) == ("error", "tables_not_initialized")
     # Nothing set up yet is healthy with a note (CONTRACTS §5), not degraded.
-    assert (unconfigured.status, unconfigured.details["reason"]) == ("ok", "no_configuration")
-    assert (no_ha.status, no_ha.details["reason"]) == ("ok", "home_assistant_not_configured")
-    assert unconfigured.details["note"] == no_ha.details["note"] == "not_configured"
-    # No tablet connected → no link → still healthy.
-    assert ready.status == "ok" and ready.details["ha"] == "idle"
+    assert (empty.status, empty.details["reason"], empty.details["note"]) == ("ok", "no_dashboard", "not_configured")
+    assert ready.status == "ok" and {"tablets", "timers", "dashboards"} <= set(ready.details)
+    # Nothing of the old wall is reported any more.
+    assert not {"configured", "ha", "streams"} & set(ready.details)

@@ -1,7 +1,4 @@
-"""House mode, manual light, panels, away button, pictures, admin area,
-Jarvis pipeline and notices."""
-
-import asyncio
+"""Sections of the old wall configuration (the converter's input) and notices."""
 
 import pytest
 import yaml
@@ -9,8 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.router import PERM_READ, PERM_WRITE, build_plugin_router
-from app.logic import http, repository
-from app.logic.actions import ActionDenied
+from app.logic import repository
 from app.logic.service import DashboardsService
 from app.model.config import ConfigError, parse_config
 from tests.conftest import HAVE_CORE, FakeCtx
@@ -23,16 +19,6 @@ def _edit(example_yaml, change):
     data = yaml.safe_load(example_yaml)
     change(data)
     return yaml.safe_dump(data, allow_unicode=True)
-
-
-async def _service(example_yaml, settings=None):
-    service = DashboardsService()
-    service.hub.window = 0.02
-    service.set_context(FakeCtx({"demo_mode": True, **(settings or {})}))
-    await service.init_db("test")
-    await service.apply_settings()
-    await service.save_config(example_yaml, "tester")
-    return service
 
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -84,120 +70,7 @@ def test_auto_light_may_only_be_switched_on_and_off(config):
     assert rule.actions == {"turn_on", "turn_off"}
 
 
-# ── Service ──────────────────────────────────────────────────────────────────
-
-
-def test_house_mode_accepts_only_its_own_options(db, example_yaml):
-    async def scenario():
-        service = await _service(example_yaml)
-        tablet = await service.open_stream(None, None)
-        await service.wait_initial(tablet)
-        ok = await service.perform_action(
-            "input_select.house_mode", "select_option", {"option": "Abend"}, confirmed=False, username="t"
-        )
-        with pytest.raises(ActionDenied) as exc:
-            await service.perform_action(
-                "input_select.house_mode", "select_option", {"option": "Party"}, confirmed=False, username="t"
-            )
-        state = service.store.get("input_select.house_mode")
-        await service.close_stream(tablet)
-        await service.shutdown()
-        return ok, exc.value.code, state
-
-    ok, code, state = asyncio.run(scenario())
-    assert ok["ok"] is True
-    assert code == "bad_parameter"
-    assert state["s"] == "Abend"
-
-
-def test_admin_panel_stream_and_unknown_panel(db, example_yaml):
-    async def scenario():
-        service = await _service(example_yaml)
-        panel = await service.open_stream("panel:admin", None)
-        ids = panel.entity_ids
-        await service.close_stream(panel)
-        with pytest.raises(repository.NotFound):
-            await service.open_stream("panel:attic", None)
-        await service.shutdown()
-        return ids
-
-    assert "sensor.node1_cpu_temperature" in asyncio.run(scenario())
-
-
-def test_away_runs_every_step(db, example_yaml):
-    async def scenario():
-        service = await _service(example_yaml)
-        await service.acquire("home")
-        result = await service.run_away(username="t")
-        light = service.backend._states["light.all_lights"]["s"]
-        player = service.backend._states["media_player.livingroom_speaker"]["s"]
-        await service.release("home")
-        await service.shutdown()
-        return result, light, player
-
-    result, light, player = asyncio.run(scenario())
-    assert result["ok"] is True and len(result["steps"]) == 2
-    assert light == "off" and player == "paused"
-
-
-def test_only_configured_pictures_are_served(db, example_yaml):
-    async def scenario():
-        service = await _service(example_yaml)
-        body, kind = await service.image("image.guest_wifi_qr")
-        with pytest.raises(repository.NotFound):
-            await service.image("image.someone_elses_camera")
-        await service.shutdown()
-        return body, kind
-
-    body, kind = asyncio.run(scenario())
-    assert kind == "image/svg+xml" and body.startswith(b"<svg")
-
-
-def test_pipeline_maps_buckets_and_the_waiting_label(db, example_yaml, monkeypatch):
-    buckets = [
-        {"id": 4, "tasks": [{"title": "Not a Jarvis bucket"}]},
-        {
-            "id": 48,
-            "tasks": [{"title": "Fresh", "labels": []}, {"title": "Asks back", "labels": [{"title": "jarvis:wartet"}]}],
-        },
-        {"id": 55, "tasks": [{"title": "Running", "labels": [{"title": "jarvis:aktiv"}]}]},
-        {"id": 54, "tasks": [{"title": "Done by Jarvis"}, {"title": "Closed", "done": True}]},
-    ]
-    seen = {}
-
-    async def fake_get_json(url, *, token, **kwargs):
-        seen["url"], seen["token"] = url, token
-        return buckets
-
-    monkeypatch.setattr(http, "get_json", fake_get_json)
-
-    async def scenario():
-        service = await _service(
-            example_yaml,
-            {"demo_mode": False, "vikunja_url": "https://vikunja.example/", "vikunja_token": "not-real-vikunja-token"},
-        )
-        result = await service.pipeline()
-        await service.shutdown()
-        return result
-
-    result = asyncio.run(scenario())
-    assert seen["url"] == "https://vikunja.example/api/v1/projects/2/views/8/tasks"
-    assert [(t["title"], t["status"]) for t in result["tasks"]] == [
-        ("Asks back", "waiting"),
-        ("Running", "work"),
-        ("Fresh", "open"),
-        ("Done by Jarvis", "review"),
-    ]
-
-
-def test_pipeline_without_vikunja_settings_says_so(db, example_yaml):
-    async def scenario():
-        service = await _service(example_yaml, {"demo_mode": False})
-        result = await service.pipeline()
-        await service.shutdown()
-        return result
-
-    assert asyncio.run(scenario()) == {"configured": False, "tasks": [], "error": "vikunja_not_set"}
+# ── Notices ──────────────────────────────────────────────────────────────────
 
 
 def test_notices_are_replaced_by_key_and_expire(db):
@@ -223,20 +96,19 @@ def test_notices_are_replaced_by_key_and_expire(db):
 
 
 @pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
-def test_notify_webhook_needs_its_own_token(db, example_yaml):
+def test_notify_webhook_needs_its_own_token(db):
     service = DashboardsService()
-    service.set_context(FakeCtx({"demo_mode": True}))
+    service.set_context(FakeCtx())
     app = FastAPI()
     app.include_router(build_plugin_router(service))
     with TestClient(app) as client:
         client.portal.call(service.init_db, "test")
         client.portal.call(service.apply_settings)
-        client.portal.call(service.save_config, example_yaml, "t")
         app.state.identity = None
         body = {"text": "Trockner fertig", "key": "dryer", "icon": "local_laundry_service", "level": "ok"}
         assert client.post("/notify", json=body).status_code == 503  # no token set: webhook off
 
-        service.settings = service.settings.__class__(demo_mode=True, notify_token=NOTIFY_TOKEN)
+        service.settings = service.settings.__class__(notify_token=NOTIFY_TOKEN)
         assert client.post("/notify", json=body).status_code == 401
         assert client.post("/notify", json=body, headers={"Authorization": "Bearer wrong"}).status_code == 401
         sent = client.post("/notify", json=body, headers={"Authorization": f"Bearer {NOTIFY_TOKEN}"})
@@ -254,28 +126,9 @@ def test_notify_webhook_needs_its_own_token(db, example_yaml):
         client.post("/notify", json=body, headers={"Authorization": f"Bearer {NOTIFY_TOKEN}"})
         assert client.delete("/notify/dryer", headers={"Authorization": f"Bearer {NOTIFY_TOKEN}"}).status_code == 200
         assert client.get("/notices").json()["notices"] == []
-        client.portal.call(service.shutdown)
 
-
-@pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
-def test_admin_and_picture_routes(db, example_yaml):
-    service = DashboardsService()
-    service.set_context(FakeCtx({"demo_mode": True}))
-    app = FastAPI()
-    app.include_router(build_plugin_router(service))
-    with TestClient(app) as client:
-        client.portal.call(service.init_db, "test")
-        client.portal.call(service.apply_settings)
-        client.portal.call(service.save_config, example_yaml, "t")
-        app.state.identity = FakeIdentity("viewer", [PERM_READ])
-        admin = client.get("/admin/status").json()
-        assert [n["name"] for n in admin["nodes"]] == ["Node 1", "Node 2"]
-        assert "example" not in repr(admin)
-        picture = client.get("/image/image.pairdrop_qr")
-        assert picture.status_code == 200 and picture.headers["content-type"].startswith("image/svg+xml")
-        assert "sandbox" in picture.headers["content-security-policy"]
-        assert client.get("/image/image.not_configured").status_code == 404
-        assert client.post("/away").status_code == 403
-        app.state.identity = FakeIdentity("tablet", [PERM_READ, PERM_WRITE])
-        assert client.post("/away").json()["ok"] is True
-        client.portal.call(service.shutdown)
+        # A notice may name a room: the id of a room card of some dashboard. Without one it is refused.
+        in_room = client.post(
+            "/notify", json={**body, "room": "attic"}, headers={"Authorization": f"Bearer {NOTIFY_TOKEN}"}
+        )
+        assert in_room.status_code == 422

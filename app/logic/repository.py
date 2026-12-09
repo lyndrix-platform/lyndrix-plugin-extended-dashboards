@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,10 +17,6 @@ from sqlalchemy.exc import IntegrityError
 
 from ..model import database
 from ..model.migration import (
-    LEGACY_DASHBOARD_ID,
-    LEGACY_KIND,
-    LEGACY_PATH,
-    LEGACY_SOURCE,
     content_hash,
 )
 from ..model.models import Document, DocumentRevision, Meta, Notice, Source, Tablet, Timer, utcnow
@@ -564,119 +559,13 @@ def delete_meta(key: str) -> None:
     database.retry_write(_write)
 
 
-# ── Legacy wall configuration (one document until H2/H3 replace the format) ──
-
-
-def load_config_doc() -> dict[str, Any] | None:
-    doc = get_document(LEGACY_SOURCE, LEGACY_PATH)
-    if doc is None:
-        return None
-    return {
-        "yaml": doc["content"],
-        "etag": doc["content_hash"],
-        "updated_at": doc["updated_at"],
-        "updated_by": doc["updated_by"],
-    }
-
-
-# Called (in the writer's thread) after the legacy document changed. The wall
-# dashboard derivation (``logic/wall.py``) registers here; the store itself
-# knows nothing about dashboards.
-_legacy_saved_hook: Callable[[dict[str, Any]], None] | None = None
-
-
-def set_legacy_saved_hook(hook: Callable[[dict[str, Any]], None] | None) -> None:
-    global _legacy_saved_hook
-    _legacy_saved_hook = hook
-
-
-def save_config_doc(yaml_text: str, updated_by: str) -> dict[str, Any]:
-    """Store the wall configuration; returns the document (see ``upsert_document``).
-
-    A failing follow-up (keeping ``wall.yaml`` in step) never fails the save.
-    """
-    doc = upsert_document(
-        LEGACY_SOURCE,
-        LEGACY_PATH,
-        kind=LEGACY_KIND,
-        content=yaml_text,
-        updated_by=updated_by,
-        dashboard_id=LEGACY_DASHBOARD_ID,
-    )
-    hook = _legacy_saved_hook
-    if hook is not None and doc.get("changed"):
-        try:
-            hook(doc)
-        except Exception as exc:  # never block the legacy save
-            log.error(f"Legacy save: deriving the wall dashboard failed - {type(exc).__name__}: {exc}")
-    return doc
-
-
-# ── Tablets ───────────────────────────────────────────────────────────────────
+# ── Tablets (the registry is no longer managed; timers still read it) ─────────
 
 
 def check_client_id(client_id: Any) -> str:
     if not isinstance(client_id, str) or not CLIENT_ID_RE.match(client_id):
         raise Invalid("client id must be 1–64 characters of a-z, 0-9, '-' or '_'")
     return client_id
-
-
-def list_tablets() -> list[dict[str, Any]]:
-    with database.get_session() as session:
-        return [t.to_dict() for t in session.scalars(select(Tablet).order_by(Tablet.client_id))]
-
-
-def get_tablet(client_id: str) -> dict[str, Any] | None:
-    with database.get_session() as session:
-        tablet = session.scalar(select(Tablet).where(Tablet.client_id == client_id))
-        return tablet.to_dict() if tablet else None
-
-
-def upsert_tablet(client_id: str, *, name: str, room: str | None, tile_order: list[str]) -> dict[str, Any]:
-    check_client_id(client_id)
-
-    def _write() -> dict[str, Any]:
-        with database.get_session() as session:
-            tablet = session.scalar(select(Tablet).where(Tablet.client_id == client_id))
-            if tablet is None:
-                tablet = Tablet(client_id=client_id, created_at=utcnow())
-                session.add(tablet)
-            tablet.name = name[:120]
-            tablet.room = room
-            tablet.tile_order = json.dumps(tile_order) if tile_order else None
-            tablet.updated_at = utcnow()
-            session.commit()
-            return tablet.to_dict()
-
-    return database.retry_write(_write)
-
-
-def delete_tablet(client_id: str) -> None:
-    def _write() -> None:
-        with database.get_session() as session:
-            tablet = session.scalar(select(Tablet).where(Tablet.client_id == client_id))
-            if tablet is None:
-                raise NotFound(f"tablet '{client_id}' does not exist")
-            # ON DELETE SET NULL keeps its timers; done by the database.
-            session.delete(tablet)
-            session.commit()
-
-    database.retry_write(_write)
-
-
-def touch_tablet(client_id: str) -> None:
-    """Record that a tablet connected. At most one write per minute per tablet."""
-
-    def _write() -> None:
-        with database.get_session() as session:
-            tablet = session.scalar(select(Tablet).where(Tablet.client_id == client_id))
-            now = utcnow()
-            if tablet is None or (tablet.last_seen_at and now - tablet.last_seen_at < LAST_SEEN_RESOLUTION):
-                return
-            tablet.last_seen_at = now
-            session.commit()
-
-    database.retry_write(_write)
 
 
 # ── Timers ────────────────────────────────────────────────────────────────────

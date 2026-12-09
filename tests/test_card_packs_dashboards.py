@@ -246,7 +246,7 @@ def api(db, tmp_path, monkeypatch):
     host.user_checker = checker_for({u: set(p) for u, p in USERS.items()})
     host.group_loader = groups_for(GROUPS)
     service = DashboardsService()
-    service.set_context(FakeCtx({"demo_mode": True}))
+    service.set_context(FakeCtx())
     app = FastAPI()
     app.include_router(build_plugin_router(service, host))
     a = Api()

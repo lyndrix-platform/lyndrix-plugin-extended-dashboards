@@ -44,7 +44,7 @@ def _unb64(text: str) -> bytes:
 
 
 class TicketSigner:
-    """``issue``/``verify``: the wall dashboard's ticket (user only).
+    """``issue``/``verify``: a ticket for the user alone.
     ``issue(..., claims=…)``/``verify_claims``: a ticket bound to more than the
     user (the dashboard stream binds dashboard, view and grant). The two kinds
     never validate as each other: a ticket with claims fails ``verify`` and one

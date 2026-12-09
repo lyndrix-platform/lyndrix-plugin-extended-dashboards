@@ -248,7 +248,7 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
             card = next((c for c in model_view.cards if c.id == card_id), None) if model_view else None
             if card is None or card.type not in CARD_DATA_TTL:
                 raise AccessDenied(CARD_NOT_FOUND.status, CARD_NOT_FOUND.code, CARD_NOT_FOUND.message)
-            if host.legacy is None:
+            if host.service is None:
                 raise _Reply(503, "not_ready", "the dashboard host is starting - retry shortly")
             body = await host.card_data(entry, view_id, card)
             return JSONResponse(body, headers={"Cache-Control": "no-store"})

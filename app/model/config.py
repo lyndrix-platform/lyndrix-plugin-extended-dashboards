@@ -1,11 +1,14 @@
-"""Dashboard configuration: YAML → validated model → what a tablet may know.
+"""The configuration format of the old wall view: YAML → validated model.
 
-The YAML is the single description of the house as the wall tablets see it:
-rooms, the entities behind each control, the tile order and the night mode.
-It is validated strictly (unknown keys are errors) because a typo here
-otherwise shows up as a dead tile on a wall.
+Nothing serves or stores this format any more (the wall view was removed in
+0.6.0). The model stays as the input of ``legacy_convert``: a document an
+installation still holds is parsed here and converted into a dashboard
+document, and the converter's tests compare both sides through the views
+below.
 
-Three things are derived from it and nothing else:
+The YAML described the house as the wall tablets saw it: rooms, the entities
+behind each control, the tile order and the night mode, validated strictly
+(unknown keys are errors). Three things were derived from it:
 
 * the entity ids to subscribe to in Home Assistant, split into the home screen
   and one extra scope per room (the room popup subscribes its own),

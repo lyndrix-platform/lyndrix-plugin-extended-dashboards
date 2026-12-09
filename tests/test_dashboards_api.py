@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 import app.api.router as router_module
 import app.api.sources as sources_module
 from app.api.dashboards import MAX_ACTION_BODY, TICKET_ROUTES
-from app.api.router import TICKET_ROUTES as LEGACY_TICKET_ROUTES
 from app.api.router import TOKEN_ROUTES, build_plugin_router
 from app.logic import repository
 from app.logic.catalog import Catalog
@@ -84,7 +83,7 @@ def api(db, tmp_path, monkeypatch):
     host.user_checker = checker_for(users)
     host.group_loader = groups_for(GROUPS)
     service = DashboardsService()
-    service.set_context(FakeCtx({"demo_mode": True}))
+    service.set_context(FakeCtx())
     app = FastAPI()
     app.include_router(build_plugin_router(service, host))
     a = Api()
@@ -132,7 +131,7 @@ def test_every_new_route_declares_a_permission_except_the_ticket_stream(api):
     unguarded = []
     for route in api.app.routes:
         dependant = getattr(route, "dependant", None)
-        if dependant is None or route.path in TICKET_ROUTES | LEGACY_TICKET_ROUTES | TOKEN_ROUTES:
+        if dependant is None or route.path in TICKET_ROUTES | TOKEN_ROUTES:
             continue
         if not [d.call for d in dependant.dependencies if hasattr(d.call, "__lyndrix_permission__")]:
             unguarded.append(route.path)
@@ -762,9 +761,10 @@ def test_personal_dashboard_calls_only_the_callers_own_account(api):
 # ── Status and access ────────────────────────────────────────────────────────
 
 
-def test_status_adds_the_host_without_changing_existing_fields(api):
+def test_status_carries_the_host_next_to_the_plugin_wide_fields(api):
     viewer = api.login("viewer").get("/status").json()
-    assert {"configured", "ha", "catalog_version", "problems"} <= set(viewer)
+    assert {"ready", "jarvis", "catalog_version", "problems"} <= set(viewer)
+    assert not {"configured", "ha", "config_etag"} & set(viewer), "the old wall reports nothing any more"
     host = viewer["dashboards_host"]
     assert host["running"] is True and host["demo_connector"] is True
     assert [c["connector"] for c in host["connectors"]] == ["demo"]

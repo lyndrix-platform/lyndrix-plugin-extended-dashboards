@@ -6,9 +6,8 @@ remembers what it was opened with (grant etag, runtime input, groups, the
 catalog entry) so the host can tell later whether that still holds; when it does
 not, ``end`` sends ``reload`` and releases the runtime session at once.
 
-Frames use the legacy hub (``stream.StreamHub``) with its 150 ms window and its
-overflow rule, but with replace semantics (``StreamHub.replace``): a state is
-complete, a later one replaces an earlier one.
+Frames go through the hub (``stream.StreamHub``) with its 150 ms window and its
+overflow rule: a state is complete, a later one replaces an earlier one.
 """
 
 from __future__ import annotations
@@ -58,7 +57,7 @@ class LiveStream:
     def __post_init__(self) -> None:
         # Joins the hub in ``DashboardHost.attach``, so a stream that is never
         # opened leaves nothing behind.
-        self.subscriber = Subscriber(frozenset(), frame_event=FRAME_EVENT)
+        self.subscriber = Subscriber(frame_event=FRAME_EVENT)
 
     # ── SessionSink (called on the loop by the runtime) ──
 

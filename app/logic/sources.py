@@ -6,7 +6,7 @@ One singleton (``sources_service``) owns
 * reading a source (``db`` nothing, ``path`` and ``git`` → files → ``ingest``),
 * the periodic sync loop, which runs on exactly one instance (a lease),
 * saving and deleting documents (what the editor calls),
-* the catalog and the wall dashboard takeover.
+* the catalog and the one-time conversion of an old wall configuration.
 
 Cluster behaviour in short: the stored documents are in the shared database, so
 every instance serves the same revisions. The sync loop runs where the lease
@@ -180,18 +180,15 @@ class SourcesService:
         self.path_interval = min(max(interval, 1), 1440)
 
     async def start(self, reason: str = "") -> None:
-        """The database is ready: install the hooks, take over the wall dashboard, load the catalog."""
+        """The database is ready: convert an old wall configuration once, load the catalog."""
         await self.apply_settings()
         await asyncio.to_thread(self._ensure_default_root)
-        repository.set_legacy_saved_hook(
-            wall.make_legacy_hook(lambda: self.catalog.registry, self._announce_from_thread)
-        )
         try:
             result = await asyncio.to_thread(wall.takeover, self.catalog.registry)
             if result.get("changed"):
                 await self._changed(LEGACY_SOURCE)
         except Exception as exc:  # the plugin must start even if this fails
-            log.error(f"Wall dashboard takeover failed - {type(exc).__name__}: {str(exc)[:300]}")
+            log.error(f"Converting the old wall configuration failed - {type(exc).__name__}: {str(exc)[:300]}")
         self.is_ready = True
         await self.catalog.rebuild()
         log.info(f"Sources ready ({reason}); catalog version {self.catalog.version}")
@@ -205,7 +202,6 @@ class SourcesService:
             log.info(f"Default source directory not created: {exc.strerror or exc}")
 
     async def shutdown(self) -> None:
-        repository.set_legacy_saved_hook(None)
         self._on_lost()
 
     # ── Lease and loop ──────────────────────────────────────────────────────
@@ -514,11 +510,6 @@ class SourcesService:
         self.catalog.request_rebuild()
         return version
 
-    def _announce_from_thread(self, source: str) -> None:
-        """Same as ``_changed`` for code running in a worker thread (the legacy save hook)."""
-        version = repository.bump_version()
-        self._emit(source, version)
-
     def _emit(self, source: str, version: int) -> None:
         # Payload: only what a peer needs to know; no content, no secrets.
         self.ctx.emit(CHANGED_TOPIC, {"source": source, "version": version}, cluster=True)
@@ -565,13 +556,19 @@ class SourcesService:
         return dashboard_id, []
 
     @staticmethod
-    def _check_target(source: str, path: str) -> None:
+    def _check_target(source: str, path: str, *, deleting: bool = False) -> None:
+        """A document of the old wall view (``*.legacy.yaml``) is no longer supported:
+        it cannot be written or restored, only deleted."""
         try:
             check_document_path(path)
         except SourceConfigError as exc:
             raise SourceError("invalid_path", str(exc)) from exc
+        if deleting:
+            return
         if path == LEGACY_PATH or path.endswith(".legacy.yaml") or path.endswith(".legacy.yml"):
-            raise SourceError("invalid_path", "legacy documents are not edited here", 400)
+            raise SourceError(
+                "invalid_path", "documents of the old wall view are no longer supported; they can only be deleted", 400
+            )
 
     @staticmethod
     def _conflict(current: dict[str, Any] | None, expected_revision: int | None, expected_hash: str | None) -> bool:
@@ -610,8 +607,6 @@ class SourcesService:
         if result.ok and result.status in ("saved", "unchanged"):
             result.warnings = await self._warnings_for(path, text)
         if result.ok and result.status == "saved":
-            if source == LEGACY_SOURCE and path == wall.WALL_PATH:
-                await asyncio.to_thread(wall.clear_flag)
             await self._changed(source)
         return result
 
@@ -745,7 +740,7 @@ class SourcesService:
         expected_hash: str | None = None,
     ) -> SaveResult:
         """Delete a document: the row for ``db``, the file for ``path``, a commit for ``git``."""
-        self._check_target(source, path)
+        self._check_target(source, path, deleting=True)
         row = await self._source(source)
         if expected_revision is None and expected_hash is None:
             raise SourceError("revision_required", "say which revision you are deleting (expected_revision)", 400)
@@ -772,8 +767,6 @@ class SourcesService:
                         return failure
             await asyncio.to_thread(repository.delete_document, source, path)
         log.info(f"Document {source}/{path} deleted by {user}")
-        if source == LEGACY_SOURCE and path == wall.WALL_PATH:
-            await asyncio.to_thread(wall.clear_flag)
         await self._changed(source)
         return SaveResult(True, "deleted", "the document was deleted")
 

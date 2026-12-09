@@ -1,7 +1,6 @@
 """The data behind the cards the host fetches itself (``checks``, ``pipeline``).
 
-One computation for both APIs: the old wall routes pass the old configuration,
-the new card route passes the card's configuration (including its
+The card route passes the card's configuration (including its
 ``x-server-only`` fields, which never leave this module's callers). The result
 holds names and outcomes only — no URL, no project id, no label.
 """
@@ -17,6 +16,9 @@ from typing import Any
 from . import http
 
 MAX_PIPELINE_TASKS = 30
+#: How long a result is reused before the targets are asked again.
+CHECKS_TTL_SECONDS = 20.0
+PIPELINE_TTL_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -39,39 +41,25 @@ def empty_checks() -> dict[str, Any]:
     return {"now": int(time.time()), "nodes": [], "apps": []}
 
 
-async def run_checks(nodes: Sequence[CheckTarget], apps: Sequence[CheckTarget], *, demo: bool) -> dict[str, Any]:
+async def run_checks(nodes: Sequence[CheckTarget], apps: Sequence[CheckTarget]) -> dict[str, Any]:
     """Online checks of the servers and applications: ``{now, nodes, apps}``,
     each entry ``{name, ok, ms, detail}``."""
     checks = [*nodes, *apps]
     if not checks:
         return empty_checks()
-    if demo:
-        results = [{"ok": index % 5 != 3, "ms": 4 + index, "detail": None} for index, _ in enumerate(checks)]
-    else:
-        results = await asyncio.gather(*(http.probe(check.url) for check in checks))
+    results = await asyncio.gather(*(http.probe(check.url) for check in checks))
     named = [{"name": c.name, **r} for c, r in zip(checks, results, strict=True)]
     return {"now": int(time.time()), "nodes": named[: len(nodes)], "apps": named[len(nodes) :]}
-
-
-def demo_pipeline() -> list[dict[str, Any]]:
-    return [
-        {"title": "Sample task waiting for an answer", "status": "waiting", "project": "Demo", "updated": ""},
-        {"title": "Sample task in progress", "status": "work", "project": "Demo", "updated": ""},
-        {"title": "Sample task to review", "status": "review", "project": "Demo", "updated": ""},
-    ]
 
 
 async def run_pipeline(
     projects: Sequence[PipelineProject],
     waiting_label: str,
     *,
-    demo: bool,
     vikunja_url: str,
     vikunja_token: str,
 ) -> dict[str, Any]:
     """Tasks in the Jarvis buckets of Vikunja: title and where they stand."""
-    if demo:
-        return {"configured": True, "tasks": demo_pipeline()}
     if not (vikunja_url and vikunja_token):
         return {"configured": False, "tasks": [], "error": "vikunja_not_set"}
     tasks: list[dict[str, Any]] = []

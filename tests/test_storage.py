@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.logic import repository
 from app.model import database
 from app.model.models import Document, Source
+from tests.legacy_support import legacy_doc, store_legacy
 
 
 def test_local_source_is_bootstrapped_once(db):
@@ -85,8 +86,8 @@ def test_long_content_is_stored_whole(db):
 
 
 def test_legacy_configuration_lives_in_one_document(db):
-    assert repository.load_config_doc() is None
-    saved = repository.save_config_doc("version: 1\n", "alex")
+    assert legacy_doc() is None
+    saved = store_legacy("version: 1\n", "alex")
     doc = repository.get_document("local", "wall.legacy.yaml")
     assert (doc["kind"], doc["dashboard_id"], doc["revision"]) == ("legacy", "wall", 1)
-    assert saved["content_hash"] == repository.load_config_doc()["etag"]
+    assert saved["content_hash"] == legacy_doc()["content_hash"]

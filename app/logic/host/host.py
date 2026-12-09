@@ -40,13 +40,20 @@ from ..access import (
     decide,
     reserved_from_manifest,
 )
-from ..card_data import CheckTarget, PipelineProject, empty_checks, run_checks, run_pipeline
+from ..card_data import (
+    CHECKS_TTL_SECONDS,
+    PIPELINE_TTL_SECONDS,
+    CheckTarget,
+    PipelineProject,
+    empty_checks,
+    run_checks,
+    run_pipeline,
+)
 from ..cardpacks import CardPackRuntime
 from ..cardpacks.limits import MEMORY_KEY as CARD_MEMORY_KEY
 from ..catalog import Catalog, DashboardEntry, Snapshot
 from ..connectors import ConnectorRuntime, Session, user_groups
 from ..connectors.demo import DemoConnector
-from ..service import ADMIN_TTL_SECONDS, PIPELINE_TTL_SECONDS
 from ..stream import StreamHub
 from ..tickets import TicketSigner
 from .attributes import filter_states
@@ -65,7 +72,7 @@ except Exception:  # pragma: no cover
 PLUGIN_ID = "lyndrix.plugin.extended_dashboards"
 RECHECK_SECONDS = 60.0
 #: Card types whose data the host fetches itself, with the cache lifetime.
-CARD_DATA_TTL = {"checks": ADMIN_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
+CARD_DATA_TTL = {"checks": CHECKS_TTL_SECONDS, "pipeline": PIPELINE_TTL_SECONDS}
 EMPTY_CARD_PACKS = {"active": 0, "leaving": 0, "missing": 0, "refused": 0, "types": 0}
 DASHBOARD_ROUTE = "/apps/lyndrix-plugin-extended_dashboards/dashboards"
 NAV_GROUP = "Dashboards"
@@ -229,7 +236,7 @@ class DashboardHost:
         self.book = StreamBook(self.settings.max_streams_per_user, self.settings.max_streams_total)
         self.limiter = RateLimiter(self.settings.actions_per_minute)
         self.card_cache = CardDataCache()
-        self.legacy: Any = None  # the wall service (``bind_legacy``): timers, notices, settings
+        self.service: Any = None  # the plugin-wide service (``bind_service``): timers, notices, settings
         self.registrar = Registrar()
         self.plan: RegistrationPlan = EMPTY_PLAN
         self.registration: ApplyResult | None = None
@@ -409,10 +416,10 @@ class DashboardHost:
 
     # ── Plugin-wide data: timers and notices on the streams ──
 
-    def bind_legacy(self, service: Any) -> None:
-        """Connect the wall service, the source of timers, notices and the
+    def bind_service(self, service: Any) -> None:
+        """Connect the plugin-wide service, the source of timers, notices and the
         settings the card data needs. Called once when the router is built."""
-        self.legacy = service
+        self.service = service
 
     def has_room_card(self, room: str) -> bool:
         """Is ``room`` the id of a ``room`` card in any dashboard of the catalog?"""
@@ -429,9 +436,9 @@ class DashboardHost:
             stream.feed(event, body)
 
     async def feed_body(self, event: str) -> dict[str, Any] | None:
-        """The current body of a plugin-wide event (as the old route answers
-        it), or ``None`` when it cannot be read now."""
-        service = self.legacy
+        """The current body of a plugin-wide event (as ``GET /timers`` and
+        ``GET /notices`` answer it), or ``None`` when it cannot be read now."""
+        service = self.service
         if service is None:
             return None
         try:
@@ -449,12 +456,11 @@ class DashboardHost:
         """``{type, data, fetched_at}`` for a ``checks`` or ``pipeline`` card,
         from the card's validated configuration (server-only fields included -
         they go in, never out). Cached per dashboard revision, view and card."""
-        service = self.legacy
+        service = self.service
         if service is None or card.type not in CARD_DATA_TTL:
             raise RuntimeError("card data is not available")
         settings = service.settings
         config = card.config
-        demo = bool(settings.demo_mode)
 
         async def produce() -> dict[str, Any]:
             if card.type == "checks":
@@ -462,7 +468,7 @@ class DashboardHost:
                 apps = [CheckTarget(str(c["name"]), str(c["url"])) for c in config.get("apps") or []]
                 if not nodes and not apps:
                     return empty_checks()
-                return await run_checks(nodes, apps, demo=demo)
+                return await run_checks(nodes, apps)
             projects = [
                 PipelineProject(**{k: p[k] for k in PipelineProject.__dataclass_fields__})
                 for p in config.get("projects") or []
@@ -472,12 +478,11 @@ class DashboardHost:
             return await run_pipeline(
                 projects,
                 str(config.get("waiting_label") or ""),
-                demo=demo,
                 vikunja_url=settings.vikunja_url,
                 vikunja_token=settings.vikunja_token,
             )
 
-        key = (entry.id, entry_key(entry), view_id, card.id, demo)
+        key = (entry.id, entry_key(entry), view_id, card.id)
         data, fetched_at = await self.card_cache.get(key, CARD_DATA_TTL[card.type], produce)
         return {"type": card.type, "data": data, "fetched_at": fetched_at}
 

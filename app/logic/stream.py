@@ -1,19 +1,14 @@
-"""Fan-out of state changes to the connected tablets.
+"""Fan-out of state changes to the open dashboard streams.
 
-Every open SSE connection is a ``Subscriber`` with the set of entities it
-cares about. Changes are not pushed one by one: the first change opens a
-150 ms window, everything that arrives inside it is merged per entity, and the
-window closes with one ``delta`` event per subscriber. A light fading over two
-seconds produces a dozen frames instead of a hundred, and a scene that touches
-eight lights is one frame.
-
-Dashboard streams (``frame_event="state"``) use ``replace`` instead of
-``publish``: their changes arrive as complete states, so a later state replaces
-an earlier one in the window instead of being merged into it.
+Every open SSE connection is a ``Subscriber``. Changes are not pushed one by
+one: the first change opens a 150 ms window, a later state of an entity
+replaces the earlier one inside it, and the window closes with one frame event
+per subscriber. A light fading over two seconds produces a dozen frames
+instead of a hundred, and a scene that touches eight lights is one frame.
 
 A tablet that stops reading (asleep, bad Wi-Fi) must not hold memory: when its
 queue is full, the queue is dropped and replaced by one ``resync`` marker —
-the stream handler then sends a fresh snapshot instead of stale deltas.
+the stream handler then sends a fresh snapshot instead of stale frames.
 """
 
 from __future__ import annotations
@@ -27,39 +22,8 @@ MAX_QUEUE = 64
 Event = tuple[str, Any]
 
 
-def merge_delta(pending: dict[str, dict[str, Any] | None], entity_id: str, delta: dict[str, Any] | None) -> None:
-    """Fold ``delta`` into the pending frame. Later values win; attribute maps
-    are merged key by key; ``None`` (entity removed) replaces everything."""
-    if delta is None:
-        pending[entity_id] = None
-        return
-    current = pending.get(entity_id)
-    if current is None:
-        merged: dict[str, Any] = {key: value for key, value in delta.items() if key != "a"}
-        if "a" in delta:
-            merged["a"] = dict(delta["a"])
-        pending[entity_id] = merged
-        return
-    for key, value in delta.items():
-        if key == "a":
-            current.setdefault("a", {}).update(value)
-        else:
-            current[key] = value
-
-
 class Subscriber:
-    def __init__(
-        self,
-        entity_ids: frozenset[str],
-        *,
-        room: str | None = None,
-        client_id: str | None = None,
-        max_queue: int = MAX_QUEUE,
-        frame_event: str = "delta",
-    ) -> None:
-        self.entity_ids = entity_ids
-        self.room = room
-        self.client_id = client_id
+    def __init__(self, *, max_queue: int = MAX_QUEUE, frame_event: str = "state") -> None:
         self.frame_event = frame_event
         self.queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=max_queue)
         self.pending: dict[str, dict[str, Any] | None] = {}
@@ -87,20 +51,6 @@ class StreamHub:
     def __len__(self) -> int:
         return len(self._subscribers)
 
-    @property
-    def subscribers(self) -> list[Subscriber]:
-        return list(self._subscribers)
-
-    def subscribe(
-        self,
-        entity_ids: frozenset[str],
-        *,
-        room: str | None = None,
-        client_id: str | None = None,
-        frame_event: str = "delta",
-    ) -> Subscriber:
-        return self.add(Subscriber(entity_ids, room=room, client_id=client_id, frame_event=frame_event))
-
     def add(self, subscriber: Subscriber) -> Subscriber:
         """Register a subscriber made elsewhere (a dashboard stream creates its own
         and joins the hub only once it is really open)."""
@@ -115,16 +65,6 @@ class StreamHub:
             self._timer.cancel()
             self._timer = None
 
-    def publish(self, entity_id: str, delta: dict[str, Any] | None) -> None:
-        """Queue one entity change for the next frame."""
-        touched = False
-        for subscriber in self._subscribers:
-            if entity_id in subscriber.entity_ids:
-                merge_delta(subscriber.pending, entity_id, delta)
-                touched = True
-        if touched and self._timer is None:
-            self._timer = asyncio.get_running_loop().call_later(self.window, self.flush)
-
     def replace(self, subscriber: Subscriber, changes: dict[str, dict[str, Any] | None]) -> None:
         """Queue complete states for one subscriber's next frame: a later state
         of an entity replaces the earlier one, ``None`` (removed) included."""
@@ -135,7 +75,7 @@ class StreamHub:
             self._timer = asyncio.get_running_loop().call_later(self.window, self.flush)
 
     def flush(self) -> None:
-        """Close the window: one frame event (``delta`` or ``state``) per subscriber with changes."""
+        """Close the window: one frame event per subscriber with changes."""
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
@@ -143,8 +83,3 @@ class StreamHub:
             if subscriber.pending:
                 frame, subscriber.pending = subscriber.pending, {}
                 subscriber.offer((subscriber.frame_event, frame))
-
-    def broadcast(self, event: str, data: Any) -> None:
-        """Send a non-entity event (status, timers, config) to everyone at once."""
-        for subscriber in self._subscribers:
-            subscriber.offer((event, data))

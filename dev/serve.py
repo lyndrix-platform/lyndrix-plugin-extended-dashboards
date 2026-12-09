@@ -1,28 +1,30 @@
-"""Local preview: the real plugin API with the demo backend and the built UI.
+"""Local preview: the real plugin API with the demo connector and the built UI.
 
-No Lyndrix core, no Home Assistant, no network: the API runs on an in-memory
+No Lyndrix core, no connected system, no network: the API runs on an in-memory
 SQLite database, ``core.api`` is replaced by the stand-in the tests use, and
-every state comes from ``app/logic/demo.py``. Good for working on the UI and
-for screenshots — not a way to run the plugin for real.
+every state comes from the built-in demo connector. Good for working on the UI
+and for screenshots — not a way to run the plugin for real.
 
     pip install -r requirements-dev.txt uvicorn
     npm install && npm run build && npm run preview:build
     python dev/serve.py            # http://127.0.0.1:8765/?lang=de
 
-    /                              the old wall dashboard (as before)
-    /?overview=1                   the new runtime: list of dashboards
+    /                              the list of dashboards
+    /?kiosk=1&client=tablet-preview   a wall tablet's address: the list here (several dashboards), its links
+                                   open a kiosk and keep the client name
     /?manage=1                     management: documents, sources (&tab=sources), access (&tab=access)
                                    &doc=local/demo-haus.yaml opens the editor, &new=1 a new document
                                    git sources talk to a simulated git component (see PreviewGit); a URL
                                    containing "unreachable" fails its sync, one containing "readonly" cannot push.
                                    Path sources need STORAGE_DIR=<tmp> and a folder under <tmp>/plugins/<id>/sources.
     /?dashboard=demo-haus          a grid dashboard over the demo connector (two views)
-    /?dashboard=wall               the converted wall example as a stage dashboard
+    /?dashboard=wall               the wall example (examples/dashboard.wall.yaml) as a stage dashboard
     add &as=viewer                 browse as a user who may only look (cookie, stays until &as=manager)
     add &theme=light  &lang=en     light tokens, English texts
-    POST /dev/host-state/light.kitchen?state=off     change a demo entity of the new runtime
+    POST /dev/host-state/light.kitchen?state=off     change a demo entity
 
 Document API states to look at (the answers are the real backend's):
+    - wall.legacy.yaml is a document of the old wall view: listed as no longer supported, it can only be deleted;
     - a git source stays "never checked" (writable null) until "check write access" runs;
     - kaputt.yaml (git) is refused on sync and delivers its text as rejected_content; after
       POST /dev/checkout-change/kaputt.yaml the checkout differs from the refused text: no text is available;
@@ -64,18 +66,13 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.api.router as router_module  # noqa: E402
 import app.api.sources as sources_module  # noqa: E402
+import app.logic.host.host as host_module  # noqa: E402
 from app.api.router import build_plugin_router  # noqa: E402
 from app.logic import repository  # noqa: E402
 from app.logic.cardpacks import BYE, CARDS  # noqa: E402
 from app.logic.catalog import Catalog  # noqa: E402
-from app.logic.demo import DemoBackend  # noqa: E402
 from app.logic.host import DashboardHost  # noqa: E402
-from app.logic.service import (  # noqa: E402
-    CONFIG_CHANGED_TOPIC,
-    NOTICES_CHANGED_TOPIC,
-    TIMERS_CHANGED_TOPIC,
-    DashboardsService,
-)
+from app.logic.service import NOTICES_CHANGED_TOPIC, TIMERS_CHANGED_TOPIC, DashboardsService  # noqa: E402
 from app.logic.sources import SourcesService  # noqa: E402
 from app.model import database  # noqa: E402
 from app.model.card_schema import CardRegistry  # noqa: E402
@@ -90,7 +87,8 @@ BUNDLE = REPO_ROOT / "app" / "ui" / "static" / "ui_bundle.js"
 MANAGE_CHUNK = REPO_ROOT / "app" / "ui" / "static" / "ui_manage.js"
 HARNESS = REPO_ROOT / "dev" / ".out" / "harness.js"
 LOCALES = REPO_ROOT / "locales"
-EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
+# A configuration of the old wall view, to look at how the management page lists such a document.
+LEGACY_EXAMPLE = REPO_ROOT / "tests" / "fixtures" / "wall.legacy.example.yaml"
 SHELL_CSS = REPO_ROOT / "dev" / "shell.css"
 WALL = REPO_ROOT / "examples" / "dashboard.wall.yaml"
 
@@ -173,7 +171,35 @@ def _richer_queries() -> None:
     DemoConnector._on_query = patched  # type: ignore[method-assign]
 
 
+def _sample_card_data() -> None:
+    """Invented results for the cards the host fetches itself (``checks``, ``pipeline``).
+
+    The real ones probe URLs and ask Vikunja; the preview has no network. Preview
+    only: ``app/logic/card_data.py`` stays as it is.
+    """
+    import time
+
+    async def checks(nodes, apps):
+        targets = [*nodes, *apps]
+        results = [
+            {"name": t.name, "ok": index % 5 != 3, "ms": 4 + index, "detail": None} for index, t in enumerate(targets)
+        ]
+        return {"now": int(time.time()), "nodes": results[: len(nodes)], "apps": results[len(nodes) :]}
+
+    async def pipeline(projects, waiting_label, *, vikunja_url, vikunja_token):
+        tasks = [
+            {"title": "Sample task waiting for an answer", "status": "waiting", "project": "Demo", "updated": ""},
+            {"title": "Sample task in progress", "status": "work", "project": "Demo", "updated": ""},
+            {"title": "Sample task to review", "status": "review", "project": "Demo", "updated": ""},
+        ]
+        return {"configured": True, "tasks": tasks}
+
+    host_module.run_checks = checks  # type: ignore[assignment]
+    host_module.run_pipeline = pipeline  # type: ignore[assignment]
+
+
 _richer_queries()
+_sample_card_data()
 
 PAGE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
@@ -190,14 +216,14 @@ PAGE = """<!doctype html>
     <a href="?dashboard=wall">Wand (stage)</a>
     <a href="?dashboard=demo-pack">Karten-Paket (Demo)</a>
     <a href="?dashboard=demo-zugang">Zugänge (Demo)</a>
-    <a href="?legacy=1">Wand (bisherige Ansicht)</a>
+    <a href="?manage=1">Verwalten</a>
   </nav>
   <main class="dev-main"><div id="root"></div></main>
 </div>
 <script src="/harness.js"></script></body></html>
 """
 
-# Who the preview treats you as, for the new routes: a cookie set by `/?as=<user>`.
+# Who the preview treats you as: a cookie set by `/?as=<user>`.
 # `manager` switches and edits, `controller` switches, `viewer` only looks.
 PREVIEW_USER: contextvars.ContextVar[str] = contextvars.ContextVar("preview_user", default="manager")
 ROLE_USER = {"admin": "manager", "tablet": "controller", "viewer": "viewer"}
@@ -239,7 +265,7 @@ class PreviewCtx:
 
     def __init__(self, service: DashboardsService, settings: dict | None = None) -> None:
         self._service = service
-        self._settings = {"demo_mode": True, **(settings or {})}
+        self._settings = dict(settings or {})
         self._tasks: set[asyncio.Task[None]] = set()
 
     def emit(self, topic: str, payload: dict, cluster: bool = False) -> None:
@@ -252,8 +278,6 @@ class PreviewCtx:
             task = asyncio.get_running_loop().create_task(job)
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
-        elif topic == CONFIG_CHANGED_TOPIC:
-            self._service.announce_config()
 
     def get_all_settings(self) -> dict:
         return dict(self._settings)
@@ -372,7 +396,7 @@ class PreviewBusy:
 PREVIEW_NOTIFY_TOKEN = "preview-notify-token-not-real"  # noqa: S105 — local preview only, not a secret
 
 
-def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, port: int = 8765) -> FastAPI:
+def build_app(*, seeded: bool, role: str, jarvis: FakeJarvis | None = None, port: int = 8765) -> FastAPI:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     event.listen(engine, "connect", lambda conn, _rec: conn.execute("PRAGMA foreign_keys=ON"))
     database.db_instance = SimpleNamespace(engine=engine, SessionLocal=sessionmaker(bind=engine), is_connected=True)
@@ -388,7 +412,7 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         }
     service.set_context(PreviewCtx(service, settings))
 
-    # The new runtime: sources, the dashboard host and the built-in demo connector.
+    # Sources, the dashboard host and the built-in demo connector.
     git_base = Path(os.environ.setdefault("GIT_STORAGE_DIR", tempfile.mkdtemp(prefix="edash-preview-git-")))
     ctx = PreviewHostCtx(MemoryBus(), {"demo_connector": "true"})
     git = PreviewGit(ctx, git_base)
@@ -426,19 +450,27 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     async def lifespan(_app: FastAPI):
         await service.init_db("preview")
         await service.apply_settings()
-        if configured:
-            await service.save_config(EXAMPLE.read_text(encoding="utf-8"), "preview")
-        # Every dev/demo-*.yaml is seeded under its file name (demo-haus.yaml -> dashboard "demo-haus").
-        seeds = {
-            path.stem: path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "dev").glob("demo-*.yaml"))
-        }
-        seeds |= {
-            # The wall example in the new format; its connector is switched to the demo one
-            # (text replace, the file stays).
-            "wall": WALL.read_text(encoding="utf-8")
-            .replace("connector: ha", "connector: demo")
-            .replace("title: Musterhaus", "title: Musterhaus (Wand)"),
-        }
+        seeds: dict[str, str] = {}
+        if seeded:
+            # Every dev/demo-*.yaml is seeded under its file name (demo-haus.yaml -> dashboard "demo-haus").
+            seeds = {
+                path.stem: path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "dev").glob("demo-*.yaml"))
+            }
+            seeds |= {
+                # The wall example; its connector is switched to the demo one (text replace, the file stays).
+                "wall": WALL.read_text(encoding="utf-8")
+                .replace("connector: ha", "connector: demo")
+                .replace("title: Musterhaus", "title: Musterhaus (Wand)"),
+            }
+            # What an installation of the old wall view still holds: listed, no longer supported, deletable.
+            repository.upsert_document(
+                "local",
+                "wall.legacy.yaml",
+                kind="legacy",
+                content=LEGACY_EXAMPLE.read_text(encoding="utf-8"),
+                updated_by="preview",
+                dashboard_id="wall",
+            )
         for name, text in seeds.items():
             repository.upsert_document(
                 "local", f"{name}.yaml", kind="dashboard", content=text, updated_by="preview", dashboard_id=name
@@ -456,7 +488,6 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
         yield
         await host.stop()
         await sources.shutdown()
-        await service.shutdown()
 
     app = FastAPI(lifespan=lifespan)
     app.state = PreviewState()  # type: ignore[assignment]
@@ -466,18 +497,9 @@ def build_app(*, configured: bool, role: str, jarvis: FakeJarvis | None = None, 
     if jarvis is not None:
         app.include_router(jarvis.router())
 
-    @app.post("/dev/state/{entity_id}")
-    async def set_state(entity_id: str, state: str) -> dict:
-        """Change a demo entity by hand (a smoke detector going off, a window opening)."""
-        backend = service.backend
-        if not isinstance(backend, DemoBackend):
-            raise HTTPException(status_code=409, detail="no demo backend running — open the dashboard first")
-        backend._change(entity_id, state)
-        return {"entity_id": entity_id, "state": state}
-
     @app.post("/dev/host-state/{entity_id}")
     async def set_host_state(entity_id: str, state: str, brightness: int | None = None) -> dict:
-        """Change an entity of the demo connector of the new runtime (the stream carries it to the open page)."""
+        """Change an entity of the demo connector (the stream carries it to the open page)."""
         demo = host.demo
         if demo is None:
             raise HTTPException(status_code=409, detail="the demo connector is not running")
@@ -608,14 +630,14 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--empty", action="store_true", help="start without a stored configuration (setup screen)")
+    parser.add_argument("--empty", action="store_true", help="start without any document (the empty overview)")
     parser.add_argument("--role", choices=("admin", "tablet", "viewer"), default="admin")
     parser.add_argument("--jarvis", action="store_true", help="simulate a Jarvis satellite (dev/fake_jarvis.py)")
     parser.add_argument("--jarvis-ping", type=float, default=15.0, help="seconds between the simulator's pings")
     args = parser.parse_args()
     jarvis = FakeJarvis(args.jarvis_ping) if args.jarvis else None
     # Loopback only: the preview has no login.
-    app = build_app(configured=not args.empty, role=args.role, jarvis=jarvis, port=args.port)
+    app = build_app(seeded=not args.empty, role=args.role, jarvis=jarvis, port=args.port)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

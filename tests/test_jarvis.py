@@ -106,37 +106,30 @@ def test_status_never_contains_a_token():
 # ── Service and route ────────────────────────────────────────────────────────
 
 
-def test_jarvis_settings_change_keeps_the_home_assistant_link(db, example_yaml):
+def test_jarvis_settings_are_applied_on_change(db):
     async def scenario():
-        ctx = FakeCtx({"demo_mode": True})
+        ctx = FakeCtx()
         service = DashboardsService()
         service.set_context(ctx)
         await service.init_db("test")
         await service.apply_settings()
-        await service.save_config(example_yaml, "tester")
-        await service.acquire("home")
-        backend = service.backend
+        before = service.jarvis.session("tablet-a")
         ctx.settings.update(jarvis_url="wss://voice.example/jarvis/{client}", jarvis_tokens=f"tablet-a={TOKEN_A}")
         await service.apply_settings()
-        same = service.backend is backend
-        session = service.jarvis.session("tablet-a")
-        await service.release("home")
-        await service.shutdown()
-        return same, session, repr(service.settings)
+        return before, service.jarvis.session("tablet-a"), repr(service.settings)
 
-    same, session, settings_repr = asyncio.run(scenario())
-    assert same, "a Jarvis-only change must not rebuild the Home Assistant link"
+    before, session, settings_repr = asyncio.run(scenario())
+    assert before["configured"] is False
     assert session["configured"] is True
     assert TOKEN_A not in settings_repr
 
 
 @pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
-def test_session_route_needs_write_permission_and_is_not_cached(db, example_yaml):
+def test_session_route_needs_write_permission_and_is_not_cached(db):
     service = DashboardsService()
     service.set_context(
         FakeCtx(
             {
-                "demo_mode": True,
                 "jarvis_url": "wss://voice.example/jarvis/{client}",
                 "jarvis_tokens": f"tablet-a={TOKEN_A}",
             }
@@ -160,4 +153,3 @@ def test_session_route_needs_write_permission_and_is_not_cached(db, example_yaml
         status = client.get("/status").json()
         assert status["jarvis"]["enabled"] is True
         assert TOKEN_A not in str(status)
-        client.portal.call(service.shutdown)

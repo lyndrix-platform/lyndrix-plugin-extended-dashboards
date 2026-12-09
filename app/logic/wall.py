@@ -1,20 +1,18 @@
-"""The wall dashboard as a dashboard document (CONTRACTS §9).
+"""The old wall configuration as a dashboard document (CONTRACTS §9).
 
-The legacy configuration (``local/wall.legacy.yaml``) is what today's UI still
-edits. At the first start after the takeover it is converted once into
-``local/wall.yaml`` (kind ``dashboard``, author "migration"), and while the
-``wall_derived_from_legacy`` flag stands every successful save of the legacy
-document regenerates ``wall.yaml``. Saving ``wall.yaml`` through the editor
-clears the flag: from then on the new document is the truth and the legacy one
-is left alone.
+Installations that ran the old wall view hold its configuration as the document
+``local/wall.legacy.yaml`` (kind ``legacy``). At the first start that finds it
+without a dashboard ``wall``, it is converted once into ``local/wall.yaml``
+(kind ``dashboard``, author "migration"). From then on ``wall.yaml`` is an
+ordinary document; the legacy one is no longer read, served or written - it
+stays until an operator deletes it in the management page.
 
-A failed conversion never blocks a legacy save or the plugin start; the reason
-is kept in ``Meta`` and shown by ``/status``.
+A failed conversion never blocks the plugin start; the reason is kept in
+``Meta`` and shown by ``/status``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from core.api import get_logger
@@ -28,7 +26,6 @@ from .ingest import validate_text
 log = get_logger("Plugin:ExtendedDashboards:Wall")
 
 WALL_PATH = "wall.yaml"
-FLAG_KEY = "wall_derived_from_legacy"
 DONE_KEY = "wall_takeover_checked"
 ERROR_KEY = "wall_derive_error"
 MIGRATION_USER = "migration"
@@ -79,33 +76,6 @@ def takeover(registry: CardRegistry) -> dict[str, Any]:
         return {"ok": True, "changed": False, "error": None, "skipped": True}
     result = derive_from_legacy(registry)
     if result["ok"]:
-        repository.set_meta(FLAG_KEY, "1")
         repository.set_meta(DONE_KEY, "converted")
         log.info("Wall dashboard: converted the legacy configuration into local/wall.yaml")
     return result
-
-
-def clear_flag() -> None:
-    """``wall.yaml`` was saved by hand: the legacy document is no longer its source."""
-    if repository.get_meta(FLAG_KEY) is not None:
-        repository.delete_meta(FLAG_KEY)
-        log.info("Wall dashboard: local/wall.yaml was edited - the legacy configuration no longer feeds it")
-
-
-def is_derived() -> bool:
-    return repository.get_meta(FLAG_KEY) is not None
-
-
-def make_legacy_hook(
-    registry_provider: Callable[[], CardRegistry], on_changed: Callable[[str], None]
-) -> Callable[[dict[str, Any]], None]:
-    """The hook ``repository.save_config_doc`` calls after the legacy document changed."""
-
-    def hook(doc: dict[str, Any]) -> None:
-        if not is_derived():
-            return
-        result = derive_from_legacy(registry_provider(), updated_by=doc.get("updated_by") or "legacy")
-        if result["changed"]:
-            on_changed(LEGACY_SOURCE)
-
-    return hook

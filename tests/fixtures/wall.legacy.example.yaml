@@ -1,10 +1,9 @@
-# Extended Dashboards — example configuration (legacy wall format).
+# The configuration format of the old wall view (removed in 0.6.0), as a test fixture.
 #
-# Everything here is invented: the rooms, the names and every entity id. Copy
-# the file, replace the entity ids with the ones from your Home Assistant, and
-# store it with PUT /api/plugins/lyndrix.plugin.extended_dashboards/config
-# (see README, "Konfiguration"). Unknown keys are rejected, so a typo is
-# reported instead of showing up as a dead tile.
+# Everything here is invented: the rooms, the names and every entity id. The
+# plugin no longer serves or stores this format; it only converts a document an
+# installation still holds (local/wall.legacy.yaml) into a dashboard document.
+# examples/dashboard.wall.yaml is exactly the conversion of this file.
 #
 # Entity ids are checked for their domain only (a light must be light.*); the
 # plugin does not ask Home Assistant whether they exist. An entity that does

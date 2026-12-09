@@ -88,8 +88,8 @@ def ops(api, monkeypatch):
 
     monkeypatch.setattr(http, "probe", fake_probe)
     monkeypatch.setattr(http, "get_json", fake_get_json)
-    api.host.legacy.settings = Settings(
-        demo_mode=False, vikunja_url="https://tasks.example.invalid", vikunja_token="dummy-vikunja-token"
+    api.host.service.settings = Settings(
+        vikunja_url="https://tasks.example.invalid", vikunja_token="dummy-vikunja-token"
     )
     api.calls = calls
     return api
@@ -103,7 +103,7 @@ def data(api, user, dashboard="ops", card="health", view="admin"):
 def timer_service(api):
     """The wall service. Its ``ctx`` is set, so a change is only emitted and the
     bus handler of the entrypoint broadcasts; the tests call the handler's job."""
-    return api.host.legacy
+    return api.host.service
 
 
 def start_timer(api, label="Tee", room=None):
@@ -200,11 +200,10 @@ def test_both_events_again_after_a_resync(ops):
     assert [set(body) for body in ops.run(run)] == [{"notices"}, {"now", "timers"}]
 
 
-def test_nothing_is_offered_after_release_and_the_old_stream_still_works(ops):
+def test_nothing_is_offered_after_release(ops):
     value = ticket(ops, "viewer", "ops", "main")
 
     async def run():
-        old = timer_service(ops).hub.subscribe(frozenset())
         reader = await connect(ops, value, "ops")
         await reader.until("snapshot")
         await reader.until("timers")
@@ -216,13 +215,9 @@ def test_nothing_is_offered_after_release_and_the_old_stream_still_works(ops):
         assert ops.host.wants_feed("timers") is False
         assert stream.subscriber.queue.empty(), "released stream was offered an event"
         assert stream.feed("timers", {"now": 1, "timers": []}) is False
-        event, body = old.queue.get_nowait()
-        timer_service(ops).hub.unsubscribe(old)
         await reader.close()
-        return event, body
 
-    event, body = ops.run(run)
-    assert event == "timers" and len(body["timers"]) == 1
+    ops.run(run)
 
 
 def test_an_ended_stream_is_not_offered_events(ops):
@@ -270,17 +265,8 @@ def test_pipeline_data_has_the_admin_pipeline_shape_and_no_configuration(ops):
         assert secret not in response.text
 
 
-def test_demo_mode_needs_no_network(ops):
-    ops.host.legacy.settings = Settings(demo_mode=True)
-    checks = data(ops, "manager", card="health").json()["data"]
-    pipeline = data(ops, "manager", card="jobs").json()["data"]
-    assert [n["name"] for n in checks["nodes"] + checks["apps"]] == ["Node A", "App B"]
-    assert pipeline["configured"] is True and len(pipeline["tasks"]) == 3
-    assert ops.calls["probe"] == 0 and ops.calls["get_json"] == []
-
-
 def test_pipeline_without_vikunja_settings_says_so(ops):
-    ops.host.legacy.settings = Settings(demo_mode=False)
+    ops.host.service.settings = Settings()
     assert data(ops, "manager", card="jobs").json()["data"] == {
         "configured": False,
         "tasks": [],
@@ -379,20 +365,10 @@ def test_card_data_is_rate_limited_per_user_under_its_own_key(ops):
 
 
 def test_timer_room_is_a_room_card_of_any_catalog_dashboard(ops):
-    assert ops.host.legacy.config is None, "no old configuration in this test"
     timer = start_timer(ops, room="kitchen")
     assert timer["room"] == "kitchen"
-    with pytest.raises(repository.Invalid, match="not in the dashboard configuration"):
+    with pytest.raises(repository.Invalid, match="not a room card of any dashboard"):
         start_timer(ops, room="attic")
     with pytest.raises(repository.Invalid):
         start_timer(ops, room="health")  # a card id, but not of a room card
     assert start_timer(ops, room=None)["room"] is None
-
-
-def test_timer_room_of_the_old_configuration_still_counts(ops, example_yaml):
-    from app.model.config import parse_config
-
-    config = parse_config(example_yaml)
-    ops.host.legacy.config = config
-    room = config.rooms[0].id
-    assert start_timer(ops, room=room)["room"] == room
