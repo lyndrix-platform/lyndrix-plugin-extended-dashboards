@@ -12,8 +12,13 @@ from app.logic.ingest import SyncReport
 from app.model.issues import ISSUE_CODES, leveled
 from app.model.migration import content_hash
 from app.model.sources import MAX_FILE_BYTES, repo_id
+from tests.conftest import HAVE_CORE
 from tests.sources_support import ACCESS, URL, dashboard
 from tests.test_sources_api import REGISTRY, api, error_of, login, manager  # noqa: F401
+
+# The fixtures borrowed from test_sources_api log in through the stand-in for core.api auth; a module mark is not
+# imported with them, so it is repeated here.
+pytestmark = pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
 
 
 @pytest.fixture(autouse=True)
