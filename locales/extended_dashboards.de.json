@@ -636,8 +636,6 @@
       "views_one": "{{count}} Ansicht",
       "views_other": "{{count}} Ansichten",
       "view_only": "nur ansehen",
-      "legacy_title": "Wand-Dashboard (bisherige Ansicht)",
-      "legacy_meta": "Die bisherige Wandansicht",
       "empty_title": "Noch kein Dashboard für dich",
       "empty_body": "Dashboards legen Benutzer mit dem Recht zum Verwalten an, als Datei in einer Quelle. Sobald eines für dich sichtbar ist, erscheint es hier.",
       "forbidden_title": "Kein Zugriff auf Dashboards",

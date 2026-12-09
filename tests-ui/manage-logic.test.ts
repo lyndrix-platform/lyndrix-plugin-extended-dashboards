@@ -105,7 +105,7 @@ test('?manage=1&doc= and &new=1', () => {
 
 test('?manage=1 wins over a dashboard and does not need the list', () => {
   assert.equal(resolveAddress('?manage=1&dashboard=haus', null).kind, 'manage')
-  assert.equal(resolveAddress('?legacy=1&manage=1', null).kind, 'legacy')
+  assert.equal(resolveAddress('?legacy=1&manage=1', null).kind, 'manage')
 })
 
 test('manageSearch builds the address and keeps unrelated keys', () => {

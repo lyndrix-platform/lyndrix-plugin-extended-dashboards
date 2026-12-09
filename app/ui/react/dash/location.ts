@@ -2,7 +2,7 @@
 // that decides what an address shows.
 //
 // The plugin page lives at one shell route; everything else is in the query
-// string (`?dashboard=<id>&view=<id>`, `?overview=1`, `?legacy=1`, `?kiosk=1`).
+// string (`?dashboard=<id>&view=<id>`, `?overview=1`, `?manage=1`, `?kiosk=1`).
 // The shell's router owns history, so nothing global is patched: we call
 // history.pushState / replaceState ourselves and tell our own listeners, and
 // we hear the shell's navigations through the Navigation API where it exists
@@ -22,7 +22,6 @@ export type ManageView =
   | { page: 'new' }
 
 export type Address =
-  | { kind: 'legacy' }
   | { kind: 'manage'; view: ManageView }
   | { kind: 'dashboard'; id: string; view: string | null; kiosk: boolean }
   /** the dashboard list is needed to decide */
@@ -34,42 +33,38 @@ export type Address =
 /**
  * `search` is `location.search`; `dashboards` is the caller's list (null while
  * it is not loaded, which only matters when the address names no dashboard).
- * `legacyWall` says whether the old wall is set up on this installation (null
- * while that is not known); it only matters for a bare kiosk address.
+ *
+ * `?kiosk=1` naming no dashboard is the address the wall tablets were given
+ * (usually `?kiosk=1&client=<tablet>`): it is decided like any address without
+ * a dashboard, and because the redirect and the overview's links keep every
+ * other key, the tablet ends on its dashboard in kiosk mode with its `client`.
  */
-export function resolveAddress(search: string, dashboards: Pick<DashboardSummary, 'id'>[] | null, legacyWall: boolean | null = false): Address {
+export function resolveAddress(search: string, dashboards: Pick<DashboardSummary, 'id'>[] | null): Address {
   const params = new URLSearchParams(search)
-  if (params.get('legacy') === '1') return { kind: 'legacy' }
   if (params.get('manage') === '1') return { kind: 'manage', view: parseManageView(params) }
   const id = params.get('dashboard')
   if (id) return { kind: 'dashboard', id, view: params.get('view') || null, kiosk: params.get('kiosk') === '1' }
   if (params.get('overview') === '1') return { kind: 'overview' }
-  if (params.get('kiosk') === '1') {
-    // A wall tablet set up for the old wall: it keeps showing that wall until its address names a dashboard.
-    if (legacyWall === null) return { kind: 'loading' }
-    if (legacyWall) return { kind: 'legacy' }
-  }
   if (dashboards === null) return { kind: 'loading' }
   if (dashboards.length === 1) return { kind: 'redirect', id: dashboards[0].id }
   return { kind: 'overview' }
 }
 
-/**
- * `?kiosk=1` naming no page: the address the wall tablets were given before
- * there were dashboards (usually `?kiosk=1&client=<tablet>`). Where the old
- * wall is set up it still opens that wall, so an upgrade does not change what
- * a tablet on the wall shows.
- */
-export const isBareKiosk = (search: string): boolean => {
-  const params = new URLSearchParams(search)
-  return params.get('kiosk') === '1' && !params.get('dashboard') && params.get('overview') !== '1' && params.get('manage') !== '1' && params.get('legacy') !== '1'
-}
+/** Is this the address of a kiosk (a wall tablet)? Such a page keeps trying on its own. */
+export const isKiosk = (search: string): boolean => new URLSearchParams(search).get('kiosk') === '1'
 
 /** Does this address need the dashboard list to be resolved? */
 export const needsList = (search: string): boolean => {
   const params = new URLSearchParams(search)
-  return params.get('legacy') !== '1' && params.get('manage') !== '1' && !params.get('dashboard')
+  return params.get('manage') !== '1' && !params.get('dashboard')
 }
+
+/**
+ * The address of dashboard `id`, reached from `base`: every other key stays
+ * (`kiosk`, `client`, `lang`, …), so a wall tablet that picks a dashboard on
+ * the overview keeps its kiosk mode and its name.
+ */
+export const dashboardSearch = (id: string, base: string = ''): string => patchSearch(base, { dashboard: id, view: null, overview: null })
 
 /** `?manage=1` variants: `&new=1`, `&doc=<source>/<path>`, else `&tab=` (documents when missing or unknown). */
 export function parseManageView(params: URLSearchParams): ManageView {

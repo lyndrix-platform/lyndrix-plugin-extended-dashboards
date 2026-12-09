@@ -248,23 +248,7 @@ export const dashApi = {
     }
   },
 
-  /**
-   * Is the old wall configured? Read from `GET /status` (`configured`), which
-   * answers 200 either way: asking `GET /config` would log a 409 in the console
-   * of every installation without the old wall. Never throws.
-   */
-  legacyConfigured: async (): Promise<boolean> => {
-    try {
-      return await dashApi.legacyWall()
-    } catch {
-      return false
-    }
-  },
-  /** The same question, for a caller that must tell "no" from "could not ask": throws DashApiError. */
-  legacyWall: async (signal?: AbortSignal): Promise<boolean> =>
-    ((await (await request('/status', { signal })).json()) as { configured?: boolean }).configured === true,
-
-  // The unchanged routes behind the timer and notice cards.
+  // The plugin-wide routes behind the timer and notice cards.
   timers: async (): Promise<TimersBody> => (await request('/timers')).json(),
   notices: async (): Promise<NoticesBody> => (await request('/notices')).json(),
   createTimer: async (label: string, seconds: number, clientId: string | null, room: string | null): Promise<{ timer: TimerItem }> =>

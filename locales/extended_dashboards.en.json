@@ -636,8 +636,6 @@
       "views_one": "{{count}} view",
       "views_other": "{{count}} views",
       "view_only": "view only",
-      "legacy_title": "Wall dashboard (previous view)",
-      "legacy_meta": "The previous wall view",
       "empty_title": "No dashboard for you yet",
       "empty_body": "Dashboards are created by users with the manage right, as a file in a source. As soon as one is visible to you, it shows up here.",
       "forbidden_title": "No access to dashboards",
