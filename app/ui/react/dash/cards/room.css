@@ -1,10 +1,10 @@
-/* Room card: the tile and its popup. Ported from the wall's `wd-tile` and
- * `wd-pop` rules; every class is `ed-room…` and lives under `.ed-root`.
+/* Room card: the tile and its popup. Every class is `ed-room…` and lives
+ * under `.ed-root`.
  *
- * Tokens the dashboard base lacks (the wall had them as --wd-*), defined here:
- *   --ed-room-lamp / -deep   amber of a lit room (--wd-lamp, --wd-lamp-deep)
+ * Tokens the dashboard base lacks, defined here:
+ *   --ed-room-lamp / -deep   amber of a lit room
  *   --ed-room-lamp-fg        amber for icons and text on either theme
- *   --ed-room-night          the thermostat's heating colour (--wd-night)
+ *   --ed-room-night          the thermostat's heating colour
  *   --ed-room-lock           violet of the lock marker (was a fixed #c4b5fd)
  */
 .ed-root {

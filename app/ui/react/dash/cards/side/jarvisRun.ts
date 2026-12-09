@@ -1,8 +1,8 @@
 // Jarvis lives as long as the dashboard shows a `jarvis` card, not as long as
 // one card instance: the first card that mounts starts it, the last one that
-// unmounts stops it (the old wall started it once per page).
+// unmounts stops it.
 //
-// The satellite itself is lib/jarvis.ts, unchanged. Its session route
+// The satellite itself is lib/jarvis.ts. Its session route
 // (`POST /jarvis/session`) needs the plugin's write permission; a caller
 // without it gets 403, and then there is nothing to start: the card shows the
 // plain "not available" state, with no retry loop and no error.

@@ -2,7 +2,6 @@
   "title": "Wand-Dashboard",
   "common": {
     "loading": "Lädt …",
-    "retrying": "Server nicht erreichbar. Neuer Versuch …",
     "close": "Schließen"
   },
   "state": {
@@ -12,19 +11,9 @@
   },
   "header": {
     "modes": "Hausmodus",
-    "person_home": "{{name}} ist zu Hause",
-    "person_away": "{{name}} ist unterwegs",
-    "enter_full": "Im Vollbild zeigen",
-    "leave_full": "Vollbild verlassen",
     "people": "{{home}} von {{count}} zu Hause – wer ist wo?",
     "one_open": "{{name}} offen",
     "many_open": "{{count}} offen"
-  },
-  "link": {
-    "server_lost": "Keine Verbindung zu Lyndrix. Wird neu aufgebaut …",
-    "ha_lost": "Home Assistant nicht erreichbar. Werte können veraltet sein.",
-    "ha_auth": "Home Assistant hat den Zugangstoken abgelehnt.",
-    "ha_setup": "Home Assistant ist noch nicht eingerichtet."
   },
   "alarm": {
     "disarmed": "Alarmanlage aus",
@@ -178,7 +167,6 @@
   },
   "light": {
     "all": "Alle Lichter",
-    "brightness": "Helligkeit aller Lichter",
     "kelvin": "{{kelvin}} K",
     "warm": "Warmweiß",
     "neutral": "Neutralweiß",
@@ -237,40 +225,7 @@
     "hint": "Tippen weckt den Bildschirm"
   },
   "confirm": {
-    "title": "In {{room}} schalten?",
-    "this_room": "diesem Raum",
-    "body": "Der Raum ist geschützt, damit niemand aus Versehen geweckt wird.",
-    "yes": "Schalten",
     "no": "Abbrechen"
-  },
-  "errors": {
-    "readonly": "Dieser Raum wird auf dem Tablet nur angezeigt.",
-    "ha_unavailable": "Home Assistant hat nicht geantwortet. Es wurde nichts geschaltet.",
-    "network": "Keine Verbindung zum Server. Es wurde nichts geschaltet.",
-    "forbidden": "Dieses Konto darf nichts schalten.",
-    "not_configured": "Das Dashboard ist noch nicht eingerichtet.",
-    "generic": "Das hat nicht geklappt. Es wurde nichts geschaltet.",
-    "bad_option": "Diese Auswahl kennt Home Assistant nicht. Es wurde nichts geschaltet."
-  },
-  "forbidden": {
-    "title": "Kein Zugriff auf das Dashboard",
-    "body": "Diesem Konto fehlt die Berechtigung für das Wand-Dashboard. Ein Administrator kann die Rolle „tablet“ oder „viewer“ zuweisen."
-  },
-  "setup": {
-    "open": "Dashboard-Konfiguration bearbeiten",
-    "title": "Dashboard einrichten",
-    "intro": "Das Dashboard zeigt genau die Räume und Entities, die in seiner Konfiguration stehen.",
-    "step_settings": "In den Plugin-Einstellungen die Adresse und den Zugangstoken von Home Assistant eintragen oder den Demo-Modus einschalten.",
-    "ha_set": "Adresse und Token sind gespeichert.",
-    "ha_missing": "Noch nicht gespeichert.",
-    "ha_demo": "Der Demo-Modus ist an.",
-    "step_yaml": "Die Konfiguration unten einfügen. Eine Vorlage liegt im Repository:",
-    "yaml_label": "Dashboard-Konfiguration (YAML)",
-    "check": "Prüfen",
-    "save": "Speichern",
-    "valid": "Gültig: {{rooms}} Räume, {{tiles}} Kacheln, {{home_entities}} Entities auf der Startseite.",
-    "more_errors": "{{count}} weitere Probleme",
-    "forbidden": "Das Dashboard ist noch nicht eingerichtet. Zum Einrichten braucht das Konto die Berechtigung, die Wand-Dashboard-Konfiguration zu verwalten."
   },
   "house": {
     "title": "Zuhause",
@@ -305,8 +260,6 @@
     "seen": "Gesehen"
   },
   "admin": {
-    "open": "Admin-Bereich öffnen",
-    "title": "Admin",
     "nodes": "Server",
     "apps": "Anwendungen",
     "online": "online",
@@ -314,8 +267,6 @@
     "checking": "wird geprüft …",
     "down": "{{count}} nicht erreichbar",
     "all_up": "alles erreichbar",
-    "good": "in Ordnung",
-    "bad": "Problem",
     "pipeline": "Jarvis-Pipeline",
     "pipeline_failed": "Vikunja hat nicht geantwortet.",
     "pipeline_setup": "Vikunja-Adresse und -Token fehlen in den Plugin-Einstellungen.",

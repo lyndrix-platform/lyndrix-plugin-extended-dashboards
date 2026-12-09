@@ -1,9 +1,9 @@
 # Dashboard runtime (frontend)
 
 Entry: `index.tsx` (`Root`, exported as the plugin's `PluginApp`). Addresses:
-`?legacy=1` old wall, `?dashboard=<id>[&view=<id>]` a dashboard, otherwise the
+`?dashboard=<id>[&view=<id>]` a dashboard, otherwise the
 list (`GET /dashboards`; exactly one entry opens it unless `?overview=1`),
-`?kiosk=1` no chrome. Navigation uses `pushState` and `location.ts`; nothing
+`?kiosk=1` no chrome (kept, like `client`, by the redirect and the list's links). Navigation uses `pushState` and `location.ts`; nothing
 global is patched.
 
 ## Layout of the folder

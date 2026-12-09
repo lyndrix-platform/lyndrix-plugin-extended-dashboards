@@ -1,23 +1,9 @@
 // Formatting helpers. Everything takes the UI language so numbers and dates
 // read the way the household writes them.
-import type { EntityState } from './api'
-
-export const isUnavailable = (state: EntityState | undefined): boolean =>
-  !state || state.s === 'unavailable' || state.s === 'unknown'
-
-export const isOn = (state: EntityState | undefined): boolean => state?.s === 'on'
-
 export function num(value: unknown, lang: string, digits = 0): string | null {
   const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
   if (!Number.isFinite(n)) return null
   return new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
-}
-
-/** Brightness attribute (0–255) → percent, at least 1 for a light that is on. */
-export function brightnessPct(state: EntityState | undefined): number | null {
-  const raw = state?.a.brightness
-  if (typeof raw !== 'number') return null
-  return Math.max(1, Math.round((raw / 255) * 100))
 }
 
 export const clockText = (date: Date, lang: string): string =>
@@ -43,12 +29,6 @@ export const minutesSince = (epochSeconds: number | null, nowMs: number): number
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-
-/** Start of a calendar event as a local Date ("2026-12-08" is local midnight, not UTC). */
-export function eventStart(startIso: string, allDay: boolean): Date | null {
-  const start = new Date(allDay ? `${startIso.slice(0, 10)}T00:00:00` : startIso)
-  return Number.isNaN(start.getTime()) ? null : start
-}
 
 /** Calendar day heading: "today", "tomorrow" or "Montag, 8. Dez.". */
 export function dayHeading(day: Date, lang: string, labels: { today: string; tomorrow: string }, now = new Date()): string {

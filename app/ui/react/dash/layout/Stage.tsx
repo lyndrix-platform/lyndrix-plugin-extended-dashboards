@@ -1,5 +1,5 @@
 // The `stage` layout: a fixed stage of `layout.width × layout.height` (1280 ×
-// 800 by default) scaled as a whole, like the old wall. A header strip on top
+// 800 by default) scaled as a whole. A header strip on top
 // (72 px; in fullscreen always, carrying the page's `tools` at its right end), a side column (376 px) when the view has side cards, and the cards
 // as 12 columns whose rows share the remaining height equally. No scrolling.
 // Under 760 px wide it falls back to the grid layout.

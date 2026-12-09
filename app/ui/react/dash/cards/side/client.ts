@@ -1,8 +1,7 @@
 import { DashApiError } from '../../api'
 
-// The tablet id of this browser (`?client=tablet-kitchen`), read the way the
-// old wall reads it (PluginApp.tsx): the address first, remembered in
-// localStorage so a reload without it still knows.
+// The tablet id of this browser (`?client=tablet-kitchen`): the address
+// first, remembered in localStorage so a reload without it still knows.
 const CLIENT_KEY = 'extended_dashboards_client'
 const CLIENT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 

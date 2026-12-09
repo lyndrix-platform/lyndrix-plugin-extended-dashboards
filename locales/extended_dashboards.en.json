@@ -2,7 +2,6 @@
   "title": "Wall Dashboard",
   "common": {
     "loading": "Loading …",
-    "retrying": "Server not reachable. Trying again …",
     "close": "Close"
   },
   "state": {
@@ -12,19 +11,9 @@
   },
   "header": {
     "modes": "House mode",
-    "person_home": "{{name}} is home",
-    "person_away": "{{name}} is away",
-    "enter_full": "Show full screen",
-    "leave_full": "Leave full screen",
     "people": "{{home}} of {{count}} at home – who is where?",
     "one_open": "{{name}} open",
     "many_open": "{{count}} open"
-  },
-  "link": {
-    "server_lost": "No connection to Lyndrix. Reconnecting …",
-    "ha_lost": "Home Assistant not reachable. Values may be outdated.",
-    "ha_auth": "Home Assistant rejected the access token.",
-    "ha_setup": "Home Assistant is not set up yet."
   },
   "alarm": {
     "disarmed": "Alarm system off",
@@ -178,7 +167,6 @@
   },
   "light": {
     "all": "All lights",
-    "brightness": "Brightness of all lights",
     "kelvin": "{{kelvin}} K",
     "warm": "Warm white",
     "neutral": "Neutral white",
@@ -237,40 +225,7 @@
     "hint": "Tap to wake"
   },
   "confirm": {
-    "title": "Switch in {{room}}?",
-    "this_room": "this room",
-    "body": "This room is protected so nobody is woken by accident.",
-    "yes": "Switch",
     "no": "Cancel"
-  },
-  "errors": {
-    "readonly": "This room is view only on the tablet.",
-    "ha_unavailable": "Home Assistant did not answer. Nothing was switched.",
-    "network": "No connection to the server. Nothing was switched.",
-    "forbidden": "This account may not switch anything.",
-    "not_configured": "The dashboard is not set up yet.",
-    "generic": "That did not work. Nothing was switched.",
-    "bad_option": "Home Assistant does not know this choice. Nothing was switched."
-  },
-  "forbidden": {
-    "title": "No access to the dashboard",
-    "body": "This account lacks the Wall Dashboard permission. An administrator can assign the role “tablet” or “viewer”."
-  },
-  "setup": {
-    "open": "Edit the dashboard configuration",
-    "title": "Set up the dashboard",
-    "intro": "The dashboard shows exactly the rooms and entities listed in its configuration.",
-    "step_settings": "Enter the Home Assistant address and access token in the plugin settings, or switch on demo mode.",
-    "ha_set": "Address and token are stored.",
-    "ha_missing": "Not stored yet.",
-    "ha_demo": "Demo mode is on.",
-    "step_yaml": "Paste the configuration below. A template is in the repository:",
-    "yaml_label": "Dashboard configuration (YAML)",
-    "check": "Check",
-    "save": "Save",
-    "valid": "Valid: {{rooms}} rooms, {{tiles}} tiles, {{home_entities}} entities on the home screen.",
-    "more_errors": "{{count}} more problems",
-    "forbidden": "The dashboard is not set up yet. Setting it up needs the permission to manage the Wall Dashboard configuration."
   },
   "house": {
     "title": "Home",
@@ -305,8 +260,6 @@
     "seen": "Seen"
   },
   "admin": {
-    "open": "Open the admin area",
-    "title": "Admin",
     "nodes": "Servers",
     "apps": "Applications",
     "online": "online",
@@ -314,8 +267,6 @@
     "checking": "checking …",
     "down": "{{count}} unreachable",
     "all_up": "all reachable",
-    "good": "fine",
-    "bad": "problem",
     "pipeline": "Jarvis pipeline",
     "pipeline_failed": "Vikunja did not answer.",
     "pipeline_setup": "Vikunja address and token are missing in the plugin settings.",
