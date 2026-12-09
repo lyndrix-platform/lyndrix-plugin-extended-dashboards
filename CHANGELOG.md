@@ -5,6 +5,59 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+Die Wandansicht des früheren Wall Dashboard ist entfernt. Ihr Funktionsumfang ist seit 0.4.0 ein Dashboard im
+Bühnen-Layout; das Plugin zeigt jetzt nur noch Dashboards aus Dokumenten und hält selbst keine Verbindung zu Home
+Assistant mehr. Was ein Betreiber tun muss, steht im README unter „Umstieg auf 0.6.0“.
+
+### Entfernt
+- **Oberfläche:** die alte Wandansicht samt Einrichtungsseite, ihr Eintrag in der Übersicht und die Adresse
+  `?legacy=1` (der Parameter wird ignoriert).
+- **Routen:** `GET /config`, `GET /config/raw`, `POST /config/validate`, `PUT /config`, `GET /state`,
+  `POST /stream/ticket`, `GET /stream`, `POST /action`, `GET /tasks`, `GET /calendar`, `POST /away`,
+  `GET /image/{entity_id}`, `GET /admin/status`, `GET /admin/pipeline`, `GET /tablets`, `PUT /tablets/{client_id}`,
+  `DELETE /tablets/{client_id}`. Ersatz sind die Routen unter `/dashboards/{id}/…` und `/documents/…`
+  (Tabelle im README); für `/tablets` gibt es keinen.
+- **Einstellungen:** `ha_url`, `ha_token`, `ha_verify_tls`, `demo_mode`. Der Zugang zu Home Assistant gehört zum
+  Konnektor (Reiter „Zugänge“), zum Ansehen ohne angebundenes System dient `demo_connector`.
+- **`GET /status`:** die Felder `configured`, `config_etag`, `config_errors`, `ha`, `streams`, `entities_cached`,
+  `entities_configured` und unter `settings` die Angaben zu Home Assistant und zum Demo-Modus.
+- **Bus:** das Ereignis `extended_dashboards:config_changed`.
+- **Beispiel:** `examples/dashboard.example.yaml` (altes Format); es liegt als Testvorlage unter
+  `tests/fixtures/wall.legacy.example.yaml`. Vorlage für eine Wand ist `examples/dashboard.wall.yaml`.
+
+### Geändert
+- Die Tablet-Adresse `…/dashboards?kiosk=1&client=<kennung>` bleibt gültig und zeigt jetzt das einzige Dashboard,
+  das das Konto sieht, im Kiosk-Modus der Bühne; `client` bleibt dabei erhalten (Jarvis hängt daran). Sieht das
+  Konto mehrere Dashboards, erscheint die Übersicht, und eine Auswahl dort bleibt im Kiosk-Modus.
+- Im Kiosk-Modus wird die Liste der Dashboards nach einem Fehler von selbst erneut geladen (ein Tablet, das vor
+  dem Server startet, erholt sich ohne Berührung).
+- Ein Dokument der Art `legacy` (`wall.legacy.yaml`) wird nicht mehr gelesen, ausgeliefert oder geschrieben. Die
+  Verwaltung zeigt es als „wird nicht mehr unterstützt“; es lässt sich dort ansehen und löschen
+  (`DELETE /documents/local/wall.legacy.yaml`). Speichern und Wiederherstellen einer Revision lehnt der Server ab
+  (`400 invalid_path`). **Gelöscht wird es nie von selbst.**
+- Die einmalige Umwandlung bleibt: Eine Installation, die nur das alte Dokument hat, bekommt daraus beim Start das
+  Dashboard `wall` (`wall.yaml`). Das Dashboard `wall` folgt Änderungen am alten Dokument nicht mehr.
+- Der Raum eines Timers oder Hinweises (`room`) ist die `id` einer Karte `room` eines Dashboards.
+- Die Daten der Karten `checks` und `pipeline` kennen keinen Demo-Modus mehr; ohne `vikunja_url`/`vikunja_token`
+  meldet `pipeline` „nicht eingerichtet“.
+- `health()` meldet nur noch die Dashboards: ohne Dashboard `ok` mit `reason: no_dashboard`, `degraded` nur bei
+  einem Zugang, der scheitert.
+- Die Kategorie der Einstellungen `vikunja_url`/`vikunja_token` heißt „Pipeline“ statt „Admin“.
+- `ui_bundle.js` ist rund 30 kB gzip kleiner (rund 77 statt 106 kB); das Budget sinkt von 120 auf 95 kB gzip.
+- Die lokale Vorschau (`dev/serve.py`) zeigt nur noch die Dashboards; `--empty` startet ohne Dokumente.
+- README neu geordnet (Einrichtung, Konfiguration und Bedienung beschreiben die Dashboards und verweisen auf
+  `docs/`), `docs/api.md` beschreibt jetzt auch Timer, Hinweise, Jarvis und `GET /status` vollständig.
+
+### Was liegen bleibt
+- Das Dokument `wall.legacy.yaml`, bis es jemand löscht.
+- Die Tabelle `extended_dashboards_tablets` mit ihren Zeilen. Keine Route schreibt sie mehr; ein Timer liest noch
+  den Namen eines dort eingetragenen Tablets. Ein Tablet, das dort nicht steht, startet Timer ohne Zuordnung.
+- Die in Vault bzw. den Plugin-Einstellungen gespeicherten Werte von `ha_url`, `ha_token`, `ha_verify_tls` und
+  `demo_mode`. Sie werden ignoriert und nicht gelöscht.
+- Die Markierungen in `extended_dashboards_meta` (auch `wall_derived_from_legacy`, das nicht mehr gelesen wird).
+
 ## [0.5.0] - 2026-12-09
 
 Die Verwaltung bekommt die Seite für die Zugänge der Konnektoren. Bisher ließ sich ein Zugang (Adresse und Token

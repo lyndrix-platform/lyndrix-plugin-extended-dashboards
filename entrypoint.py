@@ -104,7 +104,7 @@ manifest = ModuleManifest(
     # statically from this file (identity check, recorded version).
     id="lyndrix.plugin.extended_dashboards",
     name="Extended Dashboards",
-    version="0.5.0",
+    version="0.6.0",
     description=(
         "Dashboards from YAML with per-dashboard permissions, data from connector plugins and cards from "
         "card plugins - from a grid of cards in the shell to a full-screen stage for wall tablets."
@@ -327,7 +327,7 @@ async def health(ctx) -> PluginHealthStatus:
         details["reason"], details["note"] = "no_dashboard", "not_configured"
     host_status, host_details = host.health()
     details["dashboards"] = host_details
-    if host_status != "ok" and status == "ok":
+    if host_status != "ok":
         status, details["reason"] = "degraded", "connector_account_failing"
     return PluginHealthStatus(status=status, details=details, latency_ms=round((time.perf_counter() - start) * 1000, 1))
 

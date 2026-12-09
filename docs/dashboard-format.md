@@ -36,8 +36,8 @@ views:
         at: { column: 1, row: 3, columns: 6, rows: 4 }
 ```
 
-Ein vollständiges, aus dem alten Format umgewandeltes Beispiel steht in `examples/dashboard.wall.yaml`, ein
-Rechte-Beispiel in `examples/access.example.yaml`.
+Ein vollständiges Beispiel für ein Wand-Tablet (Bühne, alle Karten und Features) steht in
+`examples/dashboard.wall.yaml`, ein Rechte-Beispiel in `examples/access.example.yaml`.
 
 ## Das Dokument
 
@@ -547,6 +547,12 @@ Das YAML wird sicher gelesen: keine Anker, Aliase und Merge-Keys (`<<`), keine A
 
 ## Umstellung vom alten Wand-Format
 
+Das alte Format war die Konfiguration der Wandansicht, die es seit 0.6.0 nicht mehr gibt. Das Plugin liest es nur
+noch einmal: Hat eine Installation ein Dokument `wall.legacy.yaml` und noch kein `wall.yaml`, entsteht beim Start
+daraus das Dashboard `wall`. Das alte Dokument bleibt gespeichert, bis es jemand in der Verwaltung löscht; es
+lässt sich nicht mehr ändern. Ein Beispiel im alten Format liegt als Testvorlage unter
+`tests/fixtures/wall.legacy.example.yaml`.
+
 `convert_legacy(yaml_text)` macht aus dem alten Dokument (`version: 1`) **ein** Dashboard `wall` mit
 `layout: {type: stage, width: 1280, height: 800}` und `defaults.connector: ha`. Das Ergebnis ist verlustfrei:
 `to_legacy` rechnet es zurück, und der Umsetzer prüft das selbst und meldet Abweichungen im Bericht.
@@ -574,8 +580,8 @@ Das YAML wird sicher gelesen: keine Anker, Aliase und Merge-Keys (`<<`), keine A
 | `admin.groups[]` | je Gruppe eine Karte `entities` in `admin` (`title`, `icon`, `values` → `entities`) |
 | `admin.jarvis` | Karte `pipeline` in `admin` |
 
-Die Karten-IDs `all_lights`, `covers`, `quick` und die Raum-IDs sind dieselben wie bisher in den Kachelreihenfolgen
-der Tablets, damit deren gespeicherte Reihenfolge weiter passt.
+Die Karten-IDs `all_lights`, `covers`, `quick` und die Raum-IDs sind dieselben wie im alten Format. Eine eigene
+Kachelreihenfolge je Tablet gibt es nicht mehr; dafür dient eine eigene Ansicht oder ein eigenes Dashboard.
 
 **Admin-Bereich.** Das alte Plugin schränkte ihn nicht ein: jeder Benutzer mit Leserecht sah ihn. Die Ansicht
 `admin` hat deshalb zunächst **kein** `access`. Wer ihn schützen will, trägt `access: { view: dash.wall.admin }` an
