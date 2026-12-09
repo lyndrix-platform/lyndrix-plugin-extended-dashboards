@@ -637,7 +637,7 @@
       "kind": {
         "dashboard": "Dashboard",
         "access": "Access",
-        "legacy": "Wall view (old)"
+        "legacy": "Old wall view"
       },
       "state": {
         "error_title": "That did not work",
@@ -725,7 +725,9 @@
         "explain_never": "This document has never been valid and is not served.",
         "explain_invalid": "The stored text no longer passes validation, for example because the card types changed. It is not served.",
         "explain_duplicate": "The id \"{{id}}\" already belongs to another document that takes precedence (the source created first wins). This one is not served. Give it a different id.",
-        "delete_conflict": "The document was changed in the meantime and not deleted. The list is up to date."
+        "delete_conflict": "The document was changed in the meantime and not deleted. The list is up to date.",
+        "unsupported": "no longer supported",
+        "unsupported_title": "The old wall view was removed in version 0.6.0. This document is no longer read; you can view it and delete it."
       },
       "delete": {
         "button": "Delete",
@@ -736,7 +738,8 @@
         "body_git": "The file is removed with a commit and pushed to the source's branch. It can be found again in git's history.",
         "body_path": "The file is deleted in the source's folder. It cannot be restored.",
         "yes": "Delete for good",
-        "done": "\"{{path}}\" was deleted."
+        "done": "\"{{path}}\" was deleted.",
+        "body_unsupported": "The document \"{{path}}\" of the source \"{{source}}\" will be deleted. It is the configuration of the old wall view and is no longer read; no dashboard changes because of it."
       },
       "editor": {
         "back": "Documents",
@@ -760,8 +763,8 @@
         "label_rejected": "Rejected version of {{path}}"
       },
       "banner": {
-        "not_editable_title": "This document is not edited here",
-        "not_editable": "It comes from the takeover of the old wall view. You can view it.",
+        "not_editable_title": "This document is no longer supported",
+        "not_editable": "It is the configuration of the old wall view, which was removed in version 0.6.0. You can view it and delete it in the list of documents.",
         "readonly_title": "Read only",
         "readonly": "The source \"{{source}}\" is not writable. You can see the text but cannot save it.",
         "readonly_next": "Check write access under \"Sources\"",
@@ -908,7 +911,7 @@
         "name_chars": "Only letters without umlauts, digits, dot, hyphen and underscore are allowed, no spaces and no paths.",
         "name_too_long": "The file name is too long. 100 characters before the extension are allowed.",
         "name_reserved": "The name access.yaml is reserved for access. Choose another name or the kind \"Access\".",
-        "name_legacy": "Files with .legacy before the extension belong to the takeover of the old wall view and cannot be created here.",
+        "name_legacy": "Files with .legacy before the extension belong to the old wall view, which is no longer supported, and cannot be created.",
         "name_exists": "This source already has a file with that name. Choose another or edit the existing one.",
         "template": "Starting point",
         "template_blank": "Empty dashboard",

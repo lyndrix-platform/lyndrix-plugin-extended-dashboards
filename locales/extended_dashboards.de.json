@@ -637,7 +637,7 @@
       "kind": {
         "dashboard": "Dashboard",
         "access": "Rechte",
-        "legacy": "Wandansicht (alt)"
+        "legacy": "Alte Wandansicht"
       },
       "state": {
         "error_title": "Das hat nicht geklappt",
@@ -725,7 +725,9 @@
         "explain_never": "Dieses Dokument war noch nie gültig und wird nicht ausgeliefert.",
         "explain_invalid": "Der gespeicherte Text besteht die Prüfung nicht mehr, zum Beispiel weil sich die Kartentypen geändert haben. Er wird nicht ausgeliefert.",
         "explain_duplicate": "Die Kennung „{{id}}“ gehört schon einem anderen Dokument, das Vorrang hat (die früher angelegte Quelle gewinnt). Dieses hier wird nicht ausgeliefert. Vergib eine andere Kennung.",
-        "delete_conflict": "Das Dokument wurde inzwischen geändert und nicht gelöscht. Die Liste ist aktualisiert."
+        "delete_conflict": "Das Dokument wurde inzwischen geändert und nicht gelöscht. Die Liste ist aktualisiert.",
+        "unsupported": "wird nicht mehr unterstützt",
+        "unsupported_title": "Die alte Wandansicht gibt es seit Version 0.6.0 nicht mehr. Dieses Dokument wird nicht mehr gelesen; du kannst es ansehen und löschen."
       },
       "delete": {
         "button": "Löschen",
@@ -736,7 +738,8 @@
         "body_git": "In der Quelle wird die Datei per Commit entfernt und auf den Zweig der Quelle gepusht. Im Verlauf von Git lässt sie sich wiederfinden.",
         "body_path": "Die Datei wird im Ordner der Quelle gelöscht. Eine Wiederherstellung gibt es nicht.",
         "yes": "Endgültig löschen",
-        "done": "„{{path}}“ wurde gelöscht."
+        "done": "„{{path}}“ wurde gelöscht.",
+        "body_unsupported": "Das Dokument „{{path}}“ aus der Quelle „{{source}}“ wird gelöscht. Es ist die Konfiguration der alten Wandansicht und wird nicht mehr gelesen; kein Dashboard ändert sich dadurch."
       },
       "editor": {
         "back": "Dokumente",
@@ -760,8 +763,8 @@
         "label_rejected": "Abgelehnte Fassung von {{path}}"
       },
       "banner": {
-        "not_editable_title": "Dieses Dokument wird hier nicht bearbeitet",
-        "not_editable": "Es stammt aus der Übernahme der alten Wandansicht. Du kannst es ansehen.",
+        "not_editable_title": "Dieses Dokument wird nicht mehr unterstützt",
+        "not_editable": "Es ist die Konfiguration der alten Wandansicht, die es seit Version 0.6.0 nicht mehr gibt. Du kannst es ansehen und in der Dokumentenliste löschen.",
         "readonly_title": "Nur lesen",
         "readonly": "Die Quelle „{{source}}“ ist nicht beschreibbar. Du siehst den Text, kannst ihn aber nicht speichern.",
         "readonly_next": "Schreibzugriff unter „Quellen“ prüfen",
@@ -908,7 +911,7 @@
         "name_chars": "Erlaubt sind nur Buchstaben ohne Umlaute, Ziffern, Punkt, Minus und Unterstrich, keine Leerzeichen und keine Pfade.",
         "name_too_long": "Der Dateiname ist zu lang. Erlaubt sind 100 Zeichen vor der Endung.",
         "name_reserved": "Der Name access.yaml ist für die Rechte reserviert. Wähle einen anderen Namen oder die Art „Rechte“.",
-        "name_legacy": "Dateien mit .legacy vor der Endung gehören zur Übernahme der alten Wandansicht und lassen sich hier nicht anlegen.",
+        "name_legacy": "Dateien mit .legacy vor der Endung gehören zur alten Wandansicht, die nicht mehr unterstützt wird, und lassen sich nicht anlegen.",
         "name_exists": "In dieser Quelle gibt es schon eine Datei mit diesem Namen. Wähle einen anderen oder bearbeite die vorhandene.",
         "template": "Startpunkt",
         "template_blank": "Leeres Dashboard",

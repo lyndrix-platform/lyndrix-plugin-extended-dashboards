@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkDocumentName, checkGitUrl, checkInterval, suggestName } from '../app/ui/react/dash/manage/names'
+import { checkDocumentName, checkGitUrl, checkInterval, isUnsupported, suggestName } from '../app/ui/react/dash/manage/names'
 import { gutterMarks, issuesByLine, readIssues, severityOf, sortIssues, splitIssues } from '../app/ui/react/dash/manage/issues'
 import { formatBytes, relativeTime } from '../app/ui/react/dash/manage/relTime'
 import { manageSearch, parseManageView, resolveAddress } from '../app/ui/react/dash/location'
@@ -56,6 +56,12 @@ test('document names follow the server rule', () => {
   assert.equal(checkDocumentName('haus.yaml', 'dashboard', ['haus.yaml']), 'exists')
   assert.equal(checkDocumentName('access.yaml', 'access'), null)
   assert.equal(checkDocumentName('access.yaml', 'access', ['access.yaml']), 'exists')
+})
+
+test('a configuration of the old wall view is listed as no longer supported', () => {
+  assert.equal(isUnsupported({ kind: 'legacy' }), true)
+  assert.equal(isUnsupported({ kind: 'dashboard' }), false)
+  assert.equal(isUnsupported({ kind: 'access' }), false)
 })
 
 test('a title becomes a file name proposal', () => {
