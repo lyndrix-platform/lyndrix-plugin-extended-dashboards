@@ -240,6 +240,7 @@
   "smoke": {
     "title": "Smoke detectors",
     "ok": "all fine",
+    "partly_unknown": "no smoke · status partly unknown",
     "fire": "Smoke detected!",
     "offline": "unreachable",
     "problem": {

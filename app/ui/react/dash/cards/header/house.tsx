@@ -10,7 +10,7 @@ import { Icon } from '../../icons'
 import { useEntities, useEntity } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
 import { useWords } from '../../useWords'
-import { detectorLevel, openingState, problemActive, useOpenings, useSafety } from '../../features/safety'
+import { detectorLevel, openingState, partlyUnreadable, problemActive, useOpenings, useSafety } from '../../features/safety'
 import type { SmokeDetector } from '../../features/safety'
 import { Lines, useSince } from './rows'
 import type { RowTone } from './rows'
@@ -81,9 +81,10 @@ function SmokeRow({ detector, rooms }: { detector: SmokeDetector; rooms: readonl
   const level = useEntities(ids, (get) => detectorLevel(detector, get))
   // Which problem sensors report trouble.
   const problems = useEntities(ids, (get) => detector.problems.filter((id) => problemActive(get(id))).map((id) => problemLabel(id, t)).join(' · '))
+  const unreadable = useEntities(ids, (get) => partlyUnreadable(detector, get))
   const main = useEntity(detector.entity)
   const room = detector.room ? rooms.find((card) => card.id === detector.room)?.name : undefined
-  const text = level === 'fire' ? t('smoke.fire') : isUnavailable(main) ? t('smoke.offline') : problems || t('smoke.ok')
+  const text = level === 'fire' ? t('smoke.fire') : isUnavailable(main) ? t('smoke.offline') : problems || t(unreadable ? 'smoke.partly_unknown' : 'smoke.ok')
   return (
     <div className={`ed-hdr-row ed-hdr-row--${level === 'fire' ? 'down' : level === 'problem' ? 'warn' : 'ok'}`}>
       <Icon name={level === 'ok' ? 'check_circle' : level === 'fire' ? 'local_fire_department' : 'warning'} size={22} />

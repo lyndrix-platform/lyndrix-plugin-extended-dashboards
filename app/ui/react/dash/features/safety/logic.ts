@@ -53,6 +53,13 @@ export function problemActive(state: EntityState | undefined): boolean {
   return state!.a.device_class === 'connectivity' ? state!.s === 'off' : state!.s === 'on'
 }
 
+/**
+ * A problem sensor that cannot be reached says nothing either way: it raises no
+ * level (a wall must not warn for ever about it), but the detector must not be
+ * called all fine.
+ */
+export const partlyUnreadable = (detector: SmokeDetector, get: Get): boolean => detector.problems.some((id) => get(id)?.s === 'unavailable')
+
 /** Smoke outranks everything; a detector that cannot be reached, or reports trouble, is a problem. */
 export function detectorLevel(detector: SmokeDetector, get: Get): Exclude<SmokeLevel, 'none'> {
   const main = get(detector.entity)
