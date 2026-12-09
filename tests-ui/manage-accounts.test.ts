@@ -5,6 +5,7 @@ import { connectorsWithoutAccount } from '../app/ui/react/dash/entry/AccountsHin
 import { manageSearch, parseManageView } from '../app/ui/react/dash/location'
 import {
   buildAccountBody, buildTestBody, checkAccountId, checkForm, fieldOfAccountError, initialForm, parseGroups, testOutcome, withoutSecrets,
+  withoutKey,
 } from '../app/ui/react/dash/manage/accountForm'
 import type { AccountItem, AccountSchema, ConnectorAccess } from '../app/ui/react/dash/types'
 
@@ -166,4 +167,12 @@ test('the dashboard hint names the connectors without an account; the stream win
   assert.deepEqual(connectorsWithoutAccount([c('ha', 'ok')], [c('ha', 'missing')]), [])
   assert.deepEqual(connectorsWithoutAccount([c('ha', 'missing')], [c('ha', 'ok'), c('vikunja', 'missing')]), ['ha', 'vikunja'])
   assert.deepEqual(connectorsWithoutAccount([c('ha', 'unavailable'), c('x', 'personal_required')], []), [])
+})
+
+test('a corrected field loses its mark, the others keep theirs', () => {
+  const errors = { id: 'required', url: 'required' }
+  const next = withoutKey(errors, 'id')
+  assert.deepEqual(next, { url: 'required' })
+  assert.deepEqual(errors, { id: 'required', url: 'required' }) // the state object itself is not changed
+  assert.deepEqual(withoutKey(next, 'unknown'), { url: 'required' })
 })

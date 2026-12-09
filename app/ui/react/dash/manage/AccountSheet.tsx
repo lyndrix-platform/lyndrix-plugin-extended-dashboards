@@ -12,9 +12,7 @@ import { dashApi } from '../api'
 import { Sheet } from '../ui/Sheet'
 import type { AccountField, AccountItem, AccountSchema, AccountsApi, ConnectorInfo } from '../types'
 import { closeSheet, showToast } from '../uiState'
-import {
-  MAX_GROUPS, MAX_GROUP_NAME, MAX_LABEL, buildAccountBody, buildTestBody, checkForm, fieldOfAccountError, initialForm, testOutcome, withoutSecrets,
-} from './accountForm'
+import { buildAccountBody, buildTestBody, checkForm, fieldOfAccountError, initialForm, MAX_GROUP_NAME, MAX_GROUPS, MAX_LABEL, testOutcome, withoutKey, withoutSecrets } from './accountForm'
 import type { FormErrors, FormState } from './accountForm'
 import { toApiError } from './hooks'
 import { MIcon } from './icons'
@@ -84,9 +82,19 @@ export function AccountSheet({ connector, schema, api, account, taken, onDone }:
   const [tested, setTested] = React.useState<TestResult | null>(null)
   const name = connector.name ?? connector.connector
 
+  /** A field the user touches is no longer marked: the reported problem was about the old value. */
+  const clearProblem = (key: string) => {
+    setErrors((e) => (key in e ? withoutKey(e, key) : e))
+    setServerErrors((e) => (key in e ? withoutKey(e, key) : e))
+  }
   const setValue = (key: string, value: string | boolean) => {
     setForm((f) => ({ ...f, values: { ...f.values, [key]: value } }))
     setTested(null)
+    clearProblem(key)
+  }
+  const setOwn = (key: 'id' | 'label' | 'groups', value: string) => {
+    setForm((f) => ({ ...f, [key]: value }))
+    clearProblem(key)
   }
   const problemText = (key: string): string | null => {
     if (serverErrors[key]) return serverErrors[key]
@@ -186,7 +194,10 @@ export function AccountSheet({ connector, schema, api, account, taken, onDone }:
       )
     }
     const stored = field.type === 'secret' && account?.has?.[field.key] === true
-    const hint = field.type === 'secret' ? <>{help} {t(stored ? 'dash.manage.accounts.secret_keep' : 'dash.manage.accounts.secret_new')}</> : help || undefined
+    // A connector usually says itself where the secret is kept; the page adds its own sentence only where that is
+    // missing, and always the note that a stored value stays when the field is left empty.
+    const secretHint = stored ? <>{help} {t('dash.manage.accounts.secret_keep')}</> : help || t('dash.manage.accounts.secret_new')
+    const hint = field.type === 'secret' ? secretHint : help || undefined
     const common = {
       id,
       value: typeof value === 'string' ? value : '',
@@ -224,17 +235,17 @@ export function AccountSheet({ connector, schema, api, account, taken, onDone }:
           <p className="ed-mg-quiet">{t('dash.manage.accounts.editing', { id: account.id })}</p>
         ) : (
           <Field id={inputId('id')} label={t('dash.manage.accounts.id')} error={idError} hint={t('dash.manage.accounts.id_hint')}>
-            <input id={inputId('id')} className="lx-input ed-mono" value={form.id} maxLength={40} spellCheck={false} autoCapitalize="off" autoComplete="off" data-autofocus aria-invalid={idError ? true : undefined} aria-describedby={`${inputId('id')}-hint${idError ? ` ${inputId('id')}-err` : ''}`} onChange={(e) => setForm((f) => ({ ...f, id: e.target.value }))} />
+            <input id={inputId('id')} className="lx-input ed-mono" value={form.id} maxLength={40} spellCheck={false} autoCapitalize="off" autoComplete="off" data-autofocus aria-invalid={idError ? true : undefined} aria-describedby={`${inputId('id')}-hint${idError ? ` ${inputId('id')}-err` : ''}`} onChange={(e) => setOwn('id', e.target.value)} />
           </Field>
         )}
         <Field id={inputId('label')} label={t('dash.manage.accounts.label')} error={labelError} hint={t('dash.manage.accounts.label_hint')}>
-          <input id={inputId('label')} className="lx-input" value={form.label} maxLength={MAX_LABEL} autoComplete="off" data-autofocus={editing ? true : undefined} aria-invalid={labelError ? true : undefined} aria-describedby={`${inputId('label')}-hint${labelError ? ` ${inputId('label')}-err` : ''}`} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+          <input id={inputId('label')} className="lx-input" value={form.label} maxLength={MAX_LABEL} autoComplete="off" data-autofocus={editing ? true : undefined} aria-invalid={labelError ? true : undefined} aria-describedby={`${inputId('label')}-hint${labelError ? ` ${inputId('label')}-err` : ''}`} onChange={(e) => setOwn('label', e.target.value)} />
         </Field>
 
         {schema.fields.map(control)}
 
         <Field id={inputId('groups')} label={t('dash.manage.accounts.groups')} optional error={groupsError} hint={t('dash.manage.accounts.groups_hint')}>
-          <input id={inputId('groups')} className="lx-input" value={form.groups} autoComplete="off" spellCheck={false} aria-invalid={groupsError ? true : undefined} aria-describedby={`${inputId('groups')}-hint${groupsError ? ` ${inputId('groups')}-err` : ''}`} onChange={(e) => setForm((f) => ({ ...f, groups: e.target.value }))} />
+          <input id={inputId('groups')} className="lx-input" value={form.groups} autoComplete="off" spellCheck={false} aria-invalid={groupsError ? true : undefined} aria-describedby={`${inputId('groups')}-hint${groupsError ? ` ${inputId('groups')}-err` : ''}`} onChange={(e) => setOwn('groups', e.target.value)} />
         </Field>
         <label className="ed-mg-check ed-mg-check--block">
           <input id={inputId('default')} type="checkbox" checked={form.default} onChange={(e) => setForm((f) => ({ ...f, default: e.target.checked }))} />

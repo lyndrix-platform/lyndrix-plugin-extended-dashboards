@@ -166,3 +166,9 @@ export function testOutcome(code: string): TestOutcome {
   if (/^not_[a-z0-9_]+$/.test(code) && code !== 'not_found') return 'wrong_service'
   return 'other'
 }
+
+/** `record` without `key` (a new object; the given one is not changed). */
+export function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _dropped, ...rest } = record
+  return rest
+}
