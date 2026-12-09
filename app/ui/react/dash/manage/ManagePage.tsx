@@ -9,6 +9,7 @@ import { Overlays } from '../ui/Overlays'
 import { resetOverlays } from '../uiState'
 import { useStyle } from '../pages/useStyle'
 import { AccessTab } from './AccessTab'
+import { AccountsTab } from './AccountsTab'
 import { DocumentsTab } from './DocumentsTab'
 import { EditorPage } from './EditorPage'
 import { useManageStyle } from './manageStyle'
@@ -21,6 +22,7 @@ const TABS: { id: ManageTab; key: string }[] = [
   { id: 'documents', key: 'dash.manage.tabs.documents' },
   { id: 'sources', key: 'dash.manage.tabs.sources' },
   { id: 'access', key: 'dash.manage.tabs.access' },
+  { id: 'accounts', key: 'dash.manage.tabs.accounts' },
 ]
 
 function Tabs({ current }: { current: ManageTab }) {
@@ -72,6 +74,7 @@ function TabsPage({ tab }: { tab: ManageTab }) {
         {tab === 'documents' && <DocumentsTab />}
         {tab === 'sources' && <SourcesTab />}
         {tab === 'access' && <AccessTab />}
+        {tab === 'accounts' && <AccountsTab />}
       </div>
     </>
   )

@@ -40,6 +40,7 @@ from . import limits
 from .accounts import ACCESS_UNAVAILABLE, Resolution, resolve_account
 from .bus import BusPort
 from .calls import ERRORS, CallGate, ConnectorError
+from .plugins import PluginLookup, accounts_api, core_connector_plugin
 from .protocol import (
     ACCOUNTS,
     BYE,
@@ -87,8 +88,10 @@ class ConnectorRuntime:
         call_timeout: float = limits.CALL_TIMEOUT_SECONDS,
         connect_timeout: float = limits.CONNECT_CALL_TIMEOUT_SECONDS,
         auth_failed_hold: float = limits.AUTH_FAILED_HOLD_SECONDS,
+        plugin_lookup: PluginLookup = core_connector_plugin,
     ) -> None:
         self._bus = bus
+        self._plugin_lookup = plugin_lookup
         self._log = log or logging.getLogger("Plugin:ExtendedDashboards:connectors")
         self._drops = RateLimitedLog(self._log, limits.LOG_INTERVAL_SECONDS)
         self._debounce = want_debounce
@@ -257,11 +260,18 @@ class ConnectorRuntime:
 
     def describe(self, scope: AccessScope | None = None) -> list[dict[str, Any]]:
         """Connectors on the bus with their declaration; with a scope, also the
-        resolved account for that user — kind and label only, never the id."""
+        resolved account for that user — kind and label only, never the id.
+
+        ``accounts_api`` says where the accounts of a connector are managed
+        (``{plugin, base, permission}``): only for a connector that declares an
+        ``account_schema`` and is an active connector plugin (``plugins.py``),
+        else None."""
         out = []
         for name in self.registry.names():
             entry = self.registry.describe(name)
             assert entry is not None
+            plugin = self._plugin_lookup(name) if entry.get("account_schema") is not None else None
+            entry["accounts_api"] = None if plugin is None else accounts_api(plugin)
             if scope is not None:
                 resolution = self.resolve(scope, name)
                 account = next((a for a in self.registry.accounts(name) if a.id == resolution.account_id), None)
