@@ -8,21 +8,27 @@ Core, und geschaltet wird nur, was in der Konfiguration steht.
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.4.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.5.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.13.0, Platzierung `any` |
 
 ## Stand und Grenzen
 
-Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die neue Dashboard-Oberfläche (siehe unten). Das Plugin setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
+Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die neue Dashboard-Oberfläche, 0.5.0 die Seite für die Zugänge der Konnektoren (siehe unten). Das Plugin setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
 
 - **Oberfläche (ab 0.4.0):** Die Seite zeigt die Dashboards aus den Dokumenten: eine Übersicht, die
   Dashboard-Seite mit Raster-Ansicht für die Shell und Bühne für Wand-Tablets, und die Verwaltung (`?manage=1`:
-  Dokumente mit YAML-Editor, Quellen, Rechte). Die bisherige Wandansicht des Wall Dashboard bleibt erhalten, solange
+  Dokumente mit YAML-Editor, Quellen, Rechte, Zugänge). Die bisherige Wandansicht des Wall Dashboard bleibt erhalten, solange
   sie eingerichtet ist: unter `?legacy=1`, als Eintrag der Übersicht und unter der bisherigen Tablet-Adresse (siehe
   [Tablets](#tablets)). Die Abschnitte [Einrichtung](#einrichtung) bis [Jarvis](#jarvis) beschreiben diese
   bisherige Wand; das Format der neuen Dashboards steht in `docs/dashboard-format.md`.
+- **Zugänge (ab 0.5.0):** Der Reiter „Zugänge" der Verwaltung (`?manage=1&tab=accounts`) listet je Konnektor die
+  gemeinsamen Zugänge und legt sie an, ändert, prüft und löscht sie. Das Formular entsteht aus dem `account_schema`
+  des Konnektors; gespeichert wird beim Konnektor-Plugin selbst (dessen Routen `/accounts`), Geheimnisse liegen dort
+  in Vault und werden nie zurückgegeben. Ändern darf, wer beim **Konnektor** das Recht `accounts.manage` hat
+  (`plugin:lyndrix.connector.<name>:accounts.manage`); alle anderen Verwalter sehen die Liste nur lesend. Siehe
+  [Zugang für einen Konnektor anlegen](#zugang-für-einen-konnektor-anlegen).
 - **Geprüft:** die automatischen Tests dieses Repositorys (Schema, Rechte, Quellen, Stream, Konnektor-Vertrag,
   jede API-Route mit Berechtigung) sowie API und Stream an einem echten Lyndrix-Core 1.13 – mit einer Instanz und
   mit zwei Instanzen hinter einem Verteiler, mit dem eingebauten Demo-Konnektor und mit dem Home-Assistant-Konnektor
@@ -37,8 +43,8 @@ Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pake
   Gegenstelle durchgespielt (siehe „Jarvis“).
 - **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein abgelaufener Timer wird
   angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt. Die Kachel-Reihenfolge
-  je Tablet lässt sich nur über die API setzen. Die Verwaltung hat noch keine Seiten für die Zugänge der
-  Konnektoren und für die Ziele der Online-Prüfung (beides geht über die API der Konnektoren).
+  je Tablet lässt sich nur über die API setzen. Die Verwaltung hat noch keine Seite für die Ziele der
+  Online-Prüfung (sie gehen über die API des Konnektors) und keine für persönliche Zugänge.
 
 ## Umstieg vom Wall Dashboard
 
@@ -89,6 +95,24 @@ seine Kennung im Browser neu: einmal mit `?client=<id>` aufrufen.
 Ein abgelehnter Token wird nicht erneut versucht: Home Assistant sperrt nach mehreren Fehlversuchen die
 Adresse des Absenders. Das Plugin wartet dann, bis die Einstellungen geändert werden, und zeigt den Zustand
 auf dem Tablet und in `GET /status` an.
+
+### Zugang für einen Konnektor anlegen
+
+Die neuen Dashboards holen ihre Daten nicht über die Einstellungen oben, sondern über **Konnektor-Plugins** (z. B.
+`lyndrix.connector.ha`). Ein Konnektor braucht einen **Zugang**: Adresse und Token, mit denen er seinen Dienst
+abfragt. Solange keiner hinterlegt ist, zeigen die Karten „Kein Zugang eingerichtet".
+
+1. Konnektor-Plugin installieren und aktivieren.
+2. Dem eigenen Konto beim Konnektor das Recht `accounts.manage` geben (Administratoren haben es über die Rolle des
+   Konnektors).
+3. In der Verwaltung den Reiter **Zugänge** öffnen (`…/dashboards?manage=1&tab=accounts`), beim Konnektor
+   „Zugang hinzufügen": ID (z. B. `zuhause`), Name, die Felder des Konnektors (bei Home Assistant Adresse, Token,
+   TLS-Prüfung), optional Gruppen, „Standardzugang" für alle, zu denen kein Gruppenzugang passt.
+4. „Verbindung prüfen" meldet, ob Adresse und Token angenommen werden, dann speichern. Offene Dashboards
+   bekommen den Zugang ohne Neuladen.
+
+Ein Token wird nach dem Speichern nie wieder angezeigt; beim Ändern bleibt es erhalten, wenn das Feld leer bleibt.
+Auf einem Dashboard ohne Zugang sehen Verwalter einen Hinweis mit Link zu diesem Reiter.
 
 ## Konfiguration
 
@@ -379,7 +403,7 @@ Die Zielgeräte sind zwei ältere 10-Zoll-Tablets. Daraus folgen Regeln, die bei
   der Shell über einen kleinen Ersatz für `react/jsx-runtime` (`lib/jsx-runtime.ts`), es kommt keine zweite
   React-Kopie ins Bundle.
 - Feste Bühne von 1280 × 800, die als Ganzes skaliert wird; lange Texte werden mit „…“ gekürzt, nichts bricht um.
-- **Die Verwaltung ist eine zweite Datei.** `ui_manage.js` (Dokumente, Editor, Quellen, Rechte) wird erst geladen,
+- **Die Verwaltung ist eine zweite Datei.** `ui_manage.js` (Dokumente, Editor, Quellen, Rechte, Zugänge) wird erst geladen,
   wenn `?manage=1` geöffnet wird; die Wandtablets laden und parsen sie nie. Der Loader im Hauptbündel
   (`dash/entry/loader.tsx`) leitet die Adresse aus der eigenen Script-Adresse ab (`document.currentScript.src`,
   beim Auswerten festgehalten, `?v=` bleibt erhalten) und lädt die Datei einmal je Seite; schlägt das fehl, gibt es

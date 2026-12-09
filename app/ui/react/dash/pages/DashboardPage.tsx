@@ -13,6 +13,7 @@ import { GridLayout } from '../layout/Grid'
 import { StageLayout } from '../layout/Stage'
 import { arrange } from '../layout/place'
 import { isPlainClick, navigateSearch, patchSearch } from '../location'
+import { AccountsHint } from '../entry/AccountsHint'
 import { EditButton } from '../entry/EditButton'
 import { schemaOf } from '../registry'
 import { useCardPacks, usePacksRevision } from '../packLoader'
@@ -293,6 +294,7 @@ export function DashboardPage({ id, viewParam, kiosk }: { id: string; viewParam:
         </header>
       )}
       {!full && note}
+      {!full && data?.manage === true && <AccountsHint connectors={data.connectors} />}
       <div className="ed-panel" id="ed-panel" role={views.length > 1 ? 'tabpanel' : undefined} aria-labelledby={views.length > 1 && view ? `ed-tab-${view.id}` : undefined}>
         {content}
       </div>

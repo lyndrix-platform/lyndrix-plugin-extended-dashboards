@@ -7,8 +7,9 @@ Instanz. Diese Seite beschreibt, was der Host erwartet und was er prüft. Die Ge
 `app/logic/connectors/`; ein vollständiges Beispiel ist der eingebaute Demo-Konnektor
 (`app/logic/connectors/demo.py`), der nur über den Bus mit dem Host spricht.
 
-> Stand: Die Laufzeit ist an Stream, Aktionen und Abfragen des Hosts angeschlossen (`docs/api.md`); die
-> Oberfläche folgt. Das Format unten ist das, gegen das ihr heute testen könnt.
+> Stand: Die Laufzeit ist an Stream, Aktionen und Abfragen des Hosts angeschlossen (`docs/api.md`). Die Zugänge
+> eines Konnektors verwaltet seit Host 0.5.0 der Reiter „Zugänge" (siehe
+> [Zugänge verwalten](#zugänge-verwalten-die-http-routen)). Das Format unten ist das, gegen das ihr heute testen könnt.
 
 ## Überblick
 
@@ -316,6 +317,34 @@ das ganze `hello` ungültig. Ein Aufruf mit unbekanntem Parameter wird abgelehnt
 Was eine Grenze überschreitet, wird verworfen (der Host schreibt eine Zeile ins Log, höchstens eine pro Minute
 und Art), nie gekürzt weitergegeben.
 
+## Zugänge verwalten: die HTTP-Routen
+
+Zugänge entstehen nicht über den Bus (dort stehen nie Geheimnisse), sondern über HTTP-Routen des Konnektor-Plugins.
+Die Verwaltung von Extended Dashboards (Reiter „Zugänge", ab Host 0.5.0) ruft sie direkt im Browser des Benutzers
+auf. Ein Konnektor **mit** `account_schema` bietet deshalb unter seiner Plugin-Basis `/api/plugins/<plugin-id>/`:
+
+| Route | Antwort |
+|---|---|
+| `GET /accounts` | `{"accounts": [ … ]}`. Mit dem Recht `accounts.manage` je Zugang `id`, `label`, `scope`, `default`, `groups`, die nicht geheimen Felder des Schemas unter ihrem `key` und `has: {"<key>": true}` für jedes hinterlegte Geheimnis; ohne das Recht nur `id`, `label`, `scope`, `default`. Nie ein Geheimnis. |
+| `PUT /accounts/{id}` | legt an (`201`) oder ändert (`200`). Körper: `label`, die Felder des Schemas unter ihrem `key`, `groups` (Liste), `default`. Ein Geheimnis, das fehlt, bleibt unverändert. Verlangt `accounts.manage`. |
+| `DELETE /accounts/{id}` | löscht den Zugang samt Geheimnissen. Verlangt `accounts.manage`. |
+| `POST /accounts/test` | nur bei `test: true`. Körper: Felder des Schemas, dazu optional `id` eines gespeicherten Zugangs, aus dem fehlende Werte kommen. Antwort `{"ok": true}` oder `{"ok": false, "error": "<code>"}` mit einem groben Code (`auth_failed`, `unreachable`, `not_<dienst>`, `rate_limited`), nie mit der Antwort des Dienstes. Verlangt `accounts.manage`. |
+
+Regeln, auf die sich die Verwaltung verlässt:
+
+- **ID:** `^[a-z0-9][a-z0-9_-]{0,39}$`, nicht `me` und nicht `default`.
+- **Fehler:** `{"error": {"code", "message", "field"?}}`. `field` nennt das betroffene Feld (`label`, `groups`, ein
+  `key` des Schemas); die Verwaltung zeigt `message` dort an. `403` heißt: Das Recht fehlt.
+- **Recht:** `accounts.manage` als eigenes Recht des Plugins (`plugin:<plugin-id>:accounts.manage`).
+- **Danach:** Nach jeder Änderung schickt der Konnektor `dash:accounts` (oben), damit der Host neu wählt.
+
+**Woher der Host die Basis kennt.** Der Bus nennt das sendende Plugin nicht, und `dash:hello` bleibt unverändert.
+Der Host leitet die Plugin-ID aus dem Konnektor-Namen ab: `lyndrix.connector.<connector>`. Er nennt die Routen in
+`GET /connectors` (`accounts_api`, siehe `docs/api.md`) nur, wenn das Modulregister des Cores unter genau dieser ID
+ein **aktives** Plugin der Art `connector` führt. Ein Konnektor, dessen Plugin-ID nicht zu seinem Namen passt,
+arbeitet weiter, seine Zugänge erscheinen aber nicht in der Verwaltung (dort steht dann, dass kein Konnektor-Plugin
+dafür antwortet). Der Host gibt mit `accounts_api` nichts frei: Das Recht prüft allein der Konnektor.
+
 ## Vertrauen
 
 Plugins im Core sind vertrauenswürdiger Code, aber sie teilen sich einen Bus. Der Host schützt sich so:
@@ -378,5 +407,5 @@ report = await ConnectorConformance(bus, "beispiel", linger=0.05, connection_cap
 ```
 
 Was sich nicht prüfen lässt (kein persönlicher Zugang, kein Stopp-Hook, kein `linger`, keine Grenze), steht im
-Bericht als übersprungen. Die HTTP-Routen `/accounts` prüft die Suite noch nicht; sie kommen mit dem
-Home-Assistant-Konnektor.
+Bericht als übersprungen. Die HTTP-Routen `/accounts` (siehe [Zugänge verwalten](#zugänge-verwalten-die-http-routen))
+prüft die Suite noch nicht.

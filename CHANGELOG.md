@@ -5,6 +5,30 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
+Die Verwaltung bekommt die Seite für die Zugänge der Konnektoren. Bisher ließ sich ein Zugang (Adresse und Token
+z. B. für Home Assistant) nur über die API des Konnektors anlegen.
+
+### Hinzugefügt
+- Reiter „Zugänge" in der Verwaltung (`?manage=1&tab=accounts`): je Konnektor die gemeinsamen Zugänge mit Name, ID,
+  Standard, Gruppen, Adresse und „Token hinterlegt"; anlegen, ändern, „Verbindung prüfen", löschen (mit Rückfrage).
+  Das Formular entsteht aus dem `account_schema` des Konnektors, die Feldtexte kommen aus dessen Sprachdateien.
+  Konnektoren ohne `account_schema` stehen als „Braucht keinen Zugang" in der Liste.
+- Geheimnis-Felder sind Passwortfelder, die nie vorbelegt werden. Beim Ändern bleibt ein leeres Feld unverändert
+  (es wird nicht gesendet); nach dem Speichern steht kein Geheimnis mehr im Formular.
+- Fehler des Konnektors stehen am betroffenen Feld. Ohne das Recht `accounts.manage` des Konnektors ist die Liste
+  nur lesbar, und die Seite nennt das fehlende Recht.
+- `GET /connectors` nennt je Konnektor mit `account_schema` unter `accounts_api`, wo seine Zugänge verwaltet werden
+  (`plugin`, `base`, `permission`) und ob der Aufrufer das darf (`manage`). Der Host leitet das Plugin aus dem
+  Konnektor-Namen ab (`lyndrix.connector.<name>`) und nennt es nur, wenn ein aktives Plugin dieser ID von der Art
+  `connector` geladen ist; sonst steht dort `null`. Bestehende Konnektoren brauchen dafür keine neue Version.
+- Auf einem Dashboard, dessen Konnektor noch keinen Zugang hat, sehen Verwalter einen Hinweis mit Link zum Reiter.
+
+### Geändert
+- `docs/connector-contract.md` beschreibt jetzt die HTTP-Routen `/accounts`, die die Verwaltung von einem Konnektor
+  mit `account_schema` erwartet. Die Bus-Nachrichten sind unverändert.
+
 ## [0.4.0] - 2026-12-09
 
 Die neue Dashboard-Oberfläche: Die Seite des Plugins zeigt jetzt die Dashboards aus den Dokumenten statt der

@@ -164,11 +164,55 @@ export interface CardsBody {
   packs?: PackInfo[]
 }
 
+/** One field of a connector's account form (`account_schema.fields[]`, docs/connector-contract.md). */
+export interface AccountField {
+  key: string
+  label: string
+  label_key?: string
+  type: 'string' | 'secret' | 'url' | 'bool' | 'select'
+  required: boolean
+  options?: string[]
+  help?: string
+  help_key?: string
+}
+export interface AccountSchema {
+  fields: AccountField[]
+  personal: boolean
+  test: boolean
+}
+/** Where a connector plugin's accounts are managed; `manage` = the caller holds `permission`. */
+export interface AccountsApi {
+  plugin: string
+  base: string
+  permission: string
+  manage?: boolean
+}
+
 export interface ConnectorInfo {
   connector: string
   name?: string
   version?: string
   state?: string
+  i18n_namespace?: string | null
+  account_schema?: AccountSchema | null
+  accounts_api?: AccountsApi | null
+  /** the caller's own access to this connector */
+  access?: ConnectorAccess
+  /** the caller's own resolved account: label and scope, never an id */
+  account?: { label: string; scope: string } | null
+  [field: string]: unknown
+}
+
+/** An account as the connector lists it (`GET <base>/accounts`). Without `accounts.manage` only the first four fields. */
+export interface AccountItem {
+  id: string
+  label: string
+  scope?: string
+  default?: boolean
+  groups?: string[]
+  /** which secret fields hold a value: `{token: true}` */
+  has?: Record<string, boolean>
+  updated_at?: number
   [field: string]: unknown
 }
 

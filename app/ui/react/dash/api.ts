@@ -95,7 +95,7 @@ export function setUnauthorizedHandler(fn: (() => boolean) | null): () => void {
 }
 
 /** fetch with auth, a timeout and DashApiError for everything that is not 2xx (and 304 when allowed). */
-async function request(path: string, init: RequestInit = {}, allow304 = false, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+async function request(path: string, init: RequestInit = {}, allow304 = false, timeoutMs = REQUEST_TIMEOUT_MS, base: string = API_BASE): Promise<Response> {
   const controller = new AbortController()
   const outer = init.signal
   const onOuterAbort = () => controller.abort()
@@ -103,7 +103,7 @@ async function request(path: string, init: RequestInit = {}, allow304 = false, t
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   let res: Response
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${base}${path}`, {
       ...init,
       headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) },
       signal: controller.signal,
@@ -141,6 +141,8 @@ const putJson = (body: unknown): RequestInit => ({
 })
 
 const enc = encodeURIComponent
+/** The route base of a plugin on this core, nothing else (no other origin, no path tricks). */
+const PLUGIN_BASE = /^\/api\/plugins\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 export type DashboardFetch =
   | { status: 'ok'; data: DashboardResponse; httpEtag: string | null }
@@ -204,6 +206,26 @@ export const dashApi = {
     }
   },
 
+  /**
+   * A JSON request to the routes of another plugin on this core — a connector's
+   * `/accounts` (see `accounts_api` in `GET /connectors`) — with this client's
+   * login, timeout and errors. `base` must be a plugin base on this origin.
+   */
+  plugin: async <T>(base: string, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; slow?: boolean } = {}): Promise<T> => {
+    if (!PLUGIN_BASE.test(base)) throw new DashApiError(0, 'invalid_base', 'not a plugin base')
+    const res = await request(
+      path,
+      {
+        method: init.method ?? 'GET',
+        signal: init.signal,
+        ...(init.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }),
+      },
+      false,
+      init.slow ? CONNECTOR_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+      base,
+    )
+    return (await res.json()) as T
+  },
   connectors: async (): Promise<ConnectorInfo[]> => {
     const body = (await (await request('/connectors')).json()) as { connectors?: ConnectorInfo[] }
     return body.connectors ?? []

@@ -472,7 +472,9 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
     async def connectors(identity: ApiIdentity = read) -> Any:
         """Connectors with their declaration and the caller's own resolved
         account as ``{label, scope}`` — never an account id, never another
-        user's account."""
+        user's account. ``accounts_api`` (where a connector plugin's accounts
+        are managed) carries ``manage``: whether THIS caller holds the
+        connector's ``accounts.manage`` permission."""
 
         async def run() -> Any:
             caller = caller_of(identity)
@@ -480,7 +482,12 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
                 return {"connectors": []}
             groups = await groups_of(caller)
             scope = host.runtime.scope(caller.user, groups, {}, personal=not caller.system)
-            return {"connectors": host.runtime.describe(scope)}
+            entries = host.runtime.describe(scope)
+            for entry in entries:
+                api = entry.get("accounts_api")
+                if api is not None:
+                    api["manage"] = bool(caller.checker(api["permission"]))
+            return {"connectors": entries}
 
         return await guarded(run)
 

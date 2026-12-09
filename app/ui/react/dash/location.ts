@@ -12,8 +12,8 @@ import type { DashboardSummary } from './types'
 
 // ─── Pure: what does an address show? ────────────────────────────────────────
 
-export type ManageTab = 'documents' | 'sources' | 'access'
-export const MANAGE_TABS: readonly ManageTab[] = ['documents', 'sources', 'access']
+export type ManageTab = 'documents' | 'sources' | 'access' | 'accounts'
+export const MANAGE_TABS: readonly ManageTab[] = ['documents', 'sources', 'access', 'accounts']
 
 /** What the management page shows: a tab, the editor of one document, or the new-document flow. */
 export type ManageView =

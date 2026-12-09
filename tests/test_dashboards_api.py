@@ -38,6 +38,7 @@ from tests.host_support import (
     checker_for,
     groups_for,
     identity,
+    perm,
     settle_host,
 )
 
@@ -232,6 +233,31 @@ def test_cards_and_connectors(api):
     # The implicit account of a connector without account_schema: label and scope only, never an id.
     assert demo["account"] == {"label": "default", "scope": "shared"} and demo["access"]["access"] == "ok"
     assert "accounts" not in demo and "id" not in demo["account"]
+    assert demo["accounts_api"] is None, "the built-in demo is no connector plugin"
+
+
+def test_connectors_name_the_account_routes_and_whether_the_caller_may_manage(api, monkeypatch):
+    plugin = "lyndrix.connector.demo"
+    _replace_demo(
+        api, accounts=[{"id": "shared-1", "label": "House", "scope": "shared", "groups": [], "default": True}]
+    )
+    monkeypatch.setattr(api.host.runtime, "_plugin_lookup", {"demo": plugin}.get)
+    keeper = frozenset({perm("api:read"), f"plugin:{plugin}:accounts.manage"})
+    monkeypatch.setitem(USERS, "keeper", keeper)
+
+    def entry(user):
+        connectors = api.login(user).get("/connectors").json()["connectors"]
+        return next(c for c in connectors if c["connector"] == "demo")
+
+    expected = {
+        "plugin": plugin,
+        "base": f"/api/plugins/{plugin}",
+        "permission": f"plugin:{plugin}:accounts.manage",
+    }
+    assert entry("keeper")["accounts_api"] == {**expected, "manage": True}
+    # Managing dashboards is not managing a connector's accounts: the permission is the connector's own.
+    assert entry("manager")["accounts_api"] == {**expected, "manage": False}
+    assert "shared-1" not in json.dumps(entry("keeper")), "still no account id in this answer"
 
 
 # ── Actions ──────────────────────────────────────────────────────────────────

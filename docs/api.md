@@ -285,7 +285,20 @@ Dokumentversion holt sofort neu. `fetched_at` ist der Zeitpunkt der Prüfung, ni
 ## Konnektoren, Karten, Rechte
 
 - `GET /connectors` – je Konnektor Name, Version, Zustand, Fähigkeiten und der **eigene** aufgelöste Zugang als
-  `{"label", "scope"}` mit Zugangsstatus. Keine Zugangs-IDs, keine Zugänge anderer Benutzer.
+  `{"label", "scope"}` mit Zugangsstatus. Keine Zugangs-IDs, keine Zugänge anderer Benutzer. Dazu `accounts_api`
+  (ab 0.5.0): wo die Zugänge dieses Konnektors verwaltet werden,
+
+  ```json
+  "accounts_api": {"plugin": "lyndrix.connector.ha", "base": "/api/plugins/lyndrix.connector.ha",
+                   "permission": "plugin:lyndrix.connector.ha:accounts.manage", "manage": true}
+  ```
+
+  oder `null`. `base` ist die Routen-Basis des Konnektor-Plugins im selben Core (darunter `GET /accounts`,
+  `PUT`/`DELETE /accounts/{id}`, `POST /accounts/test`, siehe `connector-contract.md`), `permission` das Recht, das
+  der Konnektor für Änderungen verlangt, `manage`, ob der Aufrufer es hat. `null` steht bei Konnektoren ohne
+  `account_schema` und immer dann, wenn kein aktives Plugin `lyndrix.connector.<name>` der Art `connector` geladen
+  ist (z. B. beim eingebauten Demo-Konnektor). Der Host reicht keine Zugangsdaten durch: Der Browser spricht für die
+  Zugänge direkt mit dem Konnektor-Plugin, und dieses prüft das Recht selbst.
 - `GET /cards` – `{"cards": [{type, title, description, schema, attributes, plugin, control}], "features": [ … ],
   "packs": [{plugin, version, types, state, problems}]}`. `plugin` ist `null` bei eingebauten Karten, sonst die ID des
   Karten-Pakets (`lyndrix.card.<name>`), dessen Bundle der Browser lädt; `control` sagt, ob das Schema irgendwo das

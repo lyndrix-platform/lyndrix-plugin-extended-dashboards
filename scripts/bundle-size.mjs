@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib'
 // subset, and the loader of the management chunk. The card schemas are not in it: the host
 // serves them (`GET /cards`). Budget 120 KB gzip (measured 100.8 KB, 374 KB raw).
 //
-// ui_manage.js: the management UI (documents, editor, sources, access), fetched only when
+// ui_manage.js: the management UI (documents, editor, sources, access, accounts), fetched only when
 // ?manage=1 is opened; the wall tablets never load it. Budget = its measured size (29.8 KB
 // gzip, 119 KB raw) rounded up to the next 10 KB (30) plus 10 KB.
 const FILES = [
