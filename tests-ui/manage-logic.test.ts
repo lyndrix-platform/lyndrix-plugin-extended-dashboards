@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkDocumentName, checkGitUrl, checkInterval, suggestName } from '../app/ui/react/dash/manage/names'
+import { checkDocumentName, checkGitUrl, checkInterval, isUnsupported, suggestName } from '../app/ui/react/dash/manage/names'
 import { gutterMarks, issuesByLine, readIssues, severityOf, sortIssues, splitIssues } from '../app/ui/react/dash/manage/issues'
 import { formatBytes, relativeTime } from '../app/ui/react/dash/manage/relTime'
 import { manageSearch, parseManageView, resolveAddress } from '../app/ui/react/dash/location'
@@ -58,6 +58,12 @@ test('document names follow the server rule', () => {
   assert.equal(checkDocumentName('access.yaml', 'access', ['access.yaml']), 'exists')
 })
 
+test('a configuration of the old wall view is listed as no longer supported', () => {
+  assert.equal(isUnsupported({ kind: 'legacy' }), true)
+  assert.equal(isUnsupported({ kind: 'dashboard' }), false)
+  assert.equal(isUnsupported({ kind: 'access' }), false)
+})
+
 test('a title becomes a file name proposal', () => {
   assert.equal(suggestName('Mein Haus'), 'mein-haus.yaml')
   assert.equal(suggestName('Größe & Ärger'), 'grosse-arger.yaml')
@@ -105,7 +111,7 @@ test('?manage=1&doc= and &new=1', () => {
 
 test('?manage=1 wins over a dashboard and does not need the list', () => {
   assert.equal(resolveAddress('?manage=1&dashboard=haus', null).kind, 'manage')
-  assert.equal(resolveAddress('?legacy=1&manage=1', null).kind, 'legacy')
+  assert.equal(resolveAddress('?legacy=1&manage=1', null).kind, 'manage')
 })
 
 test('manageSearch builds the address and keeps unrelated keys', () => {

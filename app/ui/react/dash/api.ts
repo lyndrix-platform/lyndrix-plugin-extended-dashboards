@@ -1,10 +1,10 @@
 // Typed client for the dashboard host routes (docs/api.md).
 //
-// Same auth approach as lib/api.ts (bearer token from localStorage, in-SPA
-// redirect to /login on 401), but errors carry the stable `code` of the host's
+// Auth: the shell's bearer token from localStorage, in-SPA redirect to /login
+// on 401. Errors carry the stable `code` of the host's
 // `{"error": {"code", "message", …}}` body.
 import type {
-  AccessBody, CardsBody, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody,
+  AccessBody, CardsBody, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody, JarvisSession,
   QueryKind, RevisionBody, RevisionItem, SaveBody, SourceInput, SourceItem, SourcesBody, SyncReport, TimerItem, TimersBody,
   NoticesBody, ValidateBody,
 } from './types'
@@ -13,7 +13,7 @@ import { parseRetryAfter } from './backoff'
 
 export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
 export const API_BASE = `/api/plugins/${PLUGIN_ID}`
-// Same key the shell and lib/api.ts use.
+// Same key the shell uses.
 export const TOKEN_KEY = 'lyndrix_token'
 const REQUEST_TIMEOUT_MS = 15000
 // `/action`, `/query` and `/away` may wait for the connector to connect first
@@ -78,7 +78,7 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-// In-SPA redirect the shell's router picks up, as lib/api.ts does it.
+// In-SPA redirect the shell's router picks up.
 function spaRedirect(path: string) {
   window.history.pushState({}, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
@@ -186,16 +186,20 @@ export const dashApi = {
   ): Promise<{ ok: boolean; steps: { entity: string; action: string; name?: string; ok: boolean }[]; openings?: { entity: string; name?: string; state: string }[] }> =>
     (await request(`/dashboards/${enc(id)}/away`, confirmed ? json({ confirmed: true }) : { method: 'POST' }, false, CONNECTOR_TIMEOUT_MS)).json(),
 
+  /** Address and token of the Jarvis satellite for tablet `client` (lib/jarvis.ts). */
+  jarvisSession: async (client: string): Promise<JarvisSession> =>
+    (await request(`/jarvis/session?client=${enc(client)}`, { method: 'POST' })).json(),
+
   /**
    * May this caller open a Jarvis session for `client`? Only a 403 says no; any
    * other failure is left to the satellite client, which reports it itself.
    *
    * This is a probe and costs one extra `POST /jarvis/session` before the
-   * satellite makes its own. It stays because lib/jarvis.ts (read-only) throws
-   * the error of its session call away and shows every failure, a 403 included,
-   * as `connecting` / `network` with endless retries, so "forbidden" cannot be
-   * read from the satellite. The route keeps no server state (it returns the
-   * address and the token of the settings), so the probe leaves nothing behind.
+   * satellite makes its own. It stays because lib/jarvis.ts shows every failed
+   * session call, a 403 included, as `connecting` / `network` with endless
+   * retries, so "forbidden" cannot be read from the satellite. The route keeps
+   * no server state (it returns the address and the token of the settings), so
+   * the probe leaves nothing behind.
    */
   jarvisAllowed: async (client: string): Promise<boolean> => {
     try {
@@ -248,23 +252,7 @@ export const dashApi = {
     }
   },
 
-  /**
-   * Is the old wall configured? Read from `GET /status` (`configured`), which
-   * answers 200 either way: asking `GET /config` would log a 409 in the console
-   * of every installation without the old wall. Never throws.
-   */
-  legacyConfigured: async (): Promise<boolean> => {
-    try {
-      return await dashApi.legacyWall()
-    } catch {
-      return false
-    }
-  },
-  /** The same question, for a caller that must tell "no" from "could not ask": throws DashApiError. */
-  legacyWall: async (signal?: AbortSignal): Promise<boolean> =>
-    ((await (await request('/status', { signal })).json()) as { configured?: boolean }).configured === true,
-
-  // The unchanged routes behind the timer and notice cards.
+  // The plugin-wide routes behind the timer and notice cards.
   timers: async (): Promise<TimersBody> => (await request('/timers')).json(),
   notices: async (): Promise<NoticesBody> => (await request('/notices')).json(),
   createTimer: async (label: string, seconds: number, clientId: string | null, room: string | null): Promise<{ timer: TimerItem }> =>

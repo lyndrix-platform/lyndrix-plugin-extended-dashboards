@@ -1,8 +1,8 @@
 """Small blocking HTTP helpers, run in a worker thread.
 
-The plugin talks to Home Assistant over its WebSocket API; a few things only
-exist over plain HTTP (an image entity's picture, Vikunja, "is this server
-up?"). The standard library is enough for that and adds no dependency.
+What the host fetches itself for a card goes over plain HTTP (Vikunja for the
+pipeline card, "is this server up?" for the checks card). The standard library
+is enough for that and adds no dependency.
 """
 
 from __future__ import annotations

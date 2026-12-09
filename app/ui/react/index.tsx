@@ -2,8 +2,7 @@
 // Built as an IIFE by vite.ui.config.ts; the shell's PluginHost reads
 // window.__lyndrix_plugin_<safe id> after loading the script.
 //
-// `PluginApp` is the dashboard runtime's root (dash/index.tsx); it shows the
-// old wall (components/, PluginApp.tsx) for `?legacy=1`.
+// `PluginApp` is the dashboard runtime's root (dash/index.tsx).
 import Root from './dash'
 
 // URL: /apps/lyndrix-plugin-extended_dashboards/dashboards

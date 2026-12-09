@@ -19,7 +19,7 @@ from app.model.legacy_convert import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "examples" / "dashboard.example.yaml"
+EXAMPLE = ROOT / "tests" / "fixtures" / "wall.legacy.example.yaml"
 WALL = ROOT / "examples" / "dashboard.wall.yaml"
 
 

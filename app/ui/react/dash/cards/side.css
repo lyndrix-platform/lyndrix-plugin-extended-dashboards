@@ -1,8 +1,8 @@
 /* Side-column and admin cards: jarvis, timer, calendar, tasks, checks, pipeline.
  *
- * Ported from the wall's `wd-` rules (wall.css: side column, admin). Every
+ * Every
  * class is `ed-<card>…`, scoped under `.ed-root`. Sizes are em of the root font
- * size (16 px stage, 14 px grid); the wall's 15 px text is 0.94em. Only
+ * size (16 px stage, 14 px grid); 15 px text is 0.94em. Only
  * transform and opacity move; nothing reflows when a value changes. */
 
 .ed-root {

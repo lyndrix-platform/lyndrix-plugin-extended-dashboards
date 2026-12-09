@@ -8,6 +8,7 @@ import type { DashboardSummary, DocListItem, DocProblem, SourceItem } from '../t
 import { toApiError, useRemote } from './hooks'
 import { MIcon } from './icons'
 import { countErrors } from './issues'
+import { isUnsupported } from './names'
 import { BusyButton, LoadError, SearchLink, StateBlock, Time, ViewLink, confirmAction, errorKey, useNumber, Skeleton } from './ui'
 
 interface Loaded {
@@ -127,7 +128,7 @@ export function DocumentsTab() {
       title: t('dash.manage.delete.title', { path: doc.path }),
       body: (
         <>
-          <p>{t('dash.manage.delete.body', { path: doc.path, source: doc.source })}</p>
+          <p>{t(isUnsupported(doc) ? 'dash.manage.delete.body_unsupported' : 'dash.manage.delete.body', { path: doc.path, source: doc.source })}</p>
           <p>{t(type === 'git' ? 'dash.manage.delete.body_git' : type === 'path' ? 'dash.manage.delete.body_path' : 'dash.manage.delete.body_db')}</p>
         </>
       ),
@@ -197,19 +198,23 @@ export function DocumentsTab() {
             const id = `${doc.source}/${doc.path}`
             const canOpen = doc.kind === 'dashboard' && doc.dashboard_id && row.state !== 'duplicate' && row.state !== 'invalid' && row.state !== 'never'
             const readOnly = info ? info.writable === false : false
+            // A configuration of the old wall view: shown, not edited, and the only thing left to do is delete it.
+            const unsupported = isUnsupported(doc)
+            const viewOnly = readOnly || unsupported
             return (
               <li key={id} className={`lx-card ed-mg-row${row.state !== 'valid' ? ' ed-mg-row--bad' : ''}`}>
                 <div className="ed-mg-row__main">
                   <div className="ed-mg-row__title">
                     <ViewLink view={{ page: 'editor', source: doc.source, path: doc.path }} className="ed-mg-row__name">
-                      {row.title ?? doc.path}
+                      {unsupported ? doc.path : row.title ?? doc.path}
                     </ViewLink>
                     <span className="ed-mg-badge">{t(doc.kind === 'access' ? 'dash.manage.kind.access' : doc.kind === 'legacy' ? 'dash.manage.kind.legacy' : 'dash.manage.kind.dashboard')}</span>
+                    {unsupported && <span className="ed-mg-badge ed-mg-badge--unsupported" title={t('dash.manage.docs.unsupported_title')}><MIcon name="warning_shape" size={12} />{t('dash.manage.docs.unsupported')}</span>}
                     {readOnly && <span className="ed-mg-badge" title={t('dash.manage.docs.readonly_title')}><MIcon name="lock" size={12} />{t('dash.manage.docs.readonly')}</span>}
                   </div>
                   <p className="ed-mg-row__path">
-                    {row.title && <code>{doc.path}</code>}
-                    {doc.dashboard_id && <span>{t('dash.manage.docs.id')} <code>{doc.dashboard_id}</code></span>}
+                    {!unsupported && row.title && <code>{doc.path}</code>}
+                    {!unsupported && doc.dashboard_id && <span>{t('dash.manage.docs.id')} <code>{doc.dashboard_id}</code></span>}
                   </p>
                 </div>
                 <div className="ed-mg-row__source">
@@ -220,28 +225,27 @@ export function DocumentsTab() {
                   <Time at={doc.updated_at} />
                   {doc.updated_by && <span className="ed-mg-quiet ed-clip" title={doc.updated_by}>{doc.updated_by}</span>}
                 </div>
-                <StateCell row={row} />
+                {/* Nothing checks such a document any more: "valid" would promise too much. */}
+                {unsupported ? <div className="ed-mg-state-cell" /> : <StateCell row={row} />}
                 <div className="ed-mg-row__actions">
-                  <ViewLink view={{ page: 'editor', source: doc.source, path: doc.path }} className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" aria-label={t(readOnly ? 'dash.manage.docs.view_file' : 'dash.manage.docs.edit_file', { path: doc.path })}>
-                    <MIcon name={readOnly ? 'preview' : 'edit'} size={15} />{t(readOnly ? 'dash.manage.docs.view' : 'dash.manage.docs.edit')}
+                  <ViewLink view={{ page: 'editor', source: doc.source, path: doc.path }} className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" aria-label={t(viewOnly ? 'dash.manage.docs.view_file' : 'dash.manage.docs.edit_file', { path: doc.path })}>
+                    <MIcon name={viewOnly ? 'preview' : 'edit'} size={15} />{t(viewOnly ? 'dash.manage.docs.view' : 'dash.manage.docs.edit')}
                   </ViewLink>
                   {canOpen && (
                     <SearchLink search={`?dashboard=${encodeURIComponent(doc.dashboard_id as string)}`} className="lx-btn lx-btn--ghost lx-btn--sm ed-btn" >
                       <MIcon name="open" size={15} />{t('dash.manage.docs.open')}
                     </SearchLink>
                   )}
-                  {doc.kind !== 'legacy' && (
-                    <BusyButton
-                      className="ed-iconbtn ed-mg-danger"
-                      busy={deleting === id}
-                      disabled={readOnly}
-                      title={readOnly ? t('dash.manage.docs.readonly_title') : t('dash.manage.delete.button')}
-                      aria-label={t('dash.manage.delete.file', { path: doc.path })}
-                      onClick={() => void remove(row)}
-                    >
-                      {deleting === id ? null : <MIcon name="delete" size={18} />}
-                    </BusyButton>
-                  )}
+                  <BusyButton
+                    className="ed-iconbtn ed-mg-danger"
+                    busy={deleting === id}
+                    disabled={readOnly}
+                    title={readOnly ? t('dash.manage.docs.readonly_title') : t('dash.manage.delete.button')}
+                    aria-label={t('dash.manage.delete.file', { path: doc.path })}
+                    onClick={() => void remove(row)}
+                  >
+                    {deleting === id ? null : <MIcon name="delete" size={18} />}
+                  </BusyButton>
                 </div>
               </li>
             )

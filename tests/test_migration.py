@@ -9,6 +9,7 @@ from app.logic import repository
 from app.model import database
 from app.model.migration import MARKER_KEY
 from app.model.models import Notice, Tablet, Timer, utcnow
+from tests.legacy_support import legacy_doc, register_tablet, store_legacy, tablets
 
 OLD_DDL = (
     """CREATE TABLE wall_dashboard_config (id INTEGER PRIMARY KEY, yaml_text TEXT NOT NULL, etag VARCHAR(64) NOT NULL,
@@ -87,7 +88,7 @@ def test_no_old_tables_only_sets_the_marker(db):
     assert marker["found"] == []
     assert (marker["config"], marker["tablets"], marker["timers"], marker["notices"]) == (0, 0, 0, 0)
     assert repository.list_documents() == []
-    assert repository.list_tablets() == [] and repository.list_notices() == []
+    assert tablets() == [] and repository.list_notices() == []
 
 
 def test_old_data_is_copied_once(db):
@@ -99,12 +100,11 @@ def test_old_data_is_copied_once(db):
     assert (marker["config"], marker["tablets"], marker["timers"], marker["notices"]) == (1, 2, 3, 3)
     assert marker["found"] == sorted(f"wall_dashboard_{n}" for n in OLD_TABLES)
 
-    doc = repository.load_config_doc()
-    assert doc["yaml"] == "version: 1\n# old config\n" and doc["updated_by"] == "alex"
-    legacy = repository.get_document("local", "wall.legacy.yaml")
+    legacy = legacy_doc()
+    assert legacy["content"] == "version: 1\n# old config\n" and legacy["updated_by"] == "alex"
     assert (legacy["kind"], legacy["dashboard_id"], legacy["revision"]) == ("legacy", "wall", 1)
 
-    assert [t["client_id"] for t in repository.list_tablets()] == ["tablet-a", "tablet-b"]
+    assert [t["client_id"] for t in tablets()] == ["tablet-a", "tablet-b"]
     # The old ids (7, 9) are not the new ones: timers must follow by client_id.
     by_label = {t["label"]: t["client_id"] for t in repository.list_timers()}
     assert by_label == {"Pasta": "tablet-b", "Tea": "tablet-a", "Loose": None}
@@ -113,7 +113,7 @@ def test_old_data_is_copied_once(db):
     # A second boot does nothing, even though the old tables are still full.
     database.ensure_tables()
     assert repository.get_meta(MARKER_KEY) == json.dumps(marker, sort_keys=True)
-    assert len(repository.list_tablets()) == 2 and len(repository.list_timers()) == 3
+    assert len(tablets()) == 2 and len(repository.list_timers()) == 3
     assert len(repository.list_notices()) == 3
 
 
@@ -127,17 +127,17 @@ def test_old_tables_stay_untouched(db):
 
 def test_existing_new_rows_are_not_overwritten(db):
     _seed_old(db)
-    repository.save_config_doc("version: 1\n# new config\n", "sam")
-    repository.upsert_tablet("tablet-a", name="Mine", room="hall", tile_order=[])
+    store_legacy("version: 1\n# new config\n", "sam")
+    register_tablet("tablet-a", name="Mine", room="hall")
     repository.put_notice(text="Mine", key="washer", level="warn")
     _clear_marker(db)
     database.ensure_tables()
 
     marker = _marker()
     assert (marker["config"], marker["tablets"], marker["notices"]) == (0, 1, 2)
-    assert repository.load_config_doc()["yaml"] == "version: 1\n# new config\n"
-    tablets = {t["client_id"]: t for t in repository.list_tablets()}
-    assert tablets["tablet-a"]["name"] == "Mine" and tablets["tablet-a"]["room"] == "hall"
+    assert legacy_doc()["content"] == "version: 1\n# new config\n"
+    by_id = {t["client_id"]: t for t in tablets()}
+    assert by_id["tablet-a"]["name"] == "Mine" and by_id["tablet-a"]["room"] == "hall"
     washer = next(n for n in repository.list_notices() if n["key"] == "washer")
     assert (washer["text"], washer["level"]) == ("Mine", "warn")
     # Timers of an already existing tablet still attach to it.
@@ -157,8 +157,8 @@ def test_a_failed_copy_leaves_no_half_state_and_does_not_block_the_start(db, mon
         patch.setattr(migration, "_copy_notices", boom)
         database.ensure_tables()  # logs the failure, the plugin still starts
     assert repository.get_meta(MARKER_KEY) is None
-    assert repository.list_tablets() == [] and repository.list_timers() == []
-    assert repository.load_config_doc() is None
+    assert tablets() == [] and repository.list_timers() == []
+    assert legacy_doc() is None
 
     database.ensure_tables()
     assert _marker()["tablets"] == 2

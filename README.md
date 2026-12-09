@@ -1,28 +1,31 @@
 # Lyndrix Extended Dashboards
 
-Dashboards aus YAML mit Berechtigungen je Dashboard, Daten aus Connector-Plugins und Karten aus Karten-Plugins.
-Das Wand-Tablet-Dashboard ist das erste Dashboard und der heutige Funktionsumfang: ein Wand-Tablet-Dashboard für Home Assistant als Lyndrix-Plugin: eine Startseite ohne Scrollen, Räume als
-Popup, ein Nachtmodus. Das Tablet spricht ausschließlich mit Lyndrix. Den Zugang zu Home Assistant hält der
-Core, und geschaltet wird nur, was in der Konfiguration steht.
+Dashboards aus YAML mit Berechtigungen je Dashboard, Daten aus Connector-Plugins und Karten aus Karten-Plugins:
+vom Raster aus Karten in der Shell bis zur Bühne für Wand-Tablets (eine Startseite ohne Scrollen, Räume als
+Popup, ein Nachtmodus). Der Browser spricht ausschließlich mit Lyndrix. Die Zugänge zu den angebundenen Systemen
+(z. B. Home Assistant) halten die Konnektor-Plugins, und geschaltet wird nur, was in einem Dashboard steht.
 
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.5.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.6.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.13.0, Platzierung `any` |
 
+Ausführlich in `docs/`: [Dashboard-Format](docs/dashboard-format.md), [API](docs/api.md),
+[Rechte je Dashboard](docs/rechte.md), [Quellen](docs/quellen.md),
+[Konnektoren schreiben](docs/connector-contract.md), [Karten-Pakete schreiben](docs/card-contract.md).
+
 ## Stand und Grenzen
 
-Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die neue Dashboard-Oberfläche, 0.5.0 die Seite für die Zugänge der Konnektoren (siehe unten). Das Plugin setzt das Wall Dashboard 0.4.0 unter neuer Plugin-ID fort (siehe [Umstieg vom Wall Dashboard](#umstieg-vom-wall-dashboard)) und bringt darunter den neuen Unterbau: Konnektoren als eigene Plugins, Rechte je Dashboard, Dashboards als YAML aus den Quellen `db`, `git` und `path`, eine Dokument-API. Was geprüft ist und was nicht:
+Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die Dashboard-Oberfläche,
+0.5.0 die Seite für die Zugänge der Konnektoren. **0.6.0 entfernt die Wandansicht des früheren Wall Dashboard**
+(Oberfläche, Routen, Einstellungen); ihr Funktionsumfang ist ein Dashboard im Bühnen-Layout. Was ein Betreiber
+dafür tun muss, steht unter [Umstieg auf 0.6.0](#umstieg-auf-060). Was geprüft ist und was nicht:
 
-- **Oberfläche (ab 0.4.0):** Die Seite zeigt die Dashboards aus den Dokumenten: eine Übersicht, die
-  Dashboard-Seite mit Raster-Ansicht für die Shell und Bühne für Wand-Tablets, und die Verwaltung (`?manage=1`:
-  Dokumente mit YAML-Editor, Quellen, Rechte, Zugänge). Die bisherige Wandansicht des Wall Dashboard bleibt erhalten, solange
-  sie eingerichtet ist: unter `?legacy=1`, als Eintrag der Übersicht und unter der bisherigen Tablet-Adresse (siehe
-  [Tablets](#tablets)). Die Abschnitte [Einrichtung](#einrichtung) bis [Jarvis](#jarvis) beschreiben diese
-  bisherige Wand; das Format der neuen Dashboards steht in `docs/dashboard-format.md`.
+- **Oberfläche:** eine Übersicht, die Dashboard-Seite mit Raster-Ansicht für die Shell und Bühne für Wand-Tablets,
+  und die Verwaltung (`?manage=1`: Dokumente mit YAML-Editor, Quellen, Rechte, Zugänge).
 - **Zugänge (ab 0.5.0):** Der Reiter „Zugänge" der Verwaltung (`?manage=1&tab=accounts`) listet je Konnektor die
   gemeinsamen Zugänge und legt sie an, ändert, prüft und löscht sie. Das Formular entsteht aus dem `account_schema`
   des Konnektors; gespeichert wird beim Konnektor-Plugin selbst (dessen Routen `/accounts`), Geheimnisse liegen dort
@@ -30,77 +33,42 @@ Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pake
   (`plugin:lyndrix.connector.<name>:accounts.manage`); alle anderen Verwalter sehen die Liste nur lesend. Siehe
   [Zugang für einen Konnektor anlegen](#zugang-für-einen-konnektor-anlegen).
 - **Geprüft:** die automatischen Tests dieses Repositorys (Schema, Rechte, Quellen, Stream, Konnektor-Vertrag,
-  jede API-Route mit Berechtigung) sowie API und Stream an einem echten Lyndrix-Core 1.13 – mit einer Instanz und
-  mit zwei Instanzen hinter einem Verteiler, mit dem eingebauten Demo-Konnektor und mit dem Home-Assistant-Konnektor
-  gegen eine nachgebaute Gegenstelle.
+  jede API-Route mit Berechtigung) sowie API, Stream und Oberfläche an einem echten Lyndrix-Core 1.13 – mit einer
+  Instanz und mit zwei Instanzen hinter einem Verteiler, mit dem eingebauten Demo-Konnektor und mit dem
+  Home-Assistant-Konnektor gegen eine nachgebaute Gegenstelle.
 - **Karten-Pakete (ab 0.3.0):** Plugins der Art `card` bringen eigene Kartentypen mit (`docs/card-contract.md`).
   Geprüft an einem echten Core mit einer und mit zwei Instanzen: Anmeldung, Ablehnungen, Wegfall und Rückkehr eines
-  Pakets, Neustart des Cores. Ab 0.4.0 lädt die Dashboard-Seite das Bundle eines Pakets, sobald das gezeigte
-  Dashboard eine seiner Karten enthält, und die Verwaltung listet die Pakete mit ihrem Zustand (Reiter „Quellen").
-  Die bisherige Wandansicht kennt keine Paket-Karten.
+  Pakets, Neustart des Cores. Die Dashboard-Seite lädt das Bundle eines Pakets, sobald das gezeigte Dashboard eine
+  seiner Karten enthält, und die Verwaltung listet die Pakete mit ihrem Zustand (Reiter „Quellen").
 - **Nicht geprüft:** die Anzeige auf den Tablets selbst (Fully-Anbindung, Ladezeit, Bildrate) und Jarvis mit
   echtem Mikrofon und Lautsprecher am Gerät. Die Jarvis-Karte ist bisher nur in Chrome gegen eine nachgebaute
   Gegenstelle durchgespielt (siehe „Jarvis“).
-- **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein abgelaufener Timer wird
-  angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt. Die Kachel-Reihenfolge
-  je Tablet lässt sich nur über die API setzen. Die Verwaltung hat noch keine Seite für die Ziele der
-  Online-Prüfung (sie gehen über die API des Konnektors) und keine für persönliche Zugänge.
-
-## Umstieg vom Wall Dashboard
-
-Dies ist ein **neues Plugin** (`lyndrix.plugin.extended_dashboards`), kein Update von
-`lyndrix.plugin.wall_dashboard`. Beim ersten Start übernimmt es einmalig die Daten des alten Plugins aus dessen
-Tabellen `wall_dashboard_config`, `_tablets`, `_timers` und `_notices`:
-
-- Konfiguration (nur, wenn noch kein Dokument `wall.legacy.yaml` existiert), Tablets (je `client_id`, vorhandene
-  bleiben), laufende Timer (dem Tablet über die `client_id` zugeordnet) und nicht abgelaufene Hinweise
-  (vorhandene `key` bleiben).
-- Fertige Timer und abgelaufene Hinweise werden nicht kopiert. Die alten Tabellen bleiben unverändert; das alte
-  Plugin kann weiterlaufen und danach deinstalliert werden.
-- Der Vorgang läuft in einer Transaktion unter der Bootstrap-Sperre des Cores und setzt die Markierung
-  `migrated_from_wall_dashboard` (Zeitpunkt und Anzahlen); danach läuft er nie wieder. Die Markierung steht in
-  `GET /status` unter `migration`.
-
-**Nicht übernommen werden die Einstellungen und Tokens** (`ha_url`, `ha_token`, `jarvis_*`, `vikunja_*`,
-`notify_token`): Sie liegen in Vault je Plugin-ID. Nach dem Umstieg müssen sie in den Einstellungen des neuen
-Plugins neu eingetragen werden. Ebenso ändern sich die Seite (`/apps/lyndrix-plugin-extended_dashboards/dashboards`),
-die API-Pfade (`/api/plugins/lyndrix.plugin.extended_dashboards/…`, auch für `POST /notify` in Automationen),
-die Berechtigungen (`plugin:lyndrix.plugin.extended_dashboards:…`) und die Rollenzuweisungen. Ein Tablet speichert
-seine Kennung im Browser neu: einmal mit `?client=<id>` aufrufen.
+- **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein
+  abgelaufener Timer wird angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt.
+  Die Verwaltung hat noch keine Seite für die Ziele der Online-Prüfung (sie gehen über die API des Konnektors) und
+  keine für persönliche Zugänge. Ein Timer wird keinem Tablet mehr zugeordnet (siehe [Tablets](#tablets)).
 
 ## Einrichtung
 
 1. **Plugin installieren und aktivieren.** Es aktiviert sich nicht selbst (`auto_enable_on_install=False`),
-   weil es ohne Zugangsdaten und Konfiguration nichts anzeigen kann.
-2. **Einstellungen** (Plugin-Einstellungen im Core, Kategorie „Home Assistant“):
-
-   | Schlüssel | Bedeutung |
-   |---|---|
-   | `ha_url` | Adresse von Home Assistant, wie der Core sie erreicht, z. B. `https://homeassistant.example:8123` |
-   | `ha_token` | Long-Lived Access Token eines **eigenen** Home-Assistant-Benutzers für dieses Plugin. Liegt in Vault, verlässt den Core nie. |
-   | `ha_verify_tls` | TLS-Zertifikat prüfen (Standard: an). Nur für ein selbstsigniertes Zertifikat im eigenen Netz abschalten. |
-   | `demo_mode` | Erfindet Zustände für alle konfigurierten Entities und baut keine Verbindung auf. Zum Ansehen; es wird nichts geschaltet. |
-   | `vikunja_url`, `vikunja_token` | Nur für die Jarvis-Pipeline im Admin-Bereich: Vikunja-Adresse und ein Token mit Leserecht (Vault). |
-   | `notify_token` | Schlüssel für den Hinweis-Webhook (siehe [Hinweise](#hinweise-per-webhook)). Leer = Webhook aus. Vault. |
-
-3. **Konfiguration hinterlegen.** Die Seite zeigt beim ersten Aufruf „Dashboard einrichten“: YAML einfügen,
-   „Prüfen“, „Speichern“. Vorlage: [`examples/dashboard.example.yaml`](examples/dashboard.example.yaml)
-   (alle Räume, Namen und Entity-IDs darin sind erfunden). Später erreicht man die Seite über das Zahnrad in
-   der Kopfzeile; es erscheint nur für Konten mit der Berechtigung `config:manage`.
-4. **Rollen zuweisen** (siehe [Berechtigungen](#berechtigungen)).
+   weil es ohne ein Dashboard und einen Zugang nichts anzeigen kann.
+2. **Konnektor einrichten:** ein Konnektor-Plugin installieren (für Home Assistant `lyndrix.connector.ha`) und ihm
+   einen Zugang geben, siehe [Zugang für einen Konnektor anlegen](#zugang-für-einen-konnektor-anlegen). Zum
+   Ansehen ohne angebundenes System genügt die Einstellung `demo_connector` (Entities heißen dann `demo/…`).
+3. **Dashboard anlegen:** Verwaltung öffnen (`…/dashboards?manage=1`, Recht `config:manage`), „Neues Dashboard“,
+   YAML einfügen, prüfen, speichern. Vorlage für eine Wand: [`examples/dashboard.wall.yaml`](examples/dashboard.wall.yaml)
+   (alle Räume, Namen und Entity-IDs darin sind erfunden). Dashboards können stattdessen aus einem Git-Repository
+   oder einem Ordner kommen ([Quellen](docs/quellen.md)).
+4. **Rollen zuweisen** (siehe [Berechtigungen](#berechtigungen)); Rechte je Dashboard stehen in `access.yaml`
+   (Reiter „Rechte“, Vorlage [`examples/access.example.yaml`](examples/access.example.yaml)).
 5. **Tablet aufrufen:** `…/apps/lyndrix-plugin-extended_dashboards/dashboards?kiosk=1&client=tablet-wohnzimmer`
-   zeigt die bisherige Wand. Ein neues Dashboard auf der Bühne öffnet
-   `…/dashboards?dashboard=<id>&kiosk=1&client=tablet-wohnzimmer` (siehe [Tablets](#tablets)).
-
-Ein abgelehnter Token wird nicht erneut versucht: Home Assistant sperrt nach mehreren Fehlversuchen die
-Adresse des Absenders. Das Plugin wartet dann, bis die Einstellungen geändert werden, und zeigt den Zustand
-auf dem Tablet und in `GET /status` an.
+   (siehe [Tablets](#tablets)).
 
 ### Zugang für einen Konnektor anlegen
 
-Die neuen Dashboards holen ihre Daten nicht über die Einstellungen oben, sondern über **Konnektor-Plugins** (z. B.
-`lyndrix.connector.ha`). Ein Konnektor braucht einen **Zugang**: Adresse und Token, mit denen er seinen Dienst
-abfragt. Solange keiner hinterlegt ist, zeigen die Karten „Kein Zugang eingerichtet".
+Die Dashboards holen ihre Daten über **Konnektor-Plugins** (z. B. `lyndrix.connector.ha`). Ein Konnektor braucht
+einen **Zugang**: Adresse und Token, mit denen er seinen Dienst abfragt. Solange keiner hinterlegt ist, zeigen die
+Karten „Kein Zugang eingerichtet".
 
 1. Konnektor-Plugin installieren und aktivieren.
 2. Dem eigenen Konto beim Konnektor das Recht `accounts.manage` geben (Administratoren haben es über die Rolle des
@@ -116,101 +84,64 @@ Auf einem Dashboard ohne Zugang sehen Verwalter einen Hinweis mit Link zu diesem
 
 ## Konfiguration
 
-Die Konfiguration ist ein YAML-Dokument in der Datenbank (ein Dokument für alle Tablets). Unbekannte Schlüssel
-werden abgelehnt, damit ein Tippfehler als Fehlermeldung erscheint und nicht als tote Kachel. Entity-IDs werden
-nur auf ihre Domain geprüft; ob es die Entity gibt, zeigt sich auf dem Tablet („nicht erreichbar“).
+**Dashboards** sind YAML-Dokumente, eines je Dashboard: `id`, `title`, `layout` (`grid` oder `stage`), Ansichten
+mit Karten, dazu die Features `night`, `safety`, `away` und `guests`. Unbekannte Schlüssel werden abgelehnt, damit
+ein Tippfehler als Fehlermeldung erscheint und nicht als tote Kachel. Format, alle Karten mit ihren Feldern und die
+Fehlermeldungen: [Dashboard-Format](docs/dashboard-format.md). Woher Dokumente kommen (Datenbank, Git, Ordner),
+Revisionen und Konflikte: [Quellen](docs/quellen.md). Wer ein Dashboard sieht und darauf schaltet:
+[Rechte je Dashboard](docs/rechte.md).
 
-| Abschnitt | Inhalt |
+**Einstellungen** des Plugins (Plugin-Einstellungen im Core). Zugangsdaten zu Home Assistant gehören nicht hierher,
+sondern zum Konnektor.
+
+| Schlüssel | Bedeutung |
 |---|---|
-| `header` | Wetter, Hausmodus (`system_mode`: ein `input_select` mit seinen Optionen), Schalter daneben (`modes`, z. B. „Kind schläft“), Personen, Alarmanlage (nur Anzeige) |
-| `house` | Gruppe aller Lichter, Gruppe aller Rollläden, bis zu vier Lichtgruppen |
-| `rooms` | je Raum: Gruppenlicht, Licht-Automatik (`auto_light`), Thermostat (`climate`), Anwesenheit, Temperatur, Feuchte, Einzellichter, Steckdosen, Szenen, Rollläden, Lautsprecher, Sensoren |
-| `tiles` | Reihenfolge der höchstens 12 Kacheln (Raum-ID, `all_lights`, `covers` oder `quick`) |
-| `strip` | Kalender mit Müll (angezeigt in der Seitenspalte), Strom, Geräte, Saugroboter |
-| `tasks` | `todo`-Listen |
-| `night` | Hausmodus-Optionen (`system_modes`), Helfer und/oder Zeitfenster, Helligkeit, Weckdauer, bis zu drei Werte |
-| `safety` | Rauchmelder mit ihren Problem-Sensoren (Batterie, Störung, Lebensdauer, online), Fenster- und Türkontakte |
-| `media` | Player für das Popup „Medien“ |
-| `admin` | Server und Anwendungen (Online-Prüfung per HTTP, Temperatur), Wertegruppen (NAS, Strom), Jarvis-Pipeline aus Vikunja |
-| `guests` | QR-Codes aus `image`-Entities (WLAN, PairDrop) und ein Satz für Gäste |
-| `away` | Schritte des Knopfs „Alle weg“ und ob vorher offene Fenster genannt werden |
-
-Zwei Schalter je Raum regeln, was ein Tablet darf:
-
-- `readonly: true` – der Raum wird angezeigt, aber nichts darin lässt sich schalten.
-- `confirm: true` – jedes Schalten fragt vorher nach („In Schlafzimmer schalten?“).
-
-Gehört eine Entity zu mehreren Räumen, gilt die strengste Regel.
+| `jarvis_url`, `jarvis_tokens` | Gegenstelle der Karte `jarvis` (siehe [Jarvis](#jarvis)); Tokens in Vault |
+| `vikunja_url`, `vikunja_token` | für die Karte `pipeline`: Vikunja-Adresse und ein Token mit Leserecht (Vault) |
+| `notify_token` | Schlüssel für den Hinweis-Webhook (siehe [Hinweise](#hinweise-per-webhook)). Leer = Webhook aus. Vault. |
+| `path_roots`, `path_interval_minutes` | erlaubte Ordner und Lese-Abstand für Quellen der Art `path` |
+| `demo_connector` | eingebauter Konnektor `demo` mit erfundenen Zuständen, zum Ansehen; er schaltet nichts Echtes |
+| `max_streams_per_user`, `max_streams_total`, `actions_per_minute` | Grenzen je Benutzer und Instanz (siehe [API](docs/api.md), „Einstellungen“) |
 
 ### Tablets
 
-Ein Tablet meldet sich mit `?client=<kennung>` (Kleinbuchstaben, Ziffern, `-`, `_`). Die Kennung wird im
-Browser gemerkt. Raum und eigene Kachel-Reihenfolge eines Tablets setzt man über die API:
+Welche Seite ein Tablet zeigt, entscheidet seine Adresse (hinter `…/dashboards`):
 
-```bash
-curl -X PUT "$LYNDRIX/api/plugins/lyndrix.plugin.extended_dashboards/tablets/tablet-wohnzimmer" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"name": "Wohnzimmer", "room": "livingroom", "tile_order": ["all_lights", "livingroom", "kitchen"]}'
-```
-
-**Adressen ab 0.4.0.** Raum und Kachel-Reihenfolge je Tablet gelten für die bisherige Wand. Welche Seite ein
-Tablet zeigt, entscheidet seine Adresse:
-
-| Adresse (hinter `…/dashboards`) | zeigt |
+| Adresse | zeigt |
 |---|---|
-| `?kiosk=1&client=<kennung>` | die bisherige Wand, solange sie eingerichtet ist. Ein Upgrade ändert also nicht, was ein Tablet an der Wand zeigt. Ohne eingerichtete Wand: die Übersicht bzw. das einzige sichtbare Dashboard. |
-| `?dashboard=<id>&kiosk=1&client=<kennung>` | das Dashboard `<id>` auf der Bühne, mit `&view=<id>` eine bestimmte Ansicht |
-| `?legacy=1&kiosk=1&client=<kennung>` | immer die bisherige Wand |
+| `?kiosk=1&client=<kennung>` | das einzige Dashboard, das das Konto des Tablets sieht, im Kiosk-Modus. Sieht es mehrere, erscheint die Übersicht; eine Auswahl dort bleibt im Kiosk-Modus und behält `client`. |
+| `?dashboard=<id>&kiosk=1&client=<kennung>` | das Dashboard `<id>` im Kiosk-Modus, mit `&view=<id>` eine bestimmte Ansicht |
 
-Auf der Bühne dient `client` nur noch den Timern und Jarvis. Einen eigenen Raum oder eine eigene Reihenfolge
-bekommt ein Tablet dort über eine eigene Ansicht (`&view=`) oder ein eigenes Dashboard.
+`client` (Kleinbuchstaben, Ziffern, `-`, `_`) ist die Kennung des Tablets; sie wird im Browser gemerkt. An ihr
+hängt, welche Jarvis-Gegenstelle das Tablet bekommt (`jarvis_url`, `jarvis_tokens`). Einen eigenen Raum oder eine
+eigene Kartenreihenfolge bekommt ein Tablet über eine eigene Ansicht (`&view=`) oder ein eigenes Dashboard; die
+Tablet-Verwaltung der alten Wandansicht (`/tablets`) gibt es nicht mehr. Ein Timer trägt den Namen eines Tablets
+nur noch, wenn es in dieser alten Liste steht; sonst startet er ohne Zuordnung und läuft auf allen Tablets gleich.
 
 ## Bedienung
 
-- **Kopfzeile:** Der Hausmodus zeigt die aktive Option mit Namen, die anderen als Symbol; ein Tipp wählt sie im
-  `input_select`. Ein Modus, den das Tablet nicht anbietet (etwa „Wartung“), erscheint trotzdem. Daneben stehen
-  Schalter wie „Kind schläft“ (Name sichtbar, solange er an ist). Die Personen-Kreise (grün = zu Hause) und das
-  Schild öffnen „Zuhause“: wer wo ist und seit wann, Alarmanlage, Rauchmelder, Fenster und Türen. Das Schild wird
-  gelb, wenn ein Rauchmelder ein Problem meldet, und rot bei Rauch oder Alarm. Das Server-Symbol öffnet den
-  Admin-Bereich. Offene Fenster/Türen und der neueste Hinweis erscheinen als Chips.
-- **Kachel:** Das runde Symbol schaltet das Licht des Raums, die übrige Fläche öffnet den Raum. „Dauerlicht“ im
-  Fuß heißt: Die Licht-Automatik des Raums ist aus. Auf „Alle Lichter“ zeigt eine kleine Flamme die Rauchmelder:
-  grün, gelb (Problem) oder rot (Rauch).
-- **Raum-Popup:** Lichtpanel, Einzellichter, Steckdosen, Thermostat, Lautsprecher, Sensorwerte, Rollläden je
-  Fenster. Oben „Automatik“ / „Dauerlicht“: Dauerlicht schaltet erst den `auto_light`-Helfer aus und dann das
-  Licht an, so geht es nicht mehr von selbst aus. Automatik schaltet den Helfer wieder an.
-- **Rollläden:** Die Kachel fährt alle Rollläden; ein Tipp auf die Fläche öffnet alle einzeln.
-- **Schnellzugriff** (Kachel `quick`): Szenen (nach Raum, die Szene des aktuellen Hausmodus ist markiert),
-  Medien (Wiedergabe, Lautstärke, Ein/Aus je Player), Gäste (QR-Codes) und „Alle weg“ (fragt nach, nennt offene
-  Fenster und Türen, dann laufen die Schritte aus `away` im Core).
-- **Rauchalarm:** Meldet ein Rauchmelder Rauch, wird der ganze Bildschirm rot, auch über der Nachtansicht, mit
-  dem Raum. „Gesehen“ blendet ihn aus, bis ein Melder erneut auslöst.
-- **Admin:** Server und Anwendungen mit online/nicht erreichbar (alle 20 s geprüft) und CPU-Temperatur, die
-  Wertegruppen und die Jarvis-Pipeline: offene Aufgaben aus den Jarvis-Buckets mit Status „offen“, „in Arbeit“,
-  „wartet auf Rückmeldung“ (Label `jarvis:wartet`) oder „zur Abnahme“. Die Spalte fehlt, wenn nichts ansteht.
-- **Lichtpanel:** steuert die Lichtgruppe des Raums. Helligkeit (ziehen, beim Loslassen wird geschaltet) und
-  drei Weißtöne; kann die Lampe Farben, gibt es den Reiter „Farbe“ mit Farbrad und sechs Vorgaben. Das Regler-Symbol
-  an einer Einzellampe holt diese Lampe ins Panel, „Alle“ führt zurück. Eine farbige Lampe färbt Regler, Rand
-  und Kachel in ihrer Farbe.
-- **Kalender:** in der Seitenspalte unter den Timern, nach Tagen gruppiert (Heute, Morgen, Wochentag),
-  ganztägige Termine zuerst. Ein Termin, der in zwei Kalendern steht, erscheint einmal.
-- **Hintergrund:** drei weiche Lichtfelder, die langsam wandern. Ihre Farben folgen dem Hausmodus (beim
-  `input_select` über das Symbol der Option, sonst Modi mit den IDs `day`, `evening`, `night`, `sleeping`),
-  ohne Hausmodus der Uhrzeit. Bei „Bewegung reduzieren“ stehen sie still.
-- **Anzeige folgt Home Assistant:** Eine Kachel wechselt erst, wenn Home Assistant den neuen Zustand meldet.
-  Bis dahin ist sie abgedunkelt. Schlägt das Schalten fehl, sagt eine Meldung, dass nichts geschaltet wurde.
-- **Verbindung weg:** Eine Zeile in der Kopfzeile nennt, welche Verbindung fehlt (Lyndrix oder Home Assistant);
-  die Werte werden abgedunkelt und bleiben stehen.
-- **Timer:** vier Vorgaben (5, 10, 15, 30 Minuten) und „+“ für eine eigene Dauer (1 Minute bis 24 Stunden). Timer liegen in der Datenbank und laufen auf allen
-  Tablets synchron; die Restzeit rechnet das Tablet mit der Serverzeit, eine falsch gehende Tablet-Uhr stört nicht.
-- **Nachtmodus:** schwarz mit Bernstein, große Uhr, bis zu drei Werte. Aktiv, solange der Hausmodus eine der
-  Optionen in `night.system_modes` ist, der Helfer `night.mode_entity` an ist oder die Uhrzeit im Fenster
-  `night.start`–`night.end` liegt. Tippen weckt das
-  Dashboard für `night.wake_seconds`. Die Uhr wandert jede Minute um wenige Pixel (Einbrennschutz).
+- **Übersicht:** die Dashboards, die das Konto öffnen darf. Wer genau eines sieht, landet direkt darauf.
+- **Dashboard:** Ansichten als Reiter mit eigener Adresse (`&view=`). Layout `grid` ist ein Raster aus Karten in
+  der Shell, `stage` eine Bühne fester Größe, die als Ganzes skaliert wird; beide gehen ins Vollbild.
+- **Karten:** Was eine Karte zeigt und schaltet, steht je Karte im [Dashboard-Format](docs/dashboard-format.md)
+  (Räume mit Lichtpanel, Rollläden, Medien, Schnellzugriff, Kalender, Aufgaben, Timer, Hinweise, Online-Prüfung,
+  Pipeline, …). Eine Karte, auf der das Konto nicht schalten darf, kommt nur lesend an.
+- **Anzeige folgt dem angebundenen System:** Eine Kachel wechselt erst, wenn der Konnektor den neuen Zustand
+  meldet; bis dahin ist sie abgedunkelt. Schlägt das Schalten fehl, sagt eine Meldung, dass nichts geschaltet wurde.
+- **Verbindung weg:** Die letzten Werte bleiben bis zu fünf Minuten abgedunkelt stehen; Dokument und Stream werden
+  mit wachsenden Abständen erneut versucht.
+- **Features:** `night` (Nachtansicht: große Uhr, bis zu drei Werte, Tippen weckt), `safety` (Rauchmelder, Fenster
+  und Türen; bei Rauch ein Alarm über allem), `away` („Alle weg“: nennt offene Fenster und Türen, dann laufen die
+  Schritte im Core), `guests` (QR-Codes aus `image`-Entities).
+- **Timer:** liegen in der Datenbank und laufen auf allen Tablets synchron; die Restzeit rechnet das Tablet mit
+  der Serverzeit, eine falsch gehende Tablet-Uhr stört nicht.
+- **Verwaltung** (`?manage=1`, Recht `config:manage`): Dokumente (YAML-Editor mit Prüfung beim Tippen, Revisionen),
+  Quellen und Karten-Pakete, Rechte (`access.yaml`), Zugänge der Konnektoren.
 
 ## Hinweise per Webhook
 
-Automationen und andere Dienste können auf allen Tablets einen Hinweis-Chip öffnen („Waschmaschine fertig“).
+Automationen und andere Dienste können auf jedem Dashboard mit einer Karte `notices` einen Hinweis-Chip öffnen
+(„Waschmaschine fertig“).
 Dafür `notify_token` in den Einstellungen setzen und dann:
 
 ```bash
@@ -223,9 +154,9 @@ curl -X POST "$LYNDRIX/api/plugins/lyndrix.plugin.extended_dashboards/notify" \
 |---|---|
 | `text` | 1–160 Zeichen |
 | `key` | optional; derselbe Schlüssel ersetzt den alten Chip, statt einen zweiten anzulegen |
-| `icon` | optional, ein Symbolname wie in der Konfiguration |
+| `icon` | optional, ein Symbolname wie in den Dashboards |
 | `level` | `info` (Standard), `ok`, `warn` oder `alert` |
-| `room` | optional, eine Raum-ID |
+| `room` | optional, die `id` einer Karte `room` (unbekannt → `422`) |
 | `minutes` | optional; danach verschwindet der Chip von selbst (höchstens 7 Tage) |
 
 `DELETE /notify/{key}` mit demselben Token nimmt den Chip wieder weg (z. B. wenn die Tür der Waschmaschine
@@ -251,7 +182,8 @@ passieren dort. Die Karte zeigt den Zustand (bereit, hört zu, denkt nach, spric
 Wortwechsel als Text und hat einen Knopf zum Stummschalten. Ist nichts eingerichtet oder die Verbindung weg,
 steht dort „Jarvis offline“ mit dem Grund.
 
-**Einrichtung** in den Plugin-Einstellungen, Bereich „Jarvis“ – nie im Repository und nicht in der YAML:
+**Einrichtung:** die Karte `jarvis` in das Dashboard aufnehmen und die Gegenstelle in den Plugin-Einstellungen,
+Bereich „Jarvis“, eintragen – nie im Repository und nicht in der YAML:
 
 | Einstellung | Inhalt |
 |---|---|
@@ -261,8 +193,7 @@ steht dort „Jarvis offline“ mit dem Grund.
 Die Tablet-Kennung ist `?client=` aus der Kiosk-URL. Ein Tablet holt Adresse und Token über
 `POST /jarvis/session` (Berechtigung `api:write`; ein reines Anzeige-Konto bekommt keinen Token, die Antwort wird
 nicht zwischengespeichert). Der Token steht danach **nur** in der ersten Nachricht auf dem Socket, nie in einer
-URL, damit er nicht in Proxy-Logs landet. Ändern sich nur die Jarvis-Einstellungen, bleibt die Verbindung zu
-Home Assistant bestehen.
+URL, damit er nicht in Proxy-Logs landet.
 
 **Protokoll v0** (abgestimmt mit der Jarvis-Seite):
 
@@ -281,8 +212,8 @@ Home Assistant bestehen.
 **Im Browser:** `getUserMedia` mit `echoCancellation`, `noiseSuppression` und `autoGainControl`. Ein
 AudioWorklet mittelt das Mikrofon auf dem Audio-Thread auf 16 kHz herunter und gibt 20-ms-Frames ab; der
 Haupt-Thread reicht sie nur weiter. Wiedergabe und Aufnahme teilen sich einen `AudioContext`. Jarvis läuft so
-lange wie das Dashboard, auch hinter Nachtansicht und Raum-Popup; die Nachtansicht zeigt den Zustand in der
-Fußzeile. Stummschalten gilt je Tablet und übersteht ein Neuladen.
+lange, wie eine Ansicht mit der Karte offen ist, auch hinter Nachtansicht und Raum-Popup; die Nachtansicht zeigt
+den Zustand in der Fußzeile. Stummschalten gilt je Tablet und übersteht ein Neuladen.
 
 **Fully Kiosk:** Mikrofon-Freigabe (Web Content Settings → „Enable Microphone Access“) und „Autoplay Videos“
 einschalten. Ohne Autoplay startet der Browser Audio erst nach einer Berührung; bis dahin hört Jarvis auch
@@ -292,20 +223,23 @@ nichts, und die Karte bittet um einen Tipp.
 
 | Berechtigung | erlaubt |
 |---|---|
-| `plugin:lyndrix.plugin.extended_dashboards:api:read` | Dashboard sehen, Zustände und Stream lesen |
+| `plugin:lyndrix.plugin.extended_dashboards:api:read` | Dashboards sehen, Zustände und Stream lesen |
 | `plugin:lyndrix.plugin.extended_dashboards:api:write` | schalten, Timer starten und beenden |
-| `plugin:lyndrix.plugin.extended_dashboards:config:manage` | Konfiguration und Tablets verwalten |
+| `plugin:lyndrix.plugin.extended_dashboards:config:manage` | Quellen, Dokumente und Rechte verwalten |
 
-Rollen des Plugins: `admin` (alles), `tablet` (lesen und schalten), `viewer` (nur lesen). Jede Route prüft ihre
-Berechtigung selbst; ein Test schlägt fehl, sobald eine Route ohne Prüfung dazukommt. Einzige Ausnahme ist der
-Stream: `EventSource` kann keinen `Authorization`-Header senden, deshalb holt die Oberfläche mit
-`POST /stream/ticket` ein signiertes Ticket (60 Sekunden gültig) und öffnet damit `GET /stream`.
+Rollen des Plugins: `admin` (alles), `tablet` (lesen und schalten), `viewer` (nur lesen). Darüber hinaus schränken
+die Rechte je Dashboard ein ([Rechte je Dashboard](docs/rechte.md)). Jede Route prüft ihre Berechtigung selbst;
+ein Test schlägt fehl, sobald eine Route ohne Prüfung dazukommt. Ausnahmen sind der Stream (`EventSource` kann
+keinen `Authorization`-Header senden, deshalb holt die Oberfläche mit `POST /dashboards/{id}/stream/ticket` ein
+signiertes Ticket, 60 Sekunden gültig, und öffnet damit `GET /dashboards/{id}/stream`) und der Hinweis-Webhook
+(`notify_token`).
 
 ## Kiosk-Betrieb
 
-`?kiosk=1` legt das Dashboard über die gesamte Seite (über Navigation und Kopfzeile der Shell) und blendet
-Zahnrad und Vollbild-Knopf aus. Das ist eine Lösung **im Plugin** und ändert nichts an lyndrix-ui: Die Shell
-wird weiterhin geladen und nur überdeckt.
+`?kiosk=1` legt das Dashboard über die gesamte Seite (über Navigation und Kopfzeile der Shell) und nimmt den
+Weg hinaus weg: kein „Zurück“, kein Verlassen des Vollbilds; zwischen den Ansichten lässt sich weiter wechseln.
+Ein Tablet, das vor dem Server startet oder die Verbindung verliert, versucht es von selbst erneut. Das ist eine
+Lösung **im Plugin** und ändert nichts an lyndrix-ui: Die Shell wird weiterhin geladen und nur überdeckt.
 
 Zwei Dinge gehören eigentlich in Core und Shell und sind hier **nur beschrieben, nicht umgesetzt** – beide
 brauchen eine eigene Freigabe:
@@ -320,73 +254,137 @@ brauchen eine eigene Freigabe:
 ### Fully Kiosk Browser
 
 Die Nachtansicht nutzt, wenn vorhanden, die JavaScript-Schnittstelle von Fully (`fully.setScreenBrightness`,
-`fully.bind('onMotion', …)`): Helligkeit auf `night.brightness`, Bewegung weckt das Dashboard. Dafür in Fully
+`fully.bind('onMotion', …)`): Helligkeit auf `brightness` des Features `night`, Bewegung weckt das Dashboard. Dafür in Fully
 „Enable JavaScript Interface“ und die Bewegungserkennung einschalten. Ohne Fully passiert nichts davon, das
 Dashboard läuft trotzdem. **Auf einem Gerät ist das noch nicht ausprobiert.**
+
+## Umstieg
+
+### Umstieg auf 0.6.0
+
+0.6.0 entfernt die Wandansicht, die das Plugin vom Wall Dashboard geerbt hatte. Ihr Funktionsumfang ist seit 0.4.0
+ein Dashboard im Bühnen-Layout (`layout: {type: stage}`), das aus der alten Konfiguration erzeugt wird.
+
+**Was entfällt**
+
+- die alte Oberfläche samt Einrichtungsseite und die Adresse `?legacy=1` (der Parameter wird ignoriert),
+- die Einstellungen `ha_url`, `ha_token`, `ha_verify_tls` und `demo_mode`,
+- die Routen der alten Wand (unten mit ihrem Ersatz),
+- die Tablet-Verwaltung (`GET/PUT/DELETE /tablets`): Raum und Kachel-Reihenfolge je Tablet gibt es nicht mehr,
+- in `GET /status` die Felder `configured`, `config_etag`, `config_errors`, `ha`, `streams`, `entities_*` und die
+  Home-Assistant-Angaben unter `settings`.
+
+| Alte Route | Ersatz |
+|---|---|
+| `GET /config` | `GET /dashboards/{id}` |
+| `GET /config/raw`, `POST /config/validate`, `PUT /config` | `GET`/`PUT /documents/{quelle}/{pfad}`, `POST /documents/validate` (oder die Verwaltung) |
+| `GET /state`, `POST /stream/ticket`, `GET /stream` | `POST /dashboards/{id}/stream/ticket`, `GET /dashboards/{id}/stream` |
+| `POST /action` | `POST /dashboards/{id}/action` |
+| `GET /tasks`, `GET /calendar`, `GET /image/{entity}` | `POST /dashboards/{id}/query` |
+| `POST /away` | `POST /dashboards/{id}/away` |
+| `GET /admin/status`, `GET /admin/pipeline` | `GET /dashboards/{id}/cards/{card_id}/data` |
+| `GET /tablets`, `PUT /tablets/{id}`, `DELETE /tablets/{id}` | kein Ersatz |
+
+Unverändert bleiben `GET /status` (übrige Felder), `POST /jarvis/session`, `/timers`, `/notices` und der Webhook
+`/notify`.
+
+**Was ein Betreiber tun muss**
+
+1. **Zugang zu Home Assistant:** Er steht nicht mehr in den Plugin-Einstellungen. Das Konnektor-Plugin
+   `lyndrix.connector.ha` installieren und im Reiter „Zugänge“ einen Zugang anlegen
+   ([Anleitung](#zugang-für-einen-konnektor-anlegen)). Wer die Dashboards seit 0.4.0 nutzt, hat das bereits.
+2. **Dashboard:** Wer seit 0.4.0 das Dashboard `wall` hat, muss nichts tun. Eine Installation, die nur das alte
+   Dokument `wall.legacy.yaml` hat, bekommt daraus beim ersten Start mit 0.6.0 einmalig das Dokument `wall.yaml`
+   (Dashboard `wall`). Danach ist `wall.yaml` ein Dokument wie jedes andere und wird in der Verwaltung bearbeitet;
+   Änderungen am alten Dokument sind nicht mehr möglich.
+3. **Tablets:** Die Adresse `…/dashboards?kiosk=1&client=<kennung>` bleibt gültig. Sie zeigt jetzt das Dashboard,
+   das das Konto des Tablets sieht, im Kiosk-Modus (siehe [Tablets](#tablets)). Sieht das Konto mehrere
+   Dashboards, `&dashboard=<id>` ergänzen.
+4. **Aufrufer der alten Routen** (Skripte, Automationen) auf den Ersatz oben umstellen. Der Webhook `/notify` ist
+   nicht betroffen.
+5. **Demo:** statt `demo_mode` die Einstellung `demo_connector` und Entities der Form `demo/…`.
+
+**Was liegen bleibt.** Das Plugin löscht beim Upgrade nichts:
+
+- Das Dokument `wall.legacy.yaml` bleibt gespeichert. Die Verwaltung zeigt es unter „Dokumente“ als „wird nicht
+  mehr unterstützt“; dort lässt es sich ansehen und löschen. Es wird nicht mehr gelesen.
+- Die Tabelle `extended_dashboards_tablets` bleibt mit ihren Zeilen bestehen. Geschrieben wird sie nicht mehr; nur
+  ein Timer liest noch den Namen eines dort eingetragenen Tablets.
+- Die Werte der entfernten Einstellungen (`ha_url`, `ha_token`, `ha_verify_tls`, `demo_mode`) bleiben in Vault
+  bzw. den Einstellungen des Plugins liegen und werden ignoriert. Wer das Token nicht mehr braucht, widerruft es
+  in Home Assistant.
+- Die Markierungen der einmaligen Schritte in `extended_dashboards_meta`.
+
+### Umstieg vom Wall Dashboard
+
+Dies ist ein **neues Plugin** (`lyndrix.plugin.extended_dashboards`), kein Update von
+`lyndrix.plugin.wall_dashboard`. Beim ersten Start übernimmt es einmalig die Daten des alten Plugins aus dessen
+Tabellen `wall_dashboard_config`, `_tablets`, `_timers` und `_notices`:
+
+- Konfiguration (nur, wenn noch kein Dokument `wall.legacy.yaml` existiert; daraus entsteht im selben Start das
+  Dashboard `wall`), Tablets (je `client_id`, vorhandene bleiben), laufende Timer (dem Tablet über die `client_id`
+  zugeordnet) und nicht abgelaufene Hinweise (vorhandene `key` bleiben).
+- Fertige Timer und abgelaufene Hinweise werden nicht kopiert. Die alten Tabellen bleiben unverändert; das alte
+  Plugin kann weiterlaufen und danach deinstalliert werden.
+- Der Vorgang läuft in einer Transaktion unter der Bootstrap-Sperre des Cores und setzt die Markierung
+  `migrated_from_wall_dashboard` (Zeitpunkt und Anzahlen); danach läuft er nie wieder. Die Markierung steht in
+  `GET /status` unter `migration`.
+
+**Nicht übernommen werden die Einstellungen und Tokens** (`jarvis_*`, `vikunja_*`, `notify_token`): Sie liegen in
+Vault je Plugin-ID und müssen in den Einstellungen des neuen Plugins neu eingetragen werden; der Zugang zu Home
+Assistant gehört zum Konnektor (siehe oben). Ebenso ändern sich die Seite
+(`/apps/lyndrix-plugin-extended_dashboards/dashboards`), die API-Pfade
+(`/api/plugins/lyndrix.plugin.extended_dashboards/…`, auch für `POST /notify` in Automationen), die Berechtigungen
+(`plugin:lyndrix.plugin.extended_dashboards:…`) und die Rollenzuweisungen. Ein Tablet speichert seine Kennung im
+Browser neu: einmal mit `?client=<id>` aufrufen.
 
 ## Wie es gebaut ist
 
 ```
 entrypoint.py            Manifest, setup(), teardown(), health()
-app/model/               catalog.py (Positivlisten), config.py (YAML → Pydantic), models.py, database.py
-app/logic/               ha_client.py, state.py, stream.py, tickets.py, actions.py, repository.py, demo.py, service.py
-app/api/router.py        alle Routen, je Route eine Berechtigung
+app/model/               Dokumente und Dashboards (Schema, Prüfung), Kartenschemas, Tabellen, einmalige Übernahmen
+app/logic/               sources.py (Quellen, Dokumente), catalog.py, host/ (Rechte, Streams, Schalten),
+                         connectors/ (Host-Seite des Konnektor-Vertrags, Demo-Konnektor), cardpacks.py,
+                         service.py (Timer, Hinweise, Jarvis-Einstellungen), card_data.py (checks, pipeline)
+app/api/                 router.py (Status, Jarvis, Timer, Hinweise), dashboards.py, sources.py – je Route eine Berechtigung
 app/ui/react/            Oberfläche; Build nach app/ui/static/ui_bundle.js und ui_manage.js (Verwaltung, wird bei Bedarf geladen)
 locales/                 extended_dashboards.en.json (Quelle), extended_dashboards.de.json
-examples/                dashboard.example.yaml (erfunden)
-dev/                     lokale Vorschau ohne Core und ohne Home Assistant
-tests/                   pytest
+examples/                dashboard.wall.yaml, access.example.yaml (erfunden)
+dev/                     lokale Vorschau ohne Core und ohne angebundenes System
+tests/                   pytest; tests-ui/ Tests der Oberfläche
 ```
 
-- **Verbindung zu Home Assistant:** eine WebSocket-Verbindung je Core-Instanz, nur solange mindestens ein
-  Tablet verbunden ist (und 60 Sekunden danach). Abonniert wird mit `subscribe_entities` und der Liste genau
-  der Entities aus der Konfiguration, nie die ganze Instanz. Ein offenes Raum-Popup abonniert die Entities
-  dieses Raums dazu und gibt sie beim Schließen wieder ab. Wiederverbindung mit wachsender Wartezeit.
-- **Positivlisten:** `app/model/catalog.py` legt fest, welche Dienste je Domain überhaupt existieren (Licht,
-  Schalter, Rollladen, Szene, Lautsprecher, Saugroboter), welche Parameter sie annehmen und welche Attribute
-  den Core verlassen. Die Konfiguration kann das je Entity einschränken, nie erweitern. Alarmanlage, Schlösser
-  und Klima werden angezeigt und nie geschaltet. Bild-URLs und Tokens aus Attributen werden nie weitergegeben.
-- **Stream:** Server-Sent Events mit den Ereignissen `snapshot`, `delta`, `status`, `timers`, `notices`, `config`,
-  `ping`. Ein Popup (Rollläden, Medien, Admin) öffnet einen eigenen Stream `?room=panel:<name>`, der seine
-  Entities nur so lange abonniert, wie es offen ist.
-  Änderungen werden 150 ms gesammelt und enthalten nur geänderte Felder.
-- **Cluster:** Konfiguration, Tablets, Timer und Hinweise liegen in der gemeinsamen Datenbank (Tabellen
-  `extended_dashboards_sources`, `_documents`, `_meta`, `_tablets`, `_timers`, `_notices`); Änderungen gehen als
-  Bus-Ereignis an die anderen Instanzen.
-- **Dokumente:** Die Konfiguration (noch im Format des Wall Dashboards) ist ein Dokument der eingebauten Quelle
-  `local` (`wall.legacy.yaml`, Art `legacy`). `content` ist immer die letzte gültige Fassung, `revision` steigt
-  nur bei geändertem Inhalt, der ETag ist der SHA-256 des Inhalts. Weitere Quellen (Git, Pfad) und das Format
-  mit mehreren Dashboards folgen in späteren Versionen.
 - **Konnektoren:** `app/logic/connectors/` ist die Host-Seite des Bus-Vertrags mit Konnektor-Plugins (Zugänge,
   Zustandsspeicher je Zugang, Verbinden bei Bedarf, geprüfte Aktionen), dazu ein Demo-Konnektor (Einstellung
-  `demo_connector`) und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Siehe
-  [Konnektoren schreiben](docs/connector-contract.md).
+  `demo_connector`) und unter `app/testing/` eine Prüf-Suite für Konnektor-Autoren. Das Plugin selbst hält keine
+  Verbindung zu Home Assistant. Siehe [Konnektoren schreiben](docs/connector-contract.md).
 - **Dashboard-Host:** `app/logic/host/` und `app/api/dashboards.py` verbinden Katalog, Rechte und Konnektoren zu
-  den Routen `/dashboards…` mit eigenem Live-Stream je Ansicht. Siehe [API der Dashboards](docs/api.md),
-  [Rechte je Dashboard](docs/rechte.md), [Quellen](docs/quellen.md) und [Dashboard-Format](docs/dashboard-format.md).
+  den Routen `/dashboards…` mit eigenem Live-Stream je Ansicht (Server-Sent Events; Änderungen werden 150 ms
+  gesammelt). Abonniert werden genau die Entities der offenen Ansicht und der Features, nie eine ganze Instanz.
+- **Positivlisten:** Geschaltet wird nur eine Entity, die in einem Dashboard steht, mit einer Aktion, die das
+  Schema ihrer Karte erlaubt; `actions`, `readonly` und `confirm` schränken weiter ein. Tokens und Bild-Adressen
+  mit Token in Attributen werden nie weitergegeben.
+- **Dokumente:** `content` ist immer die letzte gültige Fassung, `revision` steigt nur bei geändertem Inhalt, der
+  ETag ist der SHA-256 des Inhalts.
+- **Cluster:** Quellen, Dokumente, Timer und Hinweise liegen in der gemeinsamen Datenbank (Tabellen
+  `extended_dashboards_sources`, `_documents`, `_document_revisions`, `_meta`, `_timers`, `_notices`; dazu die nicht
+  mehr geschriebene `_tablets`); Änderungen gehen als Bus-Ereignis an die anderen Instanzen. Den Abgleich der
+  Quellen macht genau eine Instanz (Lease).
 
 ### API
 
+Was alle Dashboards teilen:
+
 | Methode und Pfad | Berechtigung | Zweck |
 |---|---|---|
-| `GET /status` | read | Zustand des Plugins und der Verbindung |
-| `GET /config` | read | Konfiguration, wie ein Tablet sie braucht (`?client=`, ETag) |
-| `GET /config/raw`, `POST /config/validate`, `PUT /config` | manage | YAML lesen, prüfen, speichern |
-| `GET /state` | read | ein Schnappschuss ohne Stream (`?room=`) |
-| `POST /stream/ticket`, `GET /stream` | read / Ticket | Live-Stream |
-| `POST /action` | write | einen erlaubten Dienst auf einer konfigurierten Entity ausführen |
-| `GET /tasks`, `GET /calendar` | read | Aufgabenlisten, Termine |
+| `GET /status` | read | Zustand des Plugins, des Katalogs und des Dashboard-Hosts |
 | `GET /timers`, `POST /timers`, `DELETE /timers/{id}` | read / write | Timer |
-| `GET /tablets`, `PUT /tablets/{id}`, `DELETE /tablets/{id}` | read / manage | Tablets |
-| `POST /jarvis/session` | write | Jarvis-Adresse und Token dieses Tablets (`?client=`, `no-store`) |
-| `POST /away` | write | die Schritte aus `away` ausführen |
-| `GET /image/{entity}` | read | Bild einer `image`-Entity aus `guests` (der Core holt es, das Tablet spricht nie mit HA) |
-| `GET /admin/status`, `GET /admin/pipeline` | read | Online-Prüfungen (Adressen bleiben im Core), Jarvis-Aufgaben aus Vikunja |
 | `GET /notices`, `DELETE /notices/{id}` | read / write | Hinweise lesen, ausblenden |
 | `POST /notify`, `DELETE /notify/{key}` | `notify_token` | Hinweis-Webhook für Automationen und Dienste |
+| `POST /jarvis/session` | write | Jarvis-Adresse und Token dieses Tablets (`?client=`, `no-store`) |
 
-Die Routen des neuen Formats (`/dashboards…`, `/connectors`, `/cards`, `/access`) beschreibt
-[API der Dashboards](docs/api.md).
+Alle weiteren Routen (`/dashboards…`, `/connectors`, `/cards`, `/access`, `/documents…`, `/sources…`) beschreiben
+[API der Dashboards](docs/api.md) und [Quellen](docs/quellen.md).
 
 ### Performance
 
@@ -402,14 +400,15 @@ Die Zielgeräte sind zwei ältere 10-Zoll-Tablets. Daraus folgen Regeln, die bei
   keine Icon-Schrift geladen. Das Farbrad ist `@uiw/react-color-wheel` (Version fest gepinnt); es nutzt das React
   der Shell über einen kleinen Ersatz für `react/jsx-runtime` (`lib/jsx-runtime.ts`), es kommt keine zweite
   React-Kopie ins Bundle.
-- Feste Bühne von 1280 × 800, die als Ganzes skaliert wird; lange Texte werden mit „…“ gekürzt, nichts bricht um.
+- Die Bühne hat eine feste Größe (`layout.width` × `layout.height`, z. B. 1280 × 800) und wird als Ganzes skaliert;
+  lange Texte werden mit „…“ gekürzt, nichts bricht um.
 - **Die Verwaltung ist eine zweite Datei.** `ui_manage.js` (Dokumente, Editor, Quellen, Rechte, Zugänge) wird erst geladen,
   wenn `?manage=1` geöffnet wird; die Wandtablets laden und parsen sie nie. Der Loader im Hauptbündel
   (`dash/entry/loader.tsx`) leitet die Adresse aus der eigenen Script-Adresse ab (`document.currentScript.src`,
   beim Auswerten festgehalten, `?v=` bleibt erhalten) und lädt die Datei einmal je Seite; schlägt das fehl, gibt es
   einen Fehlerzustand mit „Erneut versuchen“. API-Client, Stores, Sheet und Icons kommen aus dem Hauptbündel
   (ein globales Objekt, `dash/entry/expose.ts`), nicht doppelt.
-- **Bundle-Budgets:** `ui_bundle.js` 120 KB gzip (aktuell rund 101 KB), `ui_manage.js` 40 KB gzip (aktuell rund 30 KB).
+- **Bundle-Budgets:** `ui_bundle.js` 95 KB gzip (aktuell rund 77 KB), `ui_manage.js` 40 KB gzip (aktuell rund 36 KB).
   `npm run size` bricht ab, wenn eines überschritten ist. `npm run build` baut beide Dateien; beide sind
   eingecheckte Build-Ausgaben.
 
@@ -431,19 +430,19 @@ npm test                    # Tests der Oberfläche (tests-ui/, Node-Testläufer
 npm run build               # schreibt app/ui/static/ui_bundle.js und ui_manage.js (werden mit eingecheckt)
 npm run size
 
-# Vorschau ohne Core und ohne Home Assistant (nur auf dem eigenen Rechner erreichbar)
+# Vorschau ohne Core und ohne angebundenes System (nur auf dem eigenen Rechner erreichbar)
 pip install uvicorn
 npm run preview:build
-python dev/serve.py         # http://127.0.0.1:8765/?lang=de&kiosk=1
-python dev/serve.py --empty         # Einrichtungsseite
+python dev/serve.py         # http://127.0.0.1:8765/?lang=de  (Wand: ?dashboard=wall&kiosk=1)
+python dev/serve.py --empty         # ohne Dokumente: die leere Übersicht
 python dev/serve.py --role viewer   # Konto, das nur lesen darf
 python dev/serve.py --jarvis        # mit nachgebauter Jarvis-Gegenstelle (dev/fake_jarvis.py), ?client=tablet-preview
 ```
 
-Die Vorschau startet die echte Plugin-API mit dem Demo-Backend auf einer SQLite-Datenbank im Speicher;
+Die Vorschau startet die echte Plugin-API mit dem Demo-Konnektor auf einer SQLite-Datenbank im Speicher;
 `core.api` ersetzt dabei derselbe schmale Stellvertreter wie in den Tests (`tests/core_stub.py`). Die Zustände
-im Demo-Modus sind je Entity erfunden und passen nicht zueinander (eine Gruppe kann „aus“ zeigen, während eine
-ihrer Lampen an ist).
+des Demo-Konnektors sind je Entity erfunden und passen nicht zueinander (eine Gruppe kann „aus“ zeigen, während
+eine ihrer Lampen an ist). Die Daten der Karten `checks` und `pipeline` sind in der Vorschau fest vorgegeben.
 
 Texte: `locales/extended_dashboards.en.json` ist die Quelle, `…de.json` die Übersetzung; Platzhalter als `{{name}}`.
 Code und Kommentare sind englisch, diese Dokumentation deutsch.

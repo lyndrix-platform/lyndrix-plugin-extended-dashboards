@@ -1,6 +1,6 @@
 /* Header cards (weather, mode-select, people, notices), the house and notices
  * sheets, and the features `safety` (smoke alarm, badge) and `night`.
- * Ported from the wall's `wd-` rules; everything lives under `.ed-root`. */
+ * Everything lives under `.ed-root`. */
 
 .ed-root {
   /* wall tokens without a counterpart in dash.css */

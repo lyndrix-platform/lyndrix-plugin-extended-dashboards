@@ -439,3 +439,8 @@ export interface AccessBody {
   error: DocIssue[] | null
   registration: Registration
 }
+
+/** Where this tablet's Jarvis satellite listens (`POST /jarvis/session`). */
+export type JarvisSession =
+  | { configured: true; url: string; token: string; client: string; proto: number; sample_rate: number }
+  | { configured: false; reason: string }

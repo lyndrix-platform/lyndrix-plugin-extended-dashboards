@@ -341,7 +341,7 @@ def test_ticket_binding(api):
     assert api.run(status, main, "tech") == (401, "invalid_ticket")
     assert api.run(status, main + "x") == (401, "invalid_ticket")
     assert api.run(status, None) == (401, "invalid_ticket")
-    assert api.run(status, api.host.tickets.issue("controller")) == (401, "invalid_ticket"), "a legacy ticket"
+    assert api.run(status, api.host.tickets.issue("controller")) == (401, "invalid_ticket"), "a ticket without claims"
     stale = api.host.tickets.issue("controller", now=0, claims={"p": "dash-stream", "d": "house", "v": "main"})
     assert api.run(status, stale) == (401, "invalid_ticket")
     # Rights changed between ticket and connect: no stream on the old grant.
@@ -367,7 +367,7 @@ def test_ticket_refusals(api):
     assert (system.status_code, error_of(system)["code"]) == (403, "stream_needs_user")
 
 
-def test_legacy_and_dashboard_tickets_never_validate_as_each_other():
+def test_plain_and_dashboard_tickets_never_validate_as_each_other():
     signer = TicketSigner(key=b"k" * 32)
     bound = signer.issue("u", claims={"p": "dash-stream", "d": "house", "v": "main", "g": "e"})
     plain = signer.issue("u")

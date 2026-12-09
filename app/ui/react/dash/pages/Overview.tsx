@@ -1,12 +1,12 @@
-// The overview: the dashboards the caller may see, as links. Looks like a page
+// The overview: the dashboards the caller may see, as links (which keep the
+// address's other keys: a wall tablet stays a kiosk and keeps its name). Looks like a page
 // of the shell (heading, cards from the shell's `lx-card`), with its own
 // loading, empty and error states.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { dashApi } from '../api'
 import { errorTextKey } from '../errors'
 import { Icon } from '../icons'
-import { isPlainClick, manageSearch, navigateSearch } from '../location'
+import { dashboardSearch, isPlainClick, manageSearch, navigateSearch } from '../location'
 import { preloadManage } from '../entry/loader'
 import { useCanManage } from '../entry/probe'
 import type { ManageView } from '../location'
@@ -58,15 +58,6 @@ function ManageLink({ view, primary, children }: { view: ManageView; primary?: b
 export function Overview({ list, retry }: { list: ListState; retry: () => void }) {
   useStyle()
   const { t } = useTranslation('extended_dashboards')
-  const [legacy, setLegacy] = React.useState(false)
-  React.useEffect(() => {
-    let alive = true
-    void dashApi.legacyConfigured().then((ok) => alive && setLegacy(ok))
-    return () => {
-      alive = false
-    }
-  }, [])
-
   const canManage = useCanManage()
   const items: DashboardSummary[] = list.items ?? []
   const loading = list.phase === 'loading' && list.items === null
@@ -87,7 +78,7 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
         {!forbidden && <button type="button" className="lx-btn lx-btn--primary ed-btn" onClick={retry}>{t('dash.common.retry')}</button>}
       </div>
     )
-  } else if (items.length === 0 && !legacy) {
+  } else if (items.length === 0) {
     body = (
       <div className="ed-state">
         <Icon name="dashboard" size={28} />
@@ -102,7 +93,7 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
         {items.map((d) => (
           <li key={d.id}>
             <Tile
-              href={`?dashboard=${encodeURIComponent(d.id)}`}
+              href={dashboardSearch(d.id, window.location.search)}
               icon={d.icon || 'dashboard'}
               title={d.title}
               meta={t('dash.overview.views', { count: d.views.length })}
@@ -110,11 +101,6 @@ export function Overview({ list, retry }: { list: ListState; retry: () => void }
             />
           </li>
         ))}
-        {legacy && (
-          <li>
-            <Tile href="?legacy=1" icon="tv" title={t('dash.overview.legacy_title')} meta={t('dash.overview.legacy_meta')} />
-          </li>
-        )}
       </ul>
     )
   }

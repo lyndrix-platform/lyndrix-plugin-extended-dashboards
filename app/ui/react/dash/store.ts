@@ -1,6 +1,6 @@
 // Entity store, busy flags, connector access, link state and the server clock.
 //
-// The point (as in lib/store.ts): a light changing re-renders the cards that
+// The point: a light changing re-renders the cards that
 // read that light, not the page. Every hook subscribes to exactly the ids it
 // draws; the store hands out a new object only for an entity that changed.
 import * as React from 'react'

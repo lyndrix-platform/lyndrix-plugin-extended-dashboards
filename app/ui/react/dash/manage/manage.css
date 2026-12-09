@@ -342,7 +342,8 @@
   white-space: normal;
 }
 .ed-root .ed-mg-badge--new,
-.ed-root .ed-mg-badge--dirty {
+.ed-root .ed-mg-badge--dirty,
+.ed-root .ed-mg-badge--unsupported {
   color: var(--ed-mg-warn-text);
   border-color: color-mix(in srgb, var(--ed-warn) 50%, transparent);
   background: color-mix(in srgb, var(--ed-warn) 12%, transparent);

@@ -26,8 +26,9 @@ from .models import Document, Meta, Notice, Source, Tablet, Timer, utcnow
 
 MARKER_KEY = "migrated_from_wall_dashboard"
 
-# The configuration document the service reads and writes until H2 introduces
-# the multi-dashboard format.
+# The configuration document of the old wall view. It is created only here (from
+# the predecessor plugin's table) and read only once, to convert it
+# (``logic/wall.py``); nothing writes it afterwards.
 LEGACY_SOURCE = "local"
 LEGACY_PATH = "wall.legacy.yaml"
 LEGACY_KIND = "legacy"

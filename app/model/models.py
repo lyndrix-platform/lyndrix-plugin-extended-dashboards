@@ -5,12 +5,14 @@ documents, tablets and timers. All names carry the ``extended_dashboards_`` pref
 
 * ``_sources``   — where documents come from: the built-in ``local`` database
   source today, git / path sources in later packages,
-* ``_documents`` — one row per document (dashboard YAML, access file, the legacy
-  wall configuration); ``content`` is always the last *valid* revision,
+* ``_documents`` — one row per document (dashboard YAML, access file, a
+  configuration of the old wall view kept for conversion); ``content`` is always
+  the last *valid* revision,
 * ``_document_revisions`` — the last 20 revisions of each ``db`` document,
 * ``_meta``      — key/value markers for one-time jobs (e.g. the takeover of the
   wall dashboard plugin's tables),
-* ``_tablets``   — one row per wall tablet: its room, tile order and start view,
+* ``_tablets``   — the old wall view's tablet registry (room, tile order). No
+  longer written; a timer started on a tablet listed here still carries its name,
 * ``_timers``    — kitchen-style timers, optionally tied to a tablet,
 * ``_notices``   — chips an automation or a service sent ("washer done").
 

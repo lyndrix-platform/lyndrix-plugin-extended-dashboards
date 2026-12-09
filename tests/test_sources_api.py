@@ -16,6 +16,7 @@ from app.logic.sources import SourcesService
 from app.model.card_schema import CardRegistry
 from tests.conftest import HAVE_CORE
 from tests.core_stub import FakeIdentity
+from tests.legacy_support import store_legacy
 from tests.sources_support import ACCESS, PEM, TOKEN, URL, SourcesCtx, dashboard, make_git
 
 pytestmark = pytest.mark.skipif(HAVE_CORE, reason="uses the stand-in for core.api auth")
@@ -306,6 +307,28 @@ def test_bad_bodies_and_paths_for_documents(api):
         assert client.put(f"/documents/local/{path}", json={"text": dashboard()}).status_code in (400, 404)
     assert client.put("/documents/Bad%20Name/x.yaml", json={"text": dashboard()}).status_code == 404
     assert client.put("/documents/nosuch/x.yaml", json={"text": dashboard()}).status_code == 404
+
+
+def test_a_document_of_the_old_wall_view_is_listed_read_only_and_can_be_deleted(api):
+    revision = store_legacy("version: 1\ntitle: Musterhaus\n")["revision"]
+    client = manager(api)
+    listed = {(d["source"], d["path"]): d for d in client.get("/documents").json()["documents"]}
+    assert listed[("local", "wall.legacy.yaml")]["kind"] == "legacy"
+    shown = client.get("/documents/local/wall.legacy.yaml").json()
+    assert shown["editable"] is False and shown["content"].startswith("version: 1")
+    # It cannot be written, whatever the body says ...
+    refused = client.put("/documents/local/wall.legacy.yaml", json={"text": dashboard(), "expected_revision": revision})
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "invalid_path"
+    assert "no longer supported" in refused.json()["error"]["message"]
+    # ... only deleted, by the manager and with the revision like any other document.
+    assert login(api, PERM_READ).delete("/documents/local/wall.legacy.yaml").status_code == 403
+    client = manager(api)
+    assert client.delete(f"/documents/local/wall.legacy.yaml?expected_revision={revision + 1}").status_code == 409
+    assert client.delete(f"/documents/local/wall.legacy.yaml?expected_revision={revision}").status_code == 200
+    assert repository.get_document("local", "wall.legacy.yaml") is None
+    assert ("local", "wall.legacy.yaml") not in {
+        (d["source"], d["path"]) for d in client.get("/documents").json()["documents"]
+    }
 
 
 def test_the_listing_shows_errors_and_duplicates(api):

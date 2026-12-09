@@ -3,7 +3,7 @@ import { styles as css } from '../styles'
 
 const STYLE_ID = 'ed-style'
 
-/** Inject the stylesheet once, like the wall does with wall.css. */
+/** Inject the stylesheet once. */
 export function useStyle(): void {
   React.useLayoutEffect(() => {
     if (document.getElementById(STYLE_ID)) return

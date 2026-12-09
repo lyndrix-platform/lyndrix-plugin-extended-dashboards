@@ -25,8 +25,9 @@
 // playback; the AudioWorklet averages down to 16 kHz on the audio thread and
 // hands 20 ms frames to the main thread, which only forwards them.
 import * as React from 'react'
-import { api } from './api'
-import { ValueStore } from './store'
+import { dashApi } from '../dash/api'
+import { ValueStore } from '../dash/kv'
+import type { JarvisSession } from '../dash/types'
 
 export type JarvisPhase =
   | 'off' | 'connecting' | 'idle' | 'listening' | 'recording' | 'thinking' | 'speaking' | 'muted' | 'error'
@@ -127,7 +128,7 @@ interface Play {
 
 export class JarvisClient {
   private ws: WebSocket | null = null
-  private session: Extract<Awaited<ReturnType<typeof api.jarvisSession>>, { configured: true }> | null = null
+  private session: Extract<JarvisSession, { configured: true }> | null = null
   private stopped = false
   private attempt = 0
   private retryTimer: number | undefined
@@ -199,7 +200,7 @@ export class JarvisClient {
     window.clearTimeout(this.recheckTimer)
     let session
     try {
-      session = await api.jarvisSession(this.client)
+      session = await dashApi.jarvisSession(this.client)
     } catch {
       if (!this.stopped) this.scheduleRetry('network')
       return

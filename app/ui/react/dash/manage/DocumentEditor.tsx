@@ -535,7 +535,7 @@ function Session(props: SessionProps) {
               <MIcon name={sourceInfo?.type === 'git' ? 'git' : sourceInfo?.type === 'path' ? 'folder' : 'database'} size={13} />
               {source}
             </span>
-            <span className="ed-mg-badge">{t(kind === 'access' ? 'dash.manage.kind.access' : 'dash.manage.kind.dashboard')}</span>
+            <span className="ed-mg-badge">{t(!meta.editable ? 'dash.manage.kind.legacy' : kind === 'access' ? 'dash.manage.kind.access' : 'dash.manage.kind.dashboard')}</span>
             {stateBadge}
           </div>
           <p className="ed-mg-quiet">

@@ -7,6 +7,7 @@ from app.logic.ingest import ingest
 from app.model.card_schema import CardRegistry
 from app.model.migration import content_hash
 from app.model.models import Source
+from tests.legacy_support import store_legacy
 from tests.sources_support import ACCESS, dashboard
 
 REGISTRY = CardRegistry.builtin()
@@ -124,7 +125,7 @@ def test_an_unreadable_file_counts_as_present_and_gets_an_error(src):
 
 
 def test_the_legacy_document_is_not_touched_by_a_sync_of_its_source(db):
-    repository.save_config_doc("whatever: 1\n", "tester")
+    store_legacy("whatever: 1\n", "tester")
     ingest("local", {}, registry=REGISTRY)
     assert repository.get_document("local", "wall.legacy.yaml") is not None
 

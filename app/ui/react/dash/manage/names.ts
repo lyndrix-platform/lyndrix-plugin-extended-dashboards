@@ -3,7 +3,7 @@
 // next to the field and not after a round trip. The server stays the judge.
 
 export const ACCESS_FILE = 'access.yaml'
-/** Written by the takeover of the old wall; the server refuses to edit it. */
+/** The configuration of the old wall view (removed in 0.6.0); the server refuses to write such a file. */
 const LEGACY_NAMES = ['wall.legacy.yaml']
 
 const DOCUMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(?:yaml|yml)$/
@@ -67,3 +67,10 @@ export function checkInterval(raw: string): number | null {
   const value = Number(raw)
   return value >= MIN_INTERVAL && value <= MAX_INTERVAL ? value : null
 }
+
+/**
+ * A document the plugin no longer supports: a configuration of the old wall
+ * view (kind `legacy`). It is listed so that it can be looked at and deleted;
+ * nothing reads it any more.
+ */
+export const isUnsupported = (doc: { kind: string }): boolean => doc.kind === 'legacy'

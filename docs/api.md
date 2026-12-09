@@ -1,8 +1,12 @@
 # API der Dashboards
 
-Die Routen für das Format mit mehreren Dashboards (Dashboard-Host). Sie liegen wie alle Routen des Plugins unter
-`/api/plugins/lyndrix.plugin.extended_dashboards/`. Die Routen des Wand-Dashboards (`/config`, `/stream`,
-`/action`, `/away`, …) bleiben unverändert daneben bestehen.
+Die Routen der Dashboards (Dashboard-Host) und was alle Dashboards teilen (Timer, Hinweise, Jarvis). Sie liegen
+unter `/api/plugins/lyndrix.plugin.extended_dashboards/`. Die Routen für Quellen und Dokumente (`/sources…`,
+`/documents…`) beschreibt [Quellen](quellen.md).
+
+Die Routen der früheren Wandansicht (`/config`, `/state`, `/stream`, `/action`, `/tasks`, `/calendar`, `/away`,
+`/image/…`, `/admin/…`, `/tablets`) gibt es seit 0.6.0 nicht mehr; ihr Ersatz steht im README unter
+„Umstieg auf 0.6.0“.
 
 Kurz:
 
@@ -30,7 +34,11 @@ Kurz:
 | `GET /connectors` | read | Konnektoren und der eigene Zugang (nie Zugangs-IDs) |
 | `GET /cards` | read | Kartentypen und Features mit Schema |
 | `GET /access`, `PUT /access` | `config:manage` | `access.yaml` der Quelle `local` lesen und speichern |
-| `GET /status` | read | wie bisher, dazu der Block `dashboards_host` |
+| `GET /status` | read | Zustand des Plugins, des Katalogs und des Hosts (siehe unten) |
+| `GET /timers`, `POST /timers`, `DELETE /timers/{id}` | read / write | Timer (siehe „Timer, Hinweise, Jarvis“) |
+| `GET /notices`, `DELETE /notices/{id}` | read / write | Hinweise lesen, ausblenden |
+| `POST /notify`, `DELETE /notify/{key}` | `notify_token` | Hinweis-Webhook |
+| `POST /jarvis/session?client=` | write | Jarvis-Adresse und Token eines Tablets |
 
 ## Dashboards
 
@@ -117,7 +125,7 @@ oder neu gestartet, bricht die Verbindung nach wenigen Sekunden ohne `reload` ab
 Ende ohne `reload` wie einen Verbindungsabbruch behandeln: warten, Dashboard neu laden, neues Ticket holen.
 
 `timers` und `notices` gehören dem ganzen Plugin, nicht einem Dashboard: Jeder Benutzer mit dem Leserecht auf das
-Plugin sieht sie (wie über die alten Routen), es wird nichts je Dashboard gefiltert. Sie fließen nur über offene
+Plugin sieht sie (wie über `GET /timers` und `GET /notices`), es wird nichts je Dashboard gefiltert. Sie fließen nur über offene
 Streams; nach dem Beenden eines Streams wird nichts mehr an ihn gesendet. Eine Ansicht ohne diese Karten bekommt
 keines der beiden Ereignisse.
 
@@ -269,9 +277,10 @@ Dashboard sichtbar, Ansicht sichtbar; die Karte muss in **dieser** Ansicht stehe
 }
 ```
 
-`data` hat bei `checks` die Form von `GET /admin/status` (`{now, nodes, apps}`), bei `pipeline` die von
-`GET /admin/pipeline` (`{configured, tasks, errors?}` mit `title`, `status`, `project`, `updated`). Die Antwort
-hat `Cache-Control: no-store`.
+`data` hat bei `checks` die Form `{now, nodes, apps}`, bei `pipeline` die Form `{configured, tasks, errors?}` mit
+`title`, `status`, `project`, `updated` je Aufgabe. Die Adresse und das Token von Vikunja für `pipeline` kommen aus
+den Einstellungen `vikunja_url` und `vikunja_token`; fehlen sie, ist `configured` `false`. Die Antwort hat
+`Cache-Control: no-store`.
 
 **404-Regel:** Unbekanntes oder unsichtbares Dashboard, unsichtbare oder unbekannte Ansicht, unbekannte Karte und
 eine Karte ohne Host-Daten (z. B. `room`) antworten alle mit demselben Körper
@@ -313,19 +322,48 @@ Dokumentversion holt sofort neu. `fetched_at` ist der Zeitpunkt der Prüfung, ni
   neue Revision, `409` bei veralteter Revision, `422 invalid_document` bei Fehlern). Danach meldet der Host Rechte
   und Rollen neu an.
 
+## Timer, Hinweise, Jarvis
+
+Sie gehören dem ganzen Plugin, nicht einem Dashboard.
+
+- `GET /timers` → `{now, timers}`. `POST /timers` mit `{"label", "seconds", "client_id"?, "room"?}` → `201
+  {"timer": …}`; `room` muss die `id` einer Karte `room` eines Dashboards sein (`422` sonst), `client_id` ein
+  Tablet, das in der Tablet-Liste der früheren Wandansicht steht (`404` sonst – die Oberfläche startet den Timer
+  dann ohne Tablet). `DELETE /timers/{id}` beendet ihn.
+- `GET /notices` → `{notices}`; `DELETE /notices/{id}` blendet einen Hinweis für alle aus. `POST /notify` und
+  `DELETE /notify/{key}` sind der Webhook für Automationen (`Authorization: Bearer <notify_token>`, ohne Anmeldung;
+  `503`, solange kein `notify_token` gesetzt ist). Felder: README, „Hinweise per Webhook“.
+- `POST /jarvis/session?client=<kennung>` → Adresse und Token der Jarvis-Gegenstelle dieses Tablets
+  (`Cache-Control: no-store`). Verlangt `api:write`.
+
+Änderungen an Timern und Hinweisen erreichen offene Streams als Ereignisse `timers` und `notices` (siehe oben).
+
 ## `GET /status`
 
-Unverändert, dazu:
-
 ```json
-"dashboards_host": {
-  "running": true, "streams": 2, "demo_connector": false,
-  "connectors": [{"connector": "ha", "name": "Home Assistant", "version": "1.0.0", "state": "available"}],
-  "registration": {"supported": true, "status": "registered", "permissions": 4, "roles": 1, "problems": 0},
-  "card_packs": {"active": 1, "leaving": 0, "missing": 0, "refused": 0, "types": 2},
-  "nav_entries": 1
+{
+  "ready": true,
+  "migration": {"at": "2026-12-01T10:00:00Z", "config": 1, "tablets": 0, "timers": 0, "notices": 0, "found": []},
+  "settings": {"vikunja_set": false, "notify_token_set": true},
+  "jarvis": {"enabled": false, "error": null, "tablets_with_url": null, "tablets_with_token": 0},
+  "catalog_version": 12,
+  "problems": [],
+  "wall_derivation": {"error": null},
+  "dashboards_host": {
+    "running": true, "streams": 2, "demo_connector": false,
+    "connectors": [{"connector": "ha", "name": "Home Assistant", "version": "1.0.0", "state": "available"}],
+    "registration": {"supported": true, "status": "registered", "permissions": 4, "roles": 1, "problems": 0},
+    "card_packs": {"active": 1, "leaving": 0, "missing": 0, "refused": 0, "types": 2},
+    "nav_entries": 1
+  }
 }
 ```
+
+`migration` ist die Markierung der einmaligen Übernahme vom Wall Dashboard (`null`, wenn es nichts zu übernehmen
+gab), `problems` die Dokumente mit Fehlern (ohne Einzelheiten; die stehen in `GET /documents`),
+`wall_derivation.error` der Grund, falls die einmalige Umwandlung eines alten Wand-Dokuments scheiterte. Die Felder
+der früheren Wandansicht (`configured`, `config_etag`, `config_errors`, `ha`, `streams`, `entities_*`) gibt es seit
+0.6.0 nicht mehr.
 
 `card_packs` zählt die Karten-Pakete dieser Instanz (`missing`: erinnert, aber nicht geladen; `refused`: Plugins, deren
 Anmeldung abgelehnt wurde und die weder angemeldet noch erinnert sind) und die Kartentypen der angemeldeten.
@@ -339,6 +377,9 @@ scheiterte). Auf einem Core ohne Anmeldung von Rechten ist `supported` `false`, 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
 | `demo_connector` | `false` | eingebauter Demo-Konnektor `demo` mit erfundenen Entities, zum Ausprobieren ohne Home Assistant |
+| `vikunja_url`, `vikunja_token` | leer | Vikunja für die Karte `pipeline` (Token in Vault) |
+| `notify_token` | leer | Schlüssel des Hinweis-Webhooks; leer = Webhook aus (Vault) |
+| `jarvis_url`, `jarvis_tokens` | leer | Gegenstelle der Karte `jarvis` je Tablet (Tokens in Vault) |
 | `max_streams_per_user` | `10` | offene Dashboard-Streams je Benutzer (1–100) |
 | `max_streams_total` | `200` | offene Dashboard-Streams je Instanz (1–5000) |
 | `actions_per_minute` | `60` | Schalt- und Abfrageaufrufe je Benutzer und Minute (1–6000, je getrennt gezählt) |

@@ -1,29 +1,16 @@
-"""A stand-in for Home Assistant, for demos and UI work.
+"""Plausible invented states, by entity id, for the demo connector.
 
-With the setting *demo mode* on, the plugin never opens a connection. This
-backend invents a plausible state for every entity in the configuration, lets
-tablets switch them, and nudges one sensor every few seconds so the live
-stream has something to carry. It speaks the same callback protocol as the
-real client, so everything above it — cache, diff, batching, positive list —
-runs exactly as in production.
+Nothing here talks to anything: ``initial_state`` derives a state from the
+entity id alone, so the same id always starts the same way.
 """
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import hashlib
 import re
-import time
-from collections.abc import Mapping
-from datetime import datetime, timedelta
 from typing import Any
 
 from ..model.catalog import domain_of
-from .ha_client import BackendError, BackendStatus, StatesCallback, StatusCallback
-
-TICK_SECONDS = 5.0
-
 
 # What a demo house-mode select offers; the example configuration uses these.
 DEMO_OPTIONS = ("Tag", "Abend", "Nacht", "Schlafen")
@@ -120,157 +107,3 @@ def initial_state(entity_id: str, now: float) -> dict[str, Any]:
         state = {"s": "unknown", "a": {}}
     state["lc"] = now - seed % 3600
     return state
-
-
-class DemoBackend:
-    def __init__(self, *, on_states: StatesCallback, on_status: StatusCallback, tick: float = TICK_SECONDS) -> None:
-        self._on_states = on_states
-        self._on_status = on_status
-        self._tick = tick
-        self.status = BackendStatus("idle")
-        self._scopes: dict[str, frozenset[str]] = {}
-        self._states: dict[str, dict[str, Any]] = {}
-        self._task: asyncio.Task[None] | None = None
-
-    async def start(self) -> None:
-        self.status = BackendStatus("demo")
-        self._on_status(self.status)
-        if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._ticker(), name="extended_dashboards:demo")
-
-    async def stop(self) -> None:
-        task, self._task = self._task, None
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-        self.status = BackendStatus("idle")
-        self._on_status(self.status)
-
-    async def add_scope(self, scope: str, entity_ids: frozenset[str]) -> None:
-        self._scopes[scope] = entity_ids
-        now = time.time()
-        added = {}
-        for entity_id in sorted(entity_ids):
-            added[entity_id] = self._states.setdefault(entity_id, initial_state(entity_id, now))
-        self._on_states(scope, added, {}, [], True)
-
-    async def remove_scope(self, scope: str) -> None:
-        self._scopes.pop(scope, None)
-
-    def _scope_of(self, entity_id: str) -> str | None:
-        return next((scope for scope, ids in self._scopes.items() if entity_id in ids), None)
-
-    def _change(self, entity_id: str, state: str | None = None, **attrs: Any) -> None:
-        current = self._states.setdefault(entity_id, initial_state(entity_id, time.time()))
-        plus: dict[str, Any] = {"lc": time.time()}
-        if state is not None:
-            current["s"] = state
-            plus["s"] = state
-        if attrs:
-            current["a"].update(attrs)
-            plus["a"] = attrs
-        scope = self._scope_of(entity_id)
-        if scope is not None:
-            self._on_states(scope, {}, {entity_id: {"+": plus}}, [], False)
-
-    async def _ticker(self) -> None:
-        step = 0
-        while True:
-            await asyncio.sleep(self._tick)
-            step += 1
-            sensors = sorted(e for e in self._states if e.startswith("sensor.") and "power" in e)
-            for entity_id in sensors:
-                self._change(entity_id, str(600 + (step * 137 + _seed(entity_id)) % 500))
-
-    async def call_service(
-        self,
-        domain: str,
-        service: str,
-        data: Mapping[str, Any] | None = None,
-        *,
-        entity_id: str | None = None,
-        return_response: bool = False,
-    ) -> Any:
-        data = dict(data or {})
-        if return_response:
-            return self._response(domain, service, entity_id)
-        if entity_id is None:
-            raise BackendError("demo backend needs a target entity")
-        current = self._states.setdefault(entity_id, initial_state(entity_id, time.time()))
-        is_on = current["s"] == "on"
-        if domain in ("light", "switch", "input_boolean", "fan"):
-            turn_on = service == "turn_on" or (service == "toggle" and not is_on)
-            if not turn_on:
-                self._change(entity_id, "off")
-            elif domain == "light":
-                attrs: dict[str, Any] = {}
-                if "brightness_pct" in data:
-                    attrs["brightness"] = round(data["brightness_pct"] * 2.55)
-                elif "brightness" not in current["a"]:
-                    attrs["brightness"] = 200
-                # Home Assistant reports which of the two the lamp now shows.
-                if "color_temp_kelvin" in data:
-                    attrs.update(color_temp_kelvin=data["color_temp_kelvin"], color_mode="color_temp")
-                if "rgb_color" in data:
-                    attrs.update(rgb_color=list(data["rgb_color"]), color_mode="hs")
-                self._change(entity_id, "on", **attrs)
-            else:
-                self._change(entity_id, "on")
-        elif domain == "cover":
-            position = {"open_cover": 100, "close_cover": 0}.get(service, data.get("position"))
-            if position is not None:
-                self._change(entity_id, "closed" if position == 0 else "open", current_position=position)
-        elif domain == "media_player":
-            if service in ("media_play", "media_pause", "media_play_pause"):
-                playing = service == "media_play" or (service == "media_play_pause" and current["s"] != "playing")
-                self._change(entity_id, "playing" if playing else "paused")
-            elif service == "volume_set":
-                self._change(entity_id, volume_level=data["volume_level"])
-            elif service in ("media_stop", "turn_off"):
-                self._change(entity_id, "off" if service == "turn_off" else "idle")
-            elif service == "turn_on":
-                self._change(entity_id, "idle")
-        elif domain in ("input_select", "select") and service == "select_option":
-            self._change(entity_id, str(data["option"]))
-        elif domain == "climate" and service == "set_temperature":
-            self._change(entity_id, temperature=float(data["temperature"]))
-        elif domain == "vacuum":
-            self._change(entity_id, {"start": "cleaning", "pause": "paused", "stop": "idle"}.get(service, "docked"))
-        elif domain in ("scene", "script"):
-            self._change(entity_id, datetime.now().isoformat(timespec="seconds"))
-        return None
-
-    def _response(self, domain: str, service: str, entity_id: str | None) -> Any:
-        key = entity_id or ""
-        if (domain, service) == ("todo", "get_items"):
-            summaries = ["Beispielaufgabe eins", "Beispielaufgabe zwei", "Beispielaufgabe drei"]
-            return {
-                key: {
-                    "items": [
-                        {"summary": s, "uid": f"demo-{i}", "status": "needs_action"} for i, s in enumerate(summaries)
-                    ]
-                }
-            }
-        if (domain, service) == ("calendar", "get_events"):
-            # Late in the evening the appointment stays at 22:00, so it never
-            # slips into tomorrow next to the all-day entry.
-            now = datetime.now().replace(minute=0, second=0, microsecond=0)
-            today = now.replace(hour=min(now.hour, 20))
-            return {
-                key: {
-                    "events": [
-                        {
-                            "summary": "Beispieltermin",
-                            "start": (today + timedelta(hours=2)).isoformat(),
-                            "end": (today + timedelta(hours=3)).isoformat(),
-                        },
-                        {
-                            "summary": "Ganztägig",
-                            "start": (today + timedelta(days=1)).date().isoformat(),
-                            "end": (today + timedelta(days=2)).date().isoformat(),
-                        },
-                    ]
-                }
-            }
-        raise BackendError(f"demo backend has no answer for {domain}.{service}")

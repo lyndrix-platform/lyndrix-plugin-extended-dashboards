@@ -4,6 +4,7 @@ import pytest
 
 from app.logic import repository
 from app.logic.repository import REVISIONS_KEPT, Conflict
+from tests.legacy_support import store_legacy
 from tests.sources_support import dashboard
 
 
@@ -48,7 +49,7 @@ def test_git_and_path_sources_keep_no_history(db):
 
 
 def test_a_document_older_than_the_history_still_lists_its_current_revision(db):
-    repository.save_config_doc("a: 1\n", "tester")  # goes through upsert, so it has a row...
+    store_legacy("a: 1\n", "tester")  # goes through upsert, so it has a row...
     from sqlalchemy import delete
 
     from app.model.models import DocumentRevision

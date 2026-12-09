@@ -39,7 +39,8 @@ from sqlalchemy import create_engine, event  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-EXAMPLE = REPO_ROOT / "examples" / "dashboard.example.yaml"
+# The old wall configuration format: input of the converter (``model/legacy_convert.py``).
+EXAMPLE = REPO_ROOT / "tests" / "fixtures" / "wall.legacy.example.yaml"
 
 
 @pytest.fixture(scope="session")
@@ -125,13 +126,4 @@ class FakeCtx:
 
 @pytest.fixture()
 def fake_ctx():
-    return FakeCtx({"demo_mode": True})
-
-
-@pytest.fixture(autouse=True)
-def _no_leftover_legacy_hook():
-    """The legacy-save hook is module state; one test's wiring must not leak into the next."""
-    yield
-    from app.logic import repository
-
-    repository.set_legacy_saved_hook(None)
+    return FakeCtx()

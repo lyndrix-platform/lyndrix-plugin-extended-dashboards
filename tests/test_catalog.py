@@ -8,6 +8,7 @@ from app.logic import repository
 from app.logic.catalog import Catalog
 from app.logic.ingest import ingest
 from app.model.card_schema import CardRegistry
+from tests.legacy_support import store_legacy
 from tests.sources_support import ACCESS, dashboard, run
 
 REGISTRY = CardRegistry.builtin()
@@ -55,7 +56,7 @@ def test_entries_carry_model_source_and_revision(sources):
 
 
 def test_the_legacy_document_is_not_a_dashboard(db):
-    repository.save_config_doc("whatever: 1\n", "tester")
+    store_legacy("whatever: 1\n", "tester")
     assert rebuilt().dashboards() == []
 
 

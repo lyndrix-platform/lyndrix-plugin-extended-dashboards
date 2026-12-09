@@ -1,6 +1,5 @@
 /* House cards: all-lights, covers, quick, media, energy, devices, vacuum and
- * their popups (covers, scenes, guests, away). Ported from the wall's `wd-`
- * rules; every class starts with `ed-h` or the card type, everything lives
+ * their popups (covers, scenes, guests, away). Every class starts with `ed-h` or the card type, everything lives
  * under `.ed-root`.
  *
  * Wall tokens without an `--ed-` counterpart, defined here: the lamp colours,

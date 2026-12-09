@@ -1,5 +1,4 @@
-// Scaling of the fixed stage, as `useStage` in PluginApp.tsx does it for the
-// old wall: a stage of `width × height` is drawn at its own size and scaled as
+// Scaling of the fixed stage: a stage of `width × height` is drawn at its own size and scaled as
 // a whole to the room it gets, so a card is the same share of the screen on
 // every device. Room left over in one direction (a 16:9 screen, a visible
 // status bar) widens the stage instead of leaving bars. Under 760 px the

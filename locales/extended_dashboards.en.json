@@ -2,7 +2,6 @@
   "title": "Wall Dashboard",
   "common": {
     "loading": "Loading …",
-    "retrying": "Server not reachable. Trying again …",
     "close": "Close"
   },
   "state": {
@@ -12,19 +11,9 @@
   },
   "header": {
     "modes": "House mode",
-    "person_home": "{{name}} is home",
-    "person_away": "{{name}} is away",
-    "enter_full": "Show full screen",
-    "leave_full": "Leave full screen",
     "people": "{{home}} of {{count}} at home – who is where?",
     "one_open": "{{name}} open",
     "many_open": "{{count}} open"
-  },
-  "link": {
-    "server_lost": "No connection to Lyndrix. Reconnecting …",
-    "ha_lost": "Home Assistant not reachable. Values may be outdated.",
-    "ha_auth": "Home Assistant rejected the access token.",
-    "ha_setup": "Home Assistant is not set up yet."
   },
   "alarm": {
     "disarmed": "Alarm system off",
@@ -178,7 +167,6 @@
   },
   "light": {
     "all": "All lights",
-    "brightness": "Brightness of all lights",
     "kelvin": "{{kelvin}} K",
     "warm": "Warm white",
     "neutral": "Neutral white",
@@ -237,40 +225,7 @@
     "hint": "Tap to wake"
   },
   "confirm": {
-    "title": "Switch in {{room}}?",
-    "this_room": "this room",
-    "body": "This room is protected so nobody is woken by accident.",
-    "yes": "Switch",
     "no": "Cancel"
-  },
-  "errors": {
-    "readonly": "This room is view only on the tablet.",
-    "ha_unavailable": "Home Assistant did not answer. Nothing was switched.",
-    "network": "No connection to the server. Nothing was switched.",
-    "forbidden": "This account may not switch anything.",
-    "not_configured": "The dashboard is not set up yet.",
-    "generic": "That did not work. Nothing was switched.",
-    "bad_option": "Home Assistant does not know this choice. Nothing was switched."
-  },
-  "forbidden": {
-    "title": "No access to the dashboard",
-    "body": "This account lacks the Wall Dashboard permission. An administrator can assign the role “tablet” or “viewer”."
-  },
-  "setup": {
-    "open": "Edit the dashboard configuration",
-    "title": "Set up the dashboard",
-    "intro": "The dashboard shows exactly the rooms and entities listed in its configuration.",
-    "step_settings": "Enter the Home Assistant address and access token in the plugin settings, or switch on demo mode.",
-    "ha_set": "Address and token are stored.",
-    "ha_missing": "Not stored yet.",
-    "ha_demo": "Demo mode is on.",
-    "step_yaml": "Paste the configuration below. A template is in the repository:",
-    "yaml_label": "Dashboard configuration (YAML)",
-    "check": "Check",
-    "save": "Save",
-    "valid": "Valid: {{rooms}} rooms, {{tiles}} tiles, {{home_entities}} entities on the home screen.",
-    "more_errors": "{{count}} more problems",
-    "forbidden": "The dashboard is not set up yet. Setting it up needs the permission to manage the Wall Dashboard configuration."
   },
   "house": {
     "title": "Home",
@@ -305,8 +260,6 @@
     "seen": "Seen"
   },
   "admin": {
-    "open": "Open the admin area",
-    "title": "Admin",
     "nodes": "Servers",
     "apps": "Applications",
     "online": "online",
@@ -314,8 +267,6 @@
     "checking": "checking …",
     "down": "{{count}} unreachable",
     "all_up": "all reachable",
-    "good": "fine",
-    "bad": "problem",
     "pipeline": "Jarvis pipeline",
     "pipeline_failed": "Vikunja did not answer.",
     "pipeline_setup": "Vikunja address and token are missing in the plugin settings.",
@@ -636,8 +587,6 @@
       "views_one": "{{count}} view",
       "views_other": "{{count}} views",
       "view_only": "view only",
-      "legacy_title": "Wall dashboard (previous view)",
-      "legacy_meta": "The previous wall view",
       "empty_title": "No dashboard for you yet",
       "empty_body": "Dashboards are created by users with the manage right, as a file in a source. As soon as one is visible to you, it shows up here.",
       "forbidden_title": "No access to dashboards",
@@ -688,7 +637,7 @@
       "kind": {
         "dashboard": "Dashboard",
         "access": "Access",
-        "legacy": "Wall view (old)"
+        "legacy": "Old wall view"
       },
       "state": {
         "error_title": "That did not work",
@@ -776,7 +725,9 @@
         "explain_never": "This document has never been valid and is not served.",
         "explain_invalid": "The stored text no longer passes validation, for example because the card types changed. It is not served.",
         "explain_duplicate": "The id \"{{id}}\" already belongs to another document that takes precedence (the source created first wins). This one is not served. Give it a different id.",
-        "delete_conflict": "The document was changed in the meantime and not deleted. The list is up to date."
+        "delete_conflict": "The document was changed in the meantime and not deleted. The list is up to date.",
+        "unsupported": "no longer supported",
+        "unsupported_title": "The old wall view was removed in version 0.6.0. This document is no longer read; you can view it and delete it."
       },
       "delete": {
         "button": "Delete",
@@ -787,7 +738,8 @@
         "body_git": "The file is removed with a commit and pushed to the source's branch. It can be found again in git's history.",
         "body_path": "The file is deleted in the source's folder. It cannot be restored.",
         "yes": "Delete for good",
-        "done": "\"{{path}}\" was deleted."
+        "done": "\"{{path}}\" was deleted.",
+        "body_unsupported": "The document \"{{path}}\" of the source \"{{source}}\" will be deleted. It is the configuration of the old wall view and is no longer read; no dashboard changes because of it."
       },
       "editor": {
         "back": "Documents",
@@ -811,8 +763,8 @@
         "label_rejected": "Rejected version of {{path}}"
       },
       "banner": {
-        "not_editable_title": "This document is not edited here",
-        "not_editable": "It comes from the takeover of the old wall view. You can view it.",
+        "not_editable_title": "This document is no longer supported",
+        "not_editable": "It is the configuration of the old wall view, which was removed in version 0.6.0. You can view it and delete it in the list of documents.",
         "readonly_title": "Read only",
         "readonly": "The source \"{{source}}\" is not writable. You can see the text but cannot save it.",
         "readonly_next": "Check write access under \"Sources\"",
@@ -959,7 +911,7 @@
         "name_chars": "Only letters without umlauts, digits, dot, hyphen and underscore are allowed, no spaces and no paths.",
         "name_too_long": "The file name is too long. 100 characters before the extension are allowed.",
         "name_reserved": "The name access.yaml is reserved for access. Choose another name or the kind \"Access\".",
-        "name_legacy": "Files with .legacy before the extension belong to the takeover of the old wall view and cannot be created here.",
+        "name_legacy": "Files with .legacy before the extension belong to the old wall view, which is no longer supported, and cannot be created.",
         "name_exists": "This source already has a file with that name. Choose another or edit the existing one.",
         "template": "Starting point",
         "template_blank": "Empty dashboard",

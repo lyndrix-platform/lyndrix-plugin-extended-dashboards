@@ -1,4 +1,9 @@
-"""Timers and tablets on SQLite with foreign keys enforced."""
+"""Timers on SQLite with foreign keys enforced.
+
+The tablet registry is no longer managed (its routes went with the old wall),
+but rows an installation still holds keep their meaning for timers: a timer
+started on a registered tablet carries its name and room.
+"""
 
 from datetime import timedelta
 
@@ -8,8 +13,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.logic import repository
 from app.model import database
-from app.model.migration import content_hash
-from app.model.models import Tablet, Timer, utcnow
+from app.model.models import Timer, utcnow
+from tests.legacy_support import register_tablet, unregister_tablet
 
 
 def test_foreign_keys_are_really_on(db):
@@ -41,7 +46,7 @@ def test_timer_without_tablet(db):
 
 
 def test_timer_on_a_registered_tablet_takes_its_room(db):
-    repository.upsert_tablet("tablet-livingroom", name="Wohnzimmer", room="livingroom", tile_order=[])
+    register_tablet("tablet-livingroom", room="livingroom")
     timer = repository.create_timer(label="Tee", seconds=180, client_id="tablet-livingroom")
     assert timer["client_id"] == "tablet-livingroom" and timer["room"] == "livingroom"
     listed = repository.list_timers()
@@ -54,9 +59,9 @@ def test_timer_for_an_unregistered_tablet(db):
 
 
 def test_removing_a_tablet_keeps_its_timers(db):
-    repository.upsert_tablet("tablet-kitchen", name="", room="kitchen", tile_order=[])
+    register_tablet("tablet-kitchen", room="kitchen")
     created = repository.create_timer(label="Nudeln", seconds=600, client_id="tablet-kitchen")
-    repository.delete_tablet("tablet-kitchen")
+    unregister_tablet("tablet-kitchen")
     listed = repository.list_timers()
     assert [t["id"] for t in listed] == [created["id"]]
     assert listed[0]["client_id"] is None, "ON DELETE SET NULL"
@@ -106,39 +111,13 @@ def test_delete_timer(db):
         repository.delete_timer(timer["id"])
 
 
-# ── Tablets ───────────────────────────────────────────────────────────────────
-
-
-def test_tablet_upsert_and_tile_order(db):
-    repository.upsert_tablet("tablet-hall", name="Flur", room="hallway", tile_order=["hallway", "covers"])
-    updated = repository.upsert_tablet("tablet-hall", name="Flur oben", room=None, tile_order=[])
-    assert updated["name"] == "Flur oben" and updated["room"] is None and updated["tile_order"] == []
-    assert [t["client_id"] for t in repository.list_tablets()] == ["tablet-hall"]
-    with database.get_session() as session:
-        assert len(session.scalars(select(Tablet)).all()) == 1
-
-
 @pytest.mark.parametrize("client_id", ["", "Tablet", "tablet wohnzimmer", "../etc", "x" * 65, None, "-lead"])
 def test_client_id_shape(db, client_id):
     with pytest.raises(repository.Invalid):
-        repository.upsert_tablet(client_id, name="", room=None, tile_order=[])
-
-
-def test_touch_records_last_seen_only_for_known_tablets(db):
-    repository.touch_tablet("tablet-unknown")  # no row, no error
-    repository.upsert_tablet("tablet-hall", name="", room=None, tile_order=[])
-    assert repository.get_tablet("tablet-hall")["last_seen_at"] is None
-    repository.touch_tablet("tablet-hall")
-    assert repository.get_tablet("tablet-hall")["last_seen_at"] is not None
-
-
-def test_config_document_round_trip(db):
-    assert repository.load_config_doc() is None
-    repository.save_config_doc("version: 1\n", "alex")
-    repository.save_config_doc("version: 1\ntitle: B\n", "sam")
-    doc = repository.load_config_doc()
-    assert (doc["yaml"], doc["updated_by"]) == ("version: 1\ntitle: B\n", "sam")
-    assert doc["etag"] == content_hash("version: 1\ntitle: B\n")
+        repository.check_client_id(client_id)
+    if client_id is not None:
+        with pytest.raises(repository.Invalid):
+            repository.create_timer(label="Tee", seconds=60, client_id=client_id)
 
 
 def test_ensure_tables_is_idempotent(db):

@@ -2,7 +2,6 @@
   "title": "Wand-Dashboard",
   "common": {
     "loading": "Lädt …",
-    "retrying": "Server nicht erreichbar. Neuer Versuch …",
     "close": "Schließen"
   },
   "state": {
@@ -12,19 +11,9 @@
   },
   "header": {
     "modes": "Hausmodus",
-    "person_home": "{{name}} ist zu Hause",
-    "person_away": "{{name}} ist unterwegs",
-    "enter_full": "Im Vollbild zeigen",
-    "leave_full": "Vollbild verlassen",
     "people": "{{home}} von {{count}} zu Hause – wer ist wo?",
     "one_open": "{{name}} offen",
     "many_open": "{{count}} offen"
-  },
-  "link": {
-    "server_lost": "Keine Verbindung zu Lyndrix. Wird neu aufgebaut …",
-    "ha_lost": "Home Assistant nicht erreichbar. Werte können veraltet sein.",
-    "ha_auth": "Home Assistant hat den Zugangstoken abgelehnt.",
-    "ha_setup": "Home Assistant ist noch nicht eingerichtet."
   },
   "alarm": {
     "disarmed": "Alarmanlage aus",
@@ -178,7 +167,6 @@
   },
   "light": {
     "all": "Alle Lichter",
-    "brightness": "Helligkeit aller Lichter",
     "kelvin": "{{kelvin}} K",
     "warm": "Warmweiß",
     "neutral": "Neutralweiß",
@@ -237,40 +225,7 @@
     "hint": "Tippen weckt den Bildschirm"
   },
   "confirm": {
-    "title": "In {{room}} schalten?",
-    "this_room": "diesem Raum",
-    "body": "Der Raum ist geschützt, damit niemand aus Versehen geweckt wird.",
-    "yes": "Schalten",
     "no": "Abbrechen"
-  },
-  "errors": {
-    "readonly": "Dieser Raum wird auf dem Tablet nur angezeigt.",
-    "ha_unavailable": "Home Assistant hat nicht geantwortet. Es wurde nichts geschaltet.",
-    "network": "Keine Verbindung zum Server. Es wurde nichts geschaltet.",
-    "forbidden": "Dieses Konto darf nichts schalten.",
-    "not_configured": "Das Dashboard ist noch nicht eingerichtet.",
-    "generic": "Das hat nicht geklappt. Es wurde nichts geschaltet.",
-    "bad_option": "Diese Auswahl kennt Home Assistant nicht. Es wurde nichts geschaltet."
-  },
-  "forbidden": {
-    "title": "Kein Zugriff auf das Dashboard",
-    "body": "Diesem Konto fehlt die Berechtigung für das Wand-Dashboard. Ein Administrator kann die Rolle „tablet“ oder „viewer“ zuweisen."
-  },
-  "setup": {
-    "open": "Dashboard-Konfiguration bearbeiten",
-    "title": "Dashboard einrichten",
-    "intro": "Das Dashboard zeigt genau die Räume und Entities, die in seiner Konfiguration stehen.",
-    "step_settings": "In den Plugin-Einstellungen die Adresse und den Zugangstoken von Home Assistant eintragen oder den Demo-Modus einschalten.",
-    "ha_set": "Adresse und Token sind gespeichert.",
-    "ha_missing": "Noch nicht gespeichert.",
-    "ha_demo": "Der Demo-Modus ist an.",
-    "step_yaml": "Die Konfiguration unten einfügen. Eine Vorlage liegt im Repository:",
-    "yaml_label": "Dashboard-Konfiguration (YAML)",
-    "check": "Prüfen",
-    "save": "Speichern",
-    "valid": "Gültig: {{rooms}} Räume, {{tiles}} Kacheln, {{home_entities}} Entities auf der Startseite.",
-    "more_errors": "{{count}} weitere Probleme",
-    "forbidden": "Das Dashboard ist noch nicht eingerichtet. Zum Einrichten braucht das Konto die Berechtigung, die Wand-Dashboard-Konfiguration zu verwalten."
   },
   "house": {
     "title": "Zuhause",
@@ -305,8 +260,6 @@
     "seen": "Gesehen"
   },
   "admin": {
-    "open": "Admin-Bereich öffnen",
-    "title": "Admin",
     "nodes": "Server",
     "apps": "Anwendungen",
     "online": "online",
@@ -314,8 +267,6 @@
     "checking": "wird geprüft …",
     "down": "{{count}} nicht erreichbar",
     "all_up": "alles erreichbar",
-    "good": "in Ordnung",
-    "bad": "Problem",
     "pipeline": "Jarvis-Pipeline",
     "pipeline_failed": "Vikunja hat nicht geantwortet.",
     "pipeline_setup": "Vikunja-Adresse und -Token fehlen in den Plugin-Einstellungen.",
@@ -636,8 +587,6 @@
       "views_one": "{{count}} Ansicht",
       "views_other": "{{count}} Ansichten",
       "view_only": "nur ansehen",
-      "legacy_title": "Wand-Dashboard (bisherige Ansicht)",
-      "legacy_meta": "Die bisherige Wandansicht",
       "empty_title": "Noch kein Dashboard für dich",
       "empty_body": "Dashboards legen Benutzer mit dem Recht zum Verwalten an, als Datei in einer Quelle. Sobald eines für dich sichtbar ist, erscheint es hier.",
       "forbidden_title": "Kein Zugriff auf Dashboards",
@@ -688,7 +637,7 @@
       "kind": {
         "dashboard": "Dashboard",
         "access": "Rechte",
-        "legacy": "Wandansicht (alt)"
+        "legacy": "Alte Wandansicht"
       },
       "state": {
         "error_title": "Das hat nicht geklappt",
@@ -776,7 +725,9 @@
         "explain_never": "Dieses Dokument war noch nie gültig und wird nicht ausgeliefert.",
         "explain_invalid": "Der gespeicherte Text besteht die Prüfung nicht mehr, zum Beispiel weil sich die Kartentypen geändert haben. Er wird nicht ausgeliefert.",
         "explain_duplicate": "Die Kennung „{{id}}“ gehört schon einem anderen Dokument, das Vorrang hat (die früher angelegte Quelle gewinnt). Dieses hier wird nicht ausgeliefert. Vergib eine andere Kennung.",
-        "delete_conflict": "Das Dokument wurde inzwischen geändert und nicht gelöscht. Die Liste ist aktualisiert."
+        "delete_conflict": "Das Dokument wurde inzwischen geändert und nicht gelöscht. Die Liste ist aktualisiert.",
+        "unsupported": "wird nicht mehr unterstützt",
+        "unsupported_title": "Die alte Wandansicht gibt es seit Version 0.6.0 nicht mehr. Dieses Dokument wird nicht mehr gelesen; du kannst es ansehen und löschen."
       },
       "delete": {
         "button": "Löschen",
@@ -787,7 +738,8 @@
         "body_git": "In der Quelle wird die Datei per Commit entfernt und auf den Zweig der Quelle gepusht. Im Verlauf von Git lässt sie sich wiederfinden.",
         "body_path": "Die Datei wird im Ordner der Quelle gelöscht. Eine Wiederherstellung gibt es nicht.",
         "yes": "Endgültig löschen",
-        "done": "„{{path}}“ wurde gelöscht."
+        "done": "„{{path}}“ wurde gelöscht.",
+        "body_unsupported": "Das Dokument „{{path}}“ aus der Quelle „{{source}}“ wird gelöscht. Es ist die Konfiguration der alten Wandansicht und wird nicht mehr gelesen; kein Dashboard ändert sich dadurch."
       },
       "editor": {
         "back": "Dokumente",
@@ -811,8 +763,8 @@
         "label_rejected": "Abgelehnte Fassung von {{path}}"
       },
       "banner": {
-        "not_editable_title": "Dieses Dokument wird hier nicht bearbeitet",
-        "not_editable": "Es stammt aus der Übernahme der alten Wandansicht. Du kannst es ansehen.",
+        "not_editable_title": "Dieses Dokument wird nicht mehr unterstützt",
+        "not_editable": "Es ist die Konfiguration der alten Wandansicht, die es seit Version 0.6.0 nicht mehr gibt. Du kannst es ansehen und in der Dokumentenliste löschen.",
         "readonly_title": "Nur lesen",
         "readonly": "Die Quelle „{{source}}“ ist nicht beschreibbar. Du siehst den Text, kannst ihn aber nicht speichern.",
         "readonly_next": "Schreibzugriff unter „Quellen“ prüfen",
@@ -959,7 +911,7 @@
         "name_chars": "Erlaubt sind nur Buchstaben ohne Umlaute, Ziffern, Punkt, Minus und Unterstrich, keine Leerzeichen und keine Pfade.",
         "name_too_long": "Der Dateiname ist zu lang. Erlaubt sind 100 Zeichen vor der Endung.",
         "name_reserved": "Der Name access.yaml ist für die Rechte reserviert. Wähle einen anderen Namen oder die Art „Rechte“.",
-        "name_legacy": "Dateien mit .legacy vor der Endung gehören zur Übernahme der alten Wandansicht und lassen sich hier nicht anlegen.",
+        "name_legacy": "Dateien mit .legacy vor der Endung gehören zur alten Wandansicht, die nicht mehr unterstützt wird, und lassen sich nicht anlegen.",
         "name_exists": "In dieser Quelle gibt es schon eine Datei mit diesem Namen. Wähle einen anderen oder bearbeite die vorhandene.",
         "template": "Startpunkt",
         "template_blank": "Leeres Dashboard",

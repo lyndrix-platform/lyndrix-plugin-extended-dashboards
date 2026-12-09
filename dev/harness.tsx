@@ -6,8 +6,8 @@
 //
 // Query: ?lang=de|en  ?theme=light|dark  ?kiosk=1  ?client=<id>
 //   The address is left as it is, so the plugin resolves it the way it does in the shell:
-//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1  ?legacy=1 (the old wall)
-//   ?kiosk=1 naming no page → the old wall where it is set up (a wall tablet's former address)
+//   ?dashboard=<id>[&view=<id>]  ?overview=1  ?manage=1
+//   ?kiosk=1[&client=<tablet>] naming no page → the one dashboard (or the overview), opened as a kiosk
 //   nothing → the overview, or the one dashboard the account sees
 //   A custom-element card and a card that throws are variants of the preview's card package
 //   (dev/demo_pack.py: POST /dev/pack/variant?name=element|throw, then ?dashboard=demo-pack).
