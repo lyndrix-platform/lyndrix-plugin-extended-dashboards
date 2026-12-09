@@ -212,8 +212,8 @@ URL, damit er nicht in Proxy-Logs landet.
 **Im Browser:** `getUserMedia` mit `echoCancellation`, `noiseSuppression` und `autoGainControl`. Ein
 AudioWorklet mittelt das Mikrofon auf dem Audio-Thread auf 16 kHz herunter und gibt 20-ms-Frames ab; der
 Haupt-Thread reicht sie nur weiter. Wiedergabe und Aufnahme teilen sich einen `AudioContext`. Jarvis läuft so
-lange, wie eine Ansicht mit der Karte offen ist, auch hinter Nachtansicht und Raum-Popup. Stummschalten gilt je
-Tablet und übersteht ein Neuladen.
+lange, wie eine Ansicht mit der Karte offen ist, auch hinter Nachtansicht und Raum-Popup; die Nachtansicht zeigt
+den Zustand in der Fußzeile. Stummschalten gilt je Tablet und übersteht ein Neuladen.
 
 **Fully Kiosk:** Mikrofon-Freigabe (Web Content Settings → „Enable Microphone Access“) und „Autoplay Videos“
 einschalten. Ohne Autoplay startet der Browser Audio erst nach einer Berührung; bis dahin hört Jarvis auch

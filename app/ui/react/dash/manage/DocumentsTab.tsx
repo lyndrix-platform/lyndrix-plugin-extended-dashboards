@@ -206,15 +206,15 @@ export function DocumentsTab() {
                 <div className="ed-mg-row__main">
                   <div className="ed-mg-row__title">
                     <ViewLink view={{ page: 'editor', source: doc.source, path: doc.path }} className="ed-mg-row__name">
-                      {row.title ?? doc.path}
+                      {unsupported ? doc.path : row.title ?? doc.path}
                     </ViewLink>
                     <span className="ed-mg-badge">{t(doc.kind === 'access' ? 'dash.manage.kind.access' : doc.kind === 'legacy' ? 'dash.manage.kind.legacy' : 'dash.manage.kind.dashboard')}</span>
                     {unsupported && <span className="ed-mg-badge ed-mg-badge--unsupported" title={t('dash.manage.docs.unsupported_title')}><MIcon name="warning_shape" size={12} />{t('dash.manage.docs.unsupported')}</span>}
                     {readOnly && <span className="ed-mg-badge" title={t('dash.manage.docs.readonly_title')}><MIcon name="lock" size={12} />{t('dash.manage.docs.readonly')}</span>}
                   </div>
                   <p className="ed-mg-row__path">
-                    {row.title && <code>{doc.path}</code>}
-                    {doc.dashboard_id && <span>{t('dash.manage.docs.id')} <code>{doc.dashboard_id}</code></span>}
+                    {!unsupported && row.title && <code>{doc.path}</code>}
+                    {!unsupported && doc.dashboard_id && <span>{t('dash.manage.docs.id')} <code>{doc.dashboard_id}</code></span>}
                   </p>
                 </div>
                 <div className="ed-mg-row__source">
@@ -225,7 +225,8 @@ export function DocumentsTab() {
                   <Time at={doc.updated_at} />
                   {doc.updated_by && <span className="ed-mg-quiet ed-clip" title={doc.updated_by}>{doc.updated_by}</span>}
                 </div>
-                <StateCell row={row} />
+                {/* Nothing checks such a document any more: "valid" would promise too much. */}
+                {unsupported ? <div className="ed-mg-state-cell" /> : <StateCell row={row} />}
                 <div className="ed-mg-row__actions">
                   <ViewLink view={{ page: 'editor', source: doc.source, path: doc.path }} className="lx-btn lx-btn--secondary lx-btn--sm ed-btn" aria-label={t(viewOnly ? 'dash.manage.docs.view_file' : 'dash.manage.docs.edit_file', { path: doc.path })}>
                     <MIcon name={viewOnly ? 'preview' : 'edit'} size={15} />{t(viewOnly ? 'dash.manage.docs.view' : 'dash.manage.docs.edit')}
