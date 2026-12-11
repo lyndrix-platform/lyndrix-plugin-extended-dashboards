@@ -10,8 +10,8 @@ import { Icon } from '../../icons'
 import { useEntities, useEntity } from '../../store'
 import { Section, Sheet } from '../../ui/Sheet'
 import { useWords } from '../../useWords'
-import { detectorLevel, openingState, problemActive, useOpenings, useSafety } from '../../features/safety'
-import type { SmokeDetector } from '../../features/safety'
+import { detectorRow, openingState, problemActive, useOpenings, useSafety } from '../../features/safety'
+import type { DetectorRow, SmokeDetector } from '../../features/safety'
 import { Lines, useSince } from './rows'
 import type { RowTone } from './rows'
 
@@ -75,19 +75,28 @@ function problemLabel(entityId: string, t: (key: string) => string): string {
   return t('smoke.problem.other')
 }
 
+/** Tone and icon of a detector row; no green check where something cannot be read. */
+const SMOKE_ROW: Record<DetectorRow, { tone: RowTone | null; icon: string }> = {
+  fire: { tone: 'down', icon: 'local_fire_department' },
+  offline: { tone: 'warn', icon: 'warning' },
+  problem: { tone: 'warn', icon: 'warning' },
+  partly_unknown: { tone: null, icon: 'help' },
+  ok: { tone: 'ok', icon: 'check_circle' },
+}
+
 function SmokeRow({ detector, rooms }: { detector: SmokeDetector; rooms: readonly CardConfig[] }) {
   const { t } = useWords()
   const ids = [detector.entity, ...detector.problems]
-  const level = useEntities(ids, (get) => detectorLevel(detector, get))
+  const row = useEntities(ids, (get) => detectorRow(detector, get))
   // Which problem sensors report trouble.
   const problems = useEntities(ids, (get) => detector.problems.filter((id) => problemActive(get(id))).map((id) => problemLabel(id, t)).join(' · '))
   const main = useEntity(detector.entity)
   const room = detector.room ? rooms.find((card) => card.id === detector.room)?.name : undefined
-  const text = level === 'fire' ? t('smoke.fire') : isUnavailable(main) ? t('smoke.offline') : problems || t('smoke.ok')
+  const { tone, icon } = SMOKE_ROW[row]
   return (
-    <div className={`ed-hdr-row ed-hdr-row--${level === 'fire' ? 'down' : level === 'problem' ? 'warn' : 'ok'}`}>
-      <Icon name={level === 'ok' ? 'check_circle' : level === 'fire' ? 'local_fire_department' : 'warning'} size={22} />
-      <Lines title={detector.name ?? room ?? nameOf(detector.entity, main)} value={text} />
+    <div className={`ed-hdr-row${tone ? ` ed-hdr-row--${tone}` : ''}`}>
+      <Icon name={icon} size={22} />
+      <Lines title={detector.name ?? room ?? nameOf(detector.entity, main)} value={row === 'problem' ? problems : t(`smoke.${row}`)} />
       {room && detector.name && <small>{room}</small>}
     </div>
   )

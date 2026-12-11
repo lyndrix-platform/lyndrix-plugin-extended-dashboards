@@ -61,6 +61,21 @@ export function detectorLevel(detector: SmokeDetector, get: Get): Exclude<SmokeL
   return 'ok'
 }
 
+export type DetectorRow = 'fire' | 'offline' | 'problem' | 'partly_unknown' | 'ok'
+
+/**
+ * What a detector's row says. `partly_unknown`: a problem sensor that is not
+ * there to be read (unavailable, unknown, missing) raises no level, since a wall
+ * must not warn for ever about it, but the detector is not called all fine.
+ */
+export function detectorRow(detector: SmokeDetector, get: Get): DetectorRow {
+  const level = detectorLevel(detector, get)
+  if (level === 'fire') return 'fire'
+  if (dead(get(detector.entity))) return 'offline'
+  if (level === 'problem') return 'problem'
+  return detector.problems.some((id) => dead(get(id))) ? 'partly_unknown' : 'ok'
+}
+
 /** The worst of several levels; `none` when there are no detectors. */
 export function worstLevel(levels: readonly SmokeLevel[]): SmokeLevel {
   const real = levels.filter((level) => level !== 'none')

@@ -5,6 +5,15 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
+### Geändert
+
+- Rauchmelder: Lässt sich ein Zusatzsensor eines Melders (Batterie, Störung, Verbindung …) nicht lesen, also nicht
+  erreichbar, „unknown“ oder nicht vorhanden, steht in seiner Zeile der Hausübersicht „Status teils unbekannt“ mit
+  Fragezeichen statt „alles in Ordnung“ mit Haken. Rauch, ein nicht erreichbarer Melder und gemeldete Probleme gehen
+  vor. Warnstufe und Abzeichen ändern sich dadurch nicht.
+
 ## [0.6.0] - 2026-12-09
 
 Die Wandansicht des früheren Wall Dashboard ist entfernt. Ihr Funktionsumfang ist seit 0.4.0 ein Dashboard im

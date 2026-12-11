@@ -240,6 +240,7 @@
   "smoke": {
     "title": "Rauchmelder",
     "ok": "alles in Ordnung",
+    "partly_unknown": "Status teils unbekannt",
     "fire": "Rauch erkannt!",
     "offline": "nicht erreichbar",
     "problem": {

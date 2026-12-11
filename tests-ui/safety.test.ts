@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkOpenings, detectorLevel, openingState, firingIds, firingKey, openIds, problemActive, readSafety, smokeLevel, worstLevel } from '../app/ui/react/dash/features/safety/logic'
+import { checkOpenings, detectorLevel, detectorRow, openingState, firingIds, firingKey, openIds, problemActive, readSafety, smokeLevel, worstLevel } from '../app/ui/react/dash/features/safety/logic'
 import type { SmokeDetector } from '../app/ui/react/dash/features/safety/logic'
 import type { EntityState } from '../app/ui/react/dash/types'
 
@@ -104,4 +104,19 @@ test('a dead smoke detector never reads as ok (it is a problem), also one that i
   assert.equal(detectorLevel(detector, world({ 'demo/binary_sensor.smoke': s('unknown') })), 'problem')
   assert.equal(detectorLevel(detector, world({})), 'problem')
   assert.equal(smokeLevel([detector], world({ 'demo/binary_sensor.smoke': s('unavailable') })), 'problem')
+})
+
+test('a detector row: fire, offline, problem, partly unknown, ok - in that order', () => {
+  const quiet = { 'demo/binary_sensor.smoke': s('off'), 'demo/binary_sensor.fault': s('off'), 'demo/binary_sensor.online': s('on', { device_class: 'connectivity' }) }
+  assert.equal(detectorRow(detector, world(quiet)), 'ok')
+  for (const gone of [s('unavailable'), s('unknown')]) {
+    assert.equal(detectorRow(detector, world({ ...quiet, 'demo/binary_sensor.fault': gone })), 'partly_unknown')
+  }
+  const { 'demo/binary_sensor.fault': _missing, ...without } = quiet
+  assert.equal(detectorRow(detector, world(without)), 'partly_unknown')
+  // the level, and with it badge and shield, stays as before
+  assert.equal(detectorLevel(detector, world(without)), 'ok')
+  assert.equal(detectorRow(detector, world({ ...without, 'demo/binary_sensor.online': s('off', { device_class: 'connectivity' }) })), 'problem')
+  assert.equal(detectorRow(detector, world({ ...quiet, 'demo/binary_sensor.smoke': s('unavailable') })), 'offline')
+  assert.equal(detectorRow(detector, world({ ...without, 'demo/binary_sensor.smoke': s('on') })), 'fire')
 })
