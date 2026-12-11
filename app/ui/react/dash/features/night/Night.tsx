@@ -193,7 +193,7 @@ export function Night({ dashboard }: FeatureProps) {
     <>
       <span ref={probe} hidden />
       {!show && shield && <div className="ed-night-layer ed-night-layer--shield" aria-hidden="true" data-testid="night-shield" />}
-      {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length > 0} />}
+      {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length + dashboard.cards('pin').length > 0} />}
     </>
   )
 }

@@ -5,14 +5,23 @@
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const dir = 'tests-ui'
 const entries = readdirSync(dir).filter((f) => f.endsWith('.test.ts')).map((f) => join(dir, f))
 const out = mkdtempSync(join(tmpdir(), 'extended-dashboards-ui-tests-'))
+// jsdom (card tests that need a DOM) cannot be bundled; the output lives outside the repo.
+const jsdom = pathToFileURL(createRequire(import.meta.url).resolve('jsdom')).href
+const externalJsdom = {
+  name: 'external-jsdom',
+  setup: (b) => b.onResolve({ filter: /^jsdom$/ }, () => ({ path: jsdom, external: true })),
+}
 try {
   await build({
+    plugins: [externalJsdom],
     entryPoints: entries,
     outdir: out,
     bundle: true,

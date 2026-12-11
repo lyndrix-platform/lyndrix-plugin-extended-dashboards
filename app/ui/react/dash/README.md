@@ -12,6 +12,7 @@ global is patched.
 |---|---|
 | `types.ts`, `api.ts`, `errors.ts` | wire types, fetch client (`DashApiError`), error code to text key |
 | `sse.ts`, `stream.ts`, `feeds.ts` | pure SSE parser, view stream with backoff/watchdog, timers/notices polling |
+| `cards/pin.tsx`, `cards/pin/`, `../lib/elevation.ts` | the `pin` card: status and flows, and the approval messages on the Jarvis socket |
 | `kv.ts`, `store.ts`, `session.ts`, `uiState.ts` | stores (entities by qualified id, link, busy, toasts, confirm, sheet) |
 | `actions.ts`, `cardData.ts` | `call()` and card data |
 | `contract.ts`, `registry.ts`, `CardHost.tsx`, `ElementCard.tsx` | card contract, registry, host frame, custom-element adapter |

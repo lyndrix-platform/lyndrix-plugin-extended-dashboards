@@ -194,6 +194,15 @@
         "additionalProperties": false
       }
     },
+    "pin": {
+      "title": "PIN approval",
+      "description": "Unlock the voice assistant of this tablet for a few minutes with a PIN, talk, confirm and lock again. Needs the PIN approval plugin.",
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
     "timer": {
       "title": "Timers",
       "description": "Running timers with presets and a custom duration.",

@@ -8,7 +8,7 @@ Popup, ein Nachtmodus). Der Browser spricht ausschließlich mit Lyndrix. Die Zug
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.6.1 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.7.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.13.0, Platzierung `any` |
@@ -22,7 +22,8 @@ Ausführlich in `docs/`: [Dashboard-Format](docs/dashboard-format.md), [API](doc
 Version 0.2.0 war die erste veröffentlichte Version; 0.3.0 ergänzt Karten-Pakete, 0.4.0 die Dashboard-Oberfläche,
 0.5.0 die Seite für die Zugänge der Konnektoren. **0.6.0 entfernt die Wandansicht des früheren Wall Dashboard**
 (Oberfläche, Routen, Einstellungen); ihr Funktionsumfang ist ein Dashboard im Bühnen-Layout. Was ein Betreiber
-dafür tun muss, steht unter [Umstieg auf 0.6.0](#umstieg-auf-060). Was geprüft ist und was nicht:
+dafür tun muss, steht unter [Umstieg auf 0.6.0](#umstieg-auf-060). 0.7.0 ergänzt die Karte `pin`
+([PIN-Freigabe](#pin-freigabe)). Was geprüft ist und was nicht:
 
 - **Oberfläche:** eine Übersicht, die Dashboard-Seite mit Raster-Ansicht für die Shell und Bühne für Wand-Tablets,
   und die Verwaltung (`?manage=1`: Dokumente mit YAML-Editor, Quellen, Rechte, Zugänge).
@@ -42,7 +43,8 @@ dafür tun muss, steht unter [Umstieg auf 0.6.0](#umstieg-auf-060). Was geprüft
   seiner Karten enthält, und die Verwaltung listet die Pakete mit ihrem Zustand (Reiter „Quellen").
 - **Nicht geprüft:** die Anzeige auf den Tablets selbst (Fully-Anbindung, Ladezeit, Bildrate) und Jarvis mit
   echtem Mikrofon und Lautsprecher am Gerät. Die Jarvis-Karte ist bisher nur in Chrome gegen eine nachgebaute
-  Gegenstelle durchgespielt (siehe „Jarvis“).
+  Gegenstelle durchgespielt (siehe „Jarvis“). Die Karte `pin` ist nur gegen nachgebaute Gegenstellen geprüft, noch
+  nicht gegen das PIN-Plugin und eine Sprachinstanz mit Freigabe.
 - **Noch nicht enthalten:** Aufgaben kommen nur aus `todo`-Entities von Home Assistant, nicht aus Vikunja. Ein
   abgelaufener Timer wird angezeigt, aber nicht angesagt und nicht mit Ton gemeldet. Der Strompreis-Verlauf fehlt.
   Die Verwaltung hat noch keine Seite für die Ziele der Online-Prüfung (sie gehen über die API des Konnektors) und
@@ -218,6 +220,54 @@ den Zustand in der Fußzeile. Stummschalten gilt je Tablet und übersteht ein Ne
 **Fully Kiosk:** Mikrofon-Freigabe (Web Content Settings → „Enable Microphone Access“) und „Autoplay Videos“
 einschalten. Ohne Autoplay startet der Browser Audio erst nach einer Berührung; bis dahin hört Jarvis auch
 nichts, und die Karte bittet um einen Tipp.
+
+## PIN-Freigabe
+
+Die Karte `pin` gibt den Sprachassistenten eines Tablets für wenige Minuten frei. Geprüft wird die PIN nicht von
+diesem Plugin, sondern vom Plugin `lyndrix.plugin.pin_approval`; die Karte ist nur dessen Oberfläche und die Brücke
+zur Sprachverbindung.
+
+**Voraussetzungen:**
+
+| was | wofür |
+|---|---|
+| Plugin `lyndrix.plugin.pin_approval`, eingerichtet und eingeschaltet | prüft die PIN und stellt die Freigabe aus |
+| Lyndrix-Shell ab 1.11.0 | liefert das Ziffernfeld (`PinDialog`) |
+| Jarvis wie oben eingerichtet, Sprachinstanz mit Freigabe-Unterstützung | nimmt die Freigabe an |
+| Tablet-Kennung `?client=` | muss beim PIN-Plugin als Tablet eingetragen sein |
+| Konto des Tablets | Schaltrecht der Ansicht, `api:write` dieses Plugins (Jarvis-Sitzung) und das Freigabe-Recht des PIN-Plugins |
+
+Fehlt etwas davon, sagt die Karte, was fehlt, und bietet kein Entsperren an. Die Karte startet die
+Sprachverbindung wie die Karte `jarvis` (Mikrofon, Wake-Wort); beide teilen sich eine Verbindung.
+
+**Ablauf:** „Mit PIN freigeben“ öffnet das Ziffernfeld der Shell. Die Länge der Eingabe wird nicht angezeigt, ohne
+Eingabe schließt es nach 30 s. Nach der PIN zeigt die Karte die Restzeit und diese Knöpfe:
+
+- **Tippen und sprechen:** genau ein Satz wird aufgenommen. Der erkannte Satz erscheint auf der Karte und geht
+  erst mit **Senden** an den Assistenten; **Verwerfen** löscht ihn.
+- **Rückfragen** eines laufenden Auftrags erscheinen mit **Erlauben** und **Ablehnen**. Die Knöpfe reagieren erst
+  kurz nach dem Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Ein Text, der nicht ganz
+  angezeigt werden kann, lässt sich nur ablehnen.
+- **Sperren** beendet die Freigabe sofort und widerruft sie beim Server.
+
+Nichts davon passiert ohne Tipp. Die Freigabe endet außerdem mit Ablauf der Zeit, beim Ausschalten des Mikrofons,
+beim Abriss der Sprachverbindung (auch wenn eine Ansicht ohne Karte `pin` oder `jarvis` geöffnet wird) und wenn das
+PIN-Plugin abgeschaltet wird (innerhalb von 30 s). Läuft nach einem Neuladen der Seite beim Server noch eine
+Freigabe dieses Tablets, bietet die Karte **Widerrufen** an.
+
+PIN und Ticket speichert die Karte nirgends und protokolliert sie nicht: Die PIN geht an das PIN-Plugin, das Ticket
+von dort direkt in den Socket.
+
+**Nachrichten auf dem Jarvis-Socket** (zusätzlich zum Protokoll v0):
+
+- Server → Tablet: `session` (`nonce`, nach der Anmeldung), `elevated` (`until`, Unix-Sekunden), `elevation_ended`
+  (`reason`: `expired`, `locked`, `reconnect`, `muted`, `rejected`), `elevated_transcript` (`id`, `text`),
+  `elevated_approval` (`task_id`, `text`).
+- Tablet → Server: `elevate` (`grant`), `lock`, `talk`, `send` (`id`), `cancel` (`id`), `decide` (`task_id`,
+  `decision`: `approve` oder `deny`).
+
+Schickt der Server 5 s nach der Anmeldung kein `session`, zeigt die Karte „Die Sprachinstanz unterstützt das noch
+nicht.“
 
 ## Berechtigungen
 

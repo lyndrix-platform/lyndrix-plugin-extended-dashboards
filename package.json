@@ -1,7 +1,7 @@
 {
   "name": "lyndrix-plugin-extended-dashboards-ui",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "build": "vite build --config vite.ui.config.ts && vite build --config vite.manage.config.ts",
@@ -25,6 +25,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "i18next": "^26.7.2",
+    "jsdom": "^26.1.0",
     "react-i18next": "^17.1.13",
     "typescript": "^5.6.2",
     "vite": "^5.4.10"

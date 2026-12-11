@@ -515,6 +515,7 @@ def test_builtin_registry_loads_and_is_cached():
         "pipeline",
         "notices",
         "jarvis",
+        "pin",
         "clock",
         "weather",
         "people",

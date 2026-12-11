@@ -118,6 +118,7 @@ Dashboard-weit, optional, jedes mit eigenem Schema. Ihre Entities zählen zu den
 | `people` | Wer ist zu Hause; öffnet die Hausübersicht. |
 | `notices` | Neuester Hinweis einer Automatisierung samt Liste. |
 | `jarvis` | Zustand des Sprachassistenten und letzter Wortwechsel. |
+| `pin` | Sprachassistenten des Tablets per PIN für kurze Zeit freigeben, sprechen, bestätigen, sperren (siehe README, „PIN-Freigabe“). |
 | `timer` | Laufende Timer mit Voreinstellungen. |
 | `room` | Raumkachel mit Licht, Anwesenheit, Temperatur; das Popup hat Lichter, Schalter, Szenen, Rollläden, Medien, Sensoren, Klima. |
 | `all-lights` | Alle Lichter des Hauses auf einmal, optional Lichtgruppen als Chips. |
@@ -319,6 +320,12 @@ Zusätzliche Attribute für den Browser: keine.
 | `persons[].label` | Text | ja | 1–3 Zeichen |
 | `persons[].name` | Text |  | höchstens 40 Zeichen |
 | `persons[].entity` | Entity (person, device_tracker) | ja |  |
+
+#### Karte `pin`
+
+Zusätzliche Attribute für den Browser: keine.
+
+Keine eigenen Felder.
 
 #### Karte `pipeline`
 
