@@ -131,6 +131,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A question is read in the order of its characters: right-to-left letters must not rearrange a command. */
+.ed-root .ed-pin__ask .ed-pin__text {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
 .ed-root .ed-pin__note {
   display: grid;
   gap: 8px;

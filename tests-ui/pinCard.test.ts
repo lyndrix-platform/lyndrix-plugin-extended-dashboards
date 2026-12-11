@@ -575,6 +575,9 @@ test('line breaks and tabs are shown as sent and do not count as hidden characte
   const rule = /\.ed-pin__text \{([^}]*)\}/.exec(css)![1]
   assert.match(rule, /white-space: pre-wrap;/)
   assert.match(rule, /overflow-wrap: anywhere;/)
+  const order = /\.ed-pin__ask \.ed-pin__text \{([^}]*)\}/.exec(css)![1]
+  assert.match(order, /direction: ltr;/)
+  assert.match(order, /unicode-bidi: bidi-override;/)
 })
 
 for (const [name, over, expected] of [

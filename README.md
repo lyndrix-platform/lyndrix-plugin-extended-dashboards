@@ -248,7 +248,7 @@ Eingabe schließt es nach 30 s. Nach der PIN zeigt die Karte die Restzeit und di
 - **Rückfragen** eines laufenden Auftrags erscheinen mit **Erlauben** und **Ablehnen**. Der Text steht immer ganz
   über den Knöpfen (passt er nicht in die Karte, scrollt die Karte), und die Knöpfe reagieren erst kurz nach dem
   Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Der Text erscheint mit seinen
-  Zeilenumbrüchen.
+  Zeilenumbrüchen und streng von links nach rechts, damit auch rechtsläufige Buchstaben nichts umordnen.
 - Die Antwort ist an den angezeigten Text gebunden: Die Sprachinstanz schickt mit der Rückfrage eine `qid` (SHA-256
   des Texts), die Karte sendet genau die `qid` der angezeigten Rückfrage zurück. Kommt zum selben Auftrag eine neue
   Rückfrage, ersetzt sie die alte mit einem Hinweis, und die Knöpfe sind wieder kurz gesperrt. **Nur ablehnen**
