@@ -2,6 +2,7 @@
 // and Fully's screen dimming. Touch and motion wake the page for a while; smoke
 // always does.
 import React from 'react'
+import { elevation } from '../../../lib/elevation'
 import { dayMonthText, clockText, num, weekdayText } from '../../../lib/format'
 import { dimScreen, onMotion, restoreScreen } from '../../../lib/fully'
 import { useJarvis } from '../../../lib/jarvis'
@@ -124,7 +125,10 @@ export function Night({ dashboard }: FeatureProps) {
   const awake = useTicking(() => Date.now() < awakeUntil)
   const wakeMs = (config?.wakeSeconds ?? 30) * 1000
   const wake = React.useCallback(() => setAwakeUntil(Date.now() + wakeMs), [wakeMs])
-  const active = covers && night
+  // An approval, and the question it may bring, is never covered: the night view waits until it is over.
+  const approval = React.useSyncExternalStore(elevation.view.subscribe, elevation.view.get)
+  const approving = approval.pending || approval.until !== null
+  const active = covers && night && !approving
   // Smoke wakes the screen: the alarm is never drawn on a dimmed night view.
   const show = active && !awake && sheet === null && !fire
 
@@ -193,7 +197,7 @@ export function Night({ dashboard }: FeatureProps) {
     <>
       <span ref={probe} hidden />
       {!show && shield && <div className="ed-night-layer ed-night-layer--shield" aria-hidden="true" data-testid="night-shield" />}
-      {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length > 0} />}
+      {show && config && <NightLayer config={config} onWake={wake} jarvis={dashboard.cards('jarvis').length + dashboard.cards('pin').length > 0} />}
     </>
   )
 }

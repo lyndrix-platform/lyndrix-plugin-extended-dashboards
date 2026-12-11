@@ -1231,6 +1231,77 @@
         "err_group_long": "A group name has at most {{max}} characters.",
         "err_secret_store": "The secret store is not available, so the credentials could not be stored. Try again in a moment."
       }
+    },
+    "pin": {
+      "title": "PIN approval",
+      "locked": "Locked",
+      "unlock": "Unlock with PIN",
+      "unlocked": "Unlocked",
+      "remaining": "Time left",
+      "lock": "Lock now",
+      "talk": "Tap to talk",
+      "listening": "Listening …",
+      "send": "Send",
+      "cancel": "Discard",
+      "activating": "PIN accepted, waiting for the voice server …",
+      "loading": "Loading …",
+      "retry": "Try again",
+      "readonly": "Read only here: unlocking needs the right to control this view.",
+      "old_shell": "This Lyndrix interface is too old for the PIN card. Update the shell.",
+      "locked_all": "Locked until an admin unlocks it.",
+      "truncated_heard": "The sentence is too long to show in full, so it can only be discarded.",
+      "locked_out": "Locked after wrong entries, {{time}} left",
+      "revoke": "Revoke",
+      "leftover": "An approval from this tablet is still active on the server until {{time}}.",
+      "unrevoked": "Locked on this tablet, but the server did not confirm the revocation. It expires at {{time}}.",
+      "ask": {
+        "title": "The run asks",
+        "approve": "Allow",
+        "deny": "Deny",
+        "more": "({{count}} more waiting)",
+        "truncated": "The text is too long to show in full, so it can only be denied.",
+        "changed": "The question has changed. Read it again.",
+        "altered": "The text carries hidden or control characters, so it can only be denied.",
+        "unbound": "The voice server did not bind this question to its text, so it can only be denied."
+      },
+      "ended": {
+        "expired": "The approval has expired.",
+        "locked": "Locked again.",
+        "reconnect": "The voice connection was interrupted, the approval has ended.",
+        "muted": "The microphone was muted, the approval has ended.",
+        "rejected": "The voice server rejected the approval.",
+        "no_answer": "The voice server did not confirm the approval."
+      },
+      "voice": {
+        "muted": "Microphone is off. Turn it on to unlock.",
+        "connecting": "Connecting to the voice server …",
+        "waiting": "Waiting for the voice server …",
+        "unsupported": "The voice server does not support this yet."
+      },
+      "error": {
+        "wrong_pin": "Wrong PIN.",
+        "client_not_allowed": "This tablet is not allowed to unlock.",
+        "locked": "Locked after wrong entries.",
+        "not_configured": "PIN approval is not configured.",
+        "disabled": "PIN approval is switched off.",
+        "forbidden": "This account may not use the PIN approval.",
+        "not_installed": "The PIN approval plugin is not installed or not active.",
+        "unavailable": "The PIN approval is not available right now.",
+        "rate_limited": "Too many requests. Try again in a moment.",
+        "network": "No connection to the server.",
+        "unauthorized": "The login has expired.",
+        "failed": "The request failed.",
+        "voice_lost": "The voice connection changed. Enter the PIN again."
+      },
+      "dialog": {
+        "title": "Enter PIN",
+        "prompt": "Enter PIN",
+        "entered": "Entry present",
+        "ok": "OK",
+        "delete": "Delete",
+        "keypad": "Keypad",
+        "locked": "Locked"
+      }
     }
   }
 }

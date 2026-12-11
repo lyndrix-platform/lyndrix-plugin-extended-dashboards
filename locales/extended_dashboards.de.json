@@ -1231,6 +1231,77 @@
         "err_group_long": "Ein Gruppenname hat höchstens {{max}} Zeichen.",
         "err_secret_store": "Der Geheimnisspeicher ist nicht erreichbar, die Zugangsdaten wurden nicht gespeichert. Versuche es gleich noch einmal."
       }
+    },
+    "pin": {
+      "title": "PIN-Freigabe",
+      "locked": "Gesperrt",
+      "unlock": "Mit PIN freigeben",
+      "unlocked": "Freigegeben",
+      "remaining": "Restzeit",
+      "lock": "Sperren",
+      "talk": "Tippen und sprechen",
+      "listening": "Hört zu …",
+      "send": "Senden",
+      "cancel": "Verwerfen",
+      "activating": "PIN angenommen, warte auf die Sprachinstanz …",
+      "loading": "Lädt …",
+      "retry": "Erneut versuchen",
+      "readonly": "Hier nur lesend: Zum Freigeben brauchst du das Schaltrecht dieser Ansicht.",
+      "old_shell": "Diese Lyndrix-Oberfläche ist für die PIN-Karte zu alt. Aktualisiere die Shell.",
+      "locked_all": "Gesperrt, bis ein Admin entsperrt.",
+      "truncated_heard": "Der Satz ist zu lang, um ihn ganz zu zeigen. Er lässt sich deshalb nur verwerfen.",
+      "locked_out": "Nach Fehleingaben gesperrt, noch {{time}}",
+      "revoke": "Widerrufen",
+      "leftover": "Auf dem Server läuft noch eine Freigabe dieses Tablets bis {{time}}.",
+      "unrevoked": "Auf diesem Tablet gesperrt, aber der Server hat den Widerruf nicht bestätigt. Die Freigabe läuft um {{time}} ab.",
+      "ask": {
+        "title": "Rückfrage",
+        "approve": "Erlauben",
+        "deny": "Ablehnen",
+        "more": "(noch {{count}} weitere)",
+        "truncated": "Der Text ist zu lang, um ihn ganz zu zeigen. Er lässt sich deshalb nur ablehnen.",
+        "changed": "Die Rückfrage hat sich geändert. Lies sie noch einmal.",
+        "altered": "Der Text enthält unsichtbare Zeichen oder Steuerzeichen. Er lässt sich deshalb nur ablehnen.",
+        "unbound": "Die Sprachinstanz hat die Rückfrage nicht an ihren Text gebunden. Deshalb lässt sie sich nur ablehnen."
+      },
+      "ended": {
+        "expired": "Die Freigabe ist abgelaufen.",
+        "locked": "Wieder gesperrt.",
+        "reconnect": "Die Sprachverbindung war unterbrochen, die Freigabe ist beendet.",
+        "muted": "Das Mikrofon wurde ausgeschaltet, die Freigabe ist beendet.",
+        "rejected": "Die Sprachinstanz hat die Freigabe abgelehnt.",
+        "no_answer": "Die Sprachinstanz hat die Freigabe nicht bestätigt."
+      },
+      "voice": {
+        "muted": "Das Mikrofon ist aus. Schalte es ein, um freizugeben.",
+        "connecting": "Verbindet mit der Sprachinstanz …",
+        "waiting": "Wartet auf die Sprachinstanz …",
+        "unsupported": "Die Sprachinstanz unterstützt das noch nicht."
+      },
+      "error": {
+        "wrong_pin": "Falsche PIN.",
+        "client_not_allowed": "Dieses Tablet darf nicht freigeben.",
+        "locked": "Nach Fehleingaben gesperrt.",
+        "not_configured": "Die PIN-Freigabe ist nicht eingerichtet.",
+        "disabled": "Die PIN-Freigabe ist abgeschaltet.",
+        "forbidden": "Dieses Konto darf die PIN-Freigabe nicht nutzen.",
+        "not_installed": "Das Plugin für die PIN-Freigabe ist nicht installiert oder nicht aktiv.",
+        "unavailable": "Die PIN-Freigabe ist gerade nicht erreichbar.",
+        "rate_limited": "Zu viele Anfragen. Versuch es gleich noch einmal.",
+        "network": "Keine Verbindung zum Server.",
+        "unauthorized": "Die Anmeldung ist abgelaufen.",
+        "failed": "Die Anfrage ist fehlgeschlagen.",
+        "voice_lost": "Die Sprachverbindung hat gewechselt. Gib die PIN noch einmal ein."
+      },
+      "dialog": {
+        "title": "PIN eingeben",
+        "prompt": "PIN eingeben",
+        "entered": "Eingabe vorhanden",
+        "ok": "OK",
+        "delete": "Löschen",
+        "keypad": "Ziffernfeld",
+        "locked": "Gesperrt"
+      }
     }
   }
 }

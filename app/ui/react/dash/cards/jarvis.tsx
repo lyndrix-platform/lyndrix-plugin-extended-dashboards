@@ -14,7 +14,7 @@ import schema from './schemas'
 // The last exchange stays readable for a while, then the card goes quiet again.
 const TURN_VISIBLE_MS = 10 * 60 * 1000
 // Errors the client does not retry on its own get a button.
-const MANUAL = new Set(['superseded', 'proto', 'mic_denied', 'mic_failed', 'auth'])
+export const JARVIS_MANUAL_REASONS: ReadonlySet<string> = new Set(['superseded', 'proto', 'mic_denied', 'mic_failed', 'auth'])
 const LIVE: Record<string, string> = {
   idle: 'mic', listening: 'mic', followup: 'mic', recording: 'mic', thinking: 'progress', speaking: 'speaker', muted: 'mic_off',
 }
@@ -48,7 +48,7 @@ function Jarvis() {
             <b className="ed-clip">{title}</b>
             <span className="ed-jv__hint" role="status">{hint}</span>
           </div>
-          {error && view.reason && MANUAL.has(view.reason) && (
+          {error && view.reason && JARVIS_MANUAL_REASONS.has(view.reason) && (
             <button type="button" className="ed-tap ed-jv__btn" onClick={reconnectJarvis}>{t('jarvis.reconnect')}</button>
           )}
         </div>

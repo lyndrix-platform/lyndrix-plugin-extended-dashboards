@@ -17,6 +17,7 @@ import { media } from './media'
 import { modeSelect } from './mode-select'
 import { notices } from './notices'
 import { people } from './people'
+import { pin } from './pin'
 import { pipeline } from './pipeline'
 import { quick } from './quick'
 import { room } from './room'
@@ -41,6 +42,7 @@ export const builtinCards: Record<string, CardDefinition> = {
   'mode-select': modeSelect,
   notices,
   people,
+  pin,
   pipeline,
   quick,
   room,

@@ -6,13 +6,15 @@
 import type {
   AccessBody, CardsBody, CardDataBody, CheckWriteBody, ConnectorInfo, DashboardResponse, DashboardSummary, DocBody, DocListBody, JarvisSession,
   QueryKind, RevisionBody, RevisionItem, SaveBody, SourceInput, SourceItem, SourcesBody, SyncReport, TimerItem, TimersBody,
-  NoticesBody, ValidateBody,
+  NoticesBody, ValidateBody, PinGrant, PinStatus,
 } from './types'
 
 import { parseRetryAfter } from './backoff'
 
 export const PLUGIN_ID = 'lyndrix.plugin.extended_dashboards'
 export const API_BASE = `/api/plugins/${PLUGIN_ID}`
+/** The PIN approval plugin: the one other plugin the `pin` card talks to. */
+export const PIN_API_BASE = '/api/plugins/lyndrix.plugin.pin_approval'
 // Same key the shell uses.
 export const TOKEN_KEY = 'lyndrix_token'
 const REQUEST_TIMEOUT_MS = 15000
@@ -63,6 +65,16 @@ export async function errorFromResponse(res: Response): Promise<DashApiError> {
       detail = body.error.detail
       errorBody = body.error
       if (Array.isArray(body.error.issues)) issues = body.error.issues
+    } else if (isRecord(body) && typeof body.error === 'string') {
+      // The PIN approval answers {"error": "wrong_pin"} and puts details next to it.
+      code = body.error
+      message = body.error
+      errorBody = body
+    } else if (isRecord(body) && isRecord(body.detail) && typeof body.detail.error === 'string') {
+      // The same body, wrapped by the web framework.
+      code = body.detail.error
+      message = body.detail.error
+      errorBody = body.detail
     } else if (isRecord(body) && typeof body.detail === 'string') {
       // The core's own guard (missing permission) answers {"detail": "…"}.
       message = body.detail
@@ -117,6 +129,11 @@ async function request(path: string, init: RequestInit = {}, allow304 = false, t
     outer?.removeEventListener('abort', onOuterAbort)
   }
   if (res.status === 401) {
+    // The PIN approval answers a wrong PIN with 401: that is not a lost login.
+    if (base === PIN_API_BASE) {
+      const own = await errorFromResponse(res.clone())
+      if (own.code === 'wrong_pin') throw own
+    }
     // The editor holding unsaved text claims the 401 (see setUnauthorizedHandler): no redirect, the token stays.
     if (unauthorizedHandler?.()) throw new DashApiError(401, 'unauthorized', 'Unauthorized')
     localStorage.removeItem(TOKEN_KEY)
@@ -208,6 +225,16 @@ export const dashApi = {
     } catch (err) {
       return !(err instanceof DashApiError && err.status === 403)
     }
+  },
+
+  // The PIN approval (`lyndrix.plugin.pin_approval`). The PIN and the grant in
+  // the answer are passed through; neither is kept or logged here.
+  pinStatus: async (client: string): Promise<PinStatus> =>
+    (await request(`/status?client=${enc(client)}`, {}, false, REQUEST_TIMEOUT_MS, PIN_API_BASE)).json(),
+  pinApprove: async (client: string, nonce: string | number, pin: string): Promise<PinGrant> =>
+    (await request('/approvals', json({ client, nonce, pin }), false, REQUEST_TIMEOUT_MS, PIN_API_BASE)).json(),
+  pinRevoke: async (approvalId: string | number): Promise<void> => {
+    await request(`/approvals/${enc(String(approvalId))}`, { method: 'DELETE' }, false, REQUEST_TIMEOUT_MS, PIN_API_BASE)
   },
 
   /**

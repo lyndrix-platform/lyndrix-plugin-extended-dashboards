@@ -14,6 +14,8 @@
 //                    {"type":"play_start","id":…,"sample_rate":…,"channels":1,"format":"pcm16le"}
 //                    binary audio, then {"type":"play_end","id":…}; {"type":"stop"} cuts it off
 //                    {"type":"ping"} every 15 s
+//   The PIN approval adds its own messages in both directions: lib/elevation.ts.
+//
 //   close codes      4400 bad proto/rate · 4401 token refused · 4409 replaced by a newer connection
 //                    for this tablet — none of the three is retried automatically.
 //
@@ -28,6 +30,7 @@ import * as React from 'react'
 import { dashApi } from '../dash/api'
 import { ValueStore } from '../dash/kv'
 import type { JarvisSession } from '../dash/types'
+import { elevation } from './elevation'
 
 export type JarvisPhase =
   | 'off' | 'connecting' | 'idle' | 'listening' | 'recording' | 'thinking' | 'speaking' | 'muted' | 'error'
@@ -192,6 +195,7 @@ export class JarvisClient {
     this.tap?.port.postMessage({ active: !muted })
     this.stream?.getAudioTracks().forEach((track) => (track.enabled = !muted))
     this.send({ type: 'mute', on: muted })
+    if (muted) elevation.muted()
   }
 
   // ── Session and socket ────────────────────────────────────────────────────
@@ -242,6 +246,7 @@ export class JarvisClient {
         type: 'hello', proto: session.proto, client: session.client, token: session.token, sample_rate: TARGET_RATE,
       }))
       patch({ phase: 'listening', followup: false })
+      elevation.open((message) => this.send(message))
       if (this.ws === ws && jarvisView.get().muted) this.send({ type: 'mute', on: true })
       void this.startMic()
       window.clearInterval(this.watchdog)
@@ -259,6 +264,7 @@ export class JarvisClient {
       if (this.ws !== ws) return
       this.ws = null
       window.clearInterval(this.watchdog)
+      elevation.close()
       this.releaseMic()
       this.stopAllPlays(false)
       if (this.stopped) return
@@ -286,6 +292,7 @@ export class JarvisClient {
     const ws = this.ws
     this.ws = null
     window.clearInterval(this.watchdog)
+    elevation.close()
     if (ws && ws.readyState <= WebSocket.OPEN) ws.close(code)
   }
 
@@ -307,6 +314,7 @@ export class JarvisClient {
       case 'state': {
         const state = String(message.state)
         if (!SERVER_STATES.has(state)) break
+        elevation.state(state)
         const detail = typeof message.detail === 'string' && message.detail ? message.detail.slice(0, 120) : null
         patch({
           phase: state as JarvisPhase,
@@ -335,6 +343,8 @@ export class JarvisClient {
       case 'stop':
         this.stopAllPlays(true)
         break
+      default:
+        elevation.message(message)
     }
   }
 

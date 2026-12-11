@@ -1,0 +1,149 @@
+/* `pin` card. A cell that is too small scrolls: the lock button stays reachable. */
+/* The card takes the height of its cell and no more: what does not fit scrolls inside it. Without this a long
+   question grows past a stage cell, and the stage cuts the buttons off. */
+.ed-root .ed-bare.ed-card--pin {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+/* In a stage's side column the cell gives way too (its `flex` is inline); in the strip the height is capped. */
+.ed-root .ed-page--stage .ed-cell--stack:has(> .ed-card--pin) {
+  flex-shrink: 1 !important;
+  /* The cards around it keep some room. */
+  max-height: 70%;
+}
+.ed-root .ed-strip .ed-pin {
+  max-height: 480px;
+}
+.ed-root .ed-pin {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ed-muted) transparent;
+}
+.ed-root .ed-pin > * {
+  flex: none;
+}
+.ed-root .ed-pin__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ed-root .ed-pin__orb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ed-faint);
+  color: var(--ed-muted);
+}
+.ed-root .ed-pin--open .ed-pin__orb {
+  background: color-mix(in srgb, var(--ed-warn) 20%, transparent);
+  color: var(--ed-warn);
+}
+.ed-root .ed-pin__head {
+  flex: 1;
+  min-width: 0;
+}
+.ed-root .ed-pin__head b {
+  display: block;
+  font-size: 1.125em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ed-root .ed-pin__head span {
+  display: block;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+  line-height: 1.35;
+}
+.ed-root .ed-pin__remaining {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ed-root .ed-pin__remaining b {
+  font-size: 1.5em;
+  color: var(--ed-warn);
+}
+.ed-root .ed-pin__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ed-root .ed-pin__btn {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 14px;
+  background: var(--ed-faint);
+  color: var(--ed-ink);
+  font-weight: 600;
+  text-align: center;
+}
+/* Two buttons share a row only while both labels fit on one line. */
+.ed-root .ed-pin__row .ed-pin__btn {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.ed-root .ed-pin__btn--go {
+  border-color: color-mix(in srgb, var(--ed-acc) 45%, transparent);
+  background: color-mix(in srgb, var(--ed-acc) 18%, transparent);
+}
+.ed-root .ed-pin__btn:disabled {
+  opacity: 0.45;
+}
+.ed-root .ed-pin__unlock {
+  flex: none;
+}
+.ed-root .ed-pin__ask,
+.ed-root .ed-pin__heard {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ed-soft);
+  border-radius: 14px;
+}
+.ed-root .ed-pin__ask {
+  border-color: color-mix(in srgb, var(--ed-warn) 55%, transparent);
+}
+.ed-root .ed-pin__more {
+  color: var(--ed-muted);
+  font-weight: 400;
+}
+/* The whole sentence or command stands above its buttons: it never scrolls in a box of its own, or the button
+   below would be there before the end is. A long one makes the card scroll. */
+.ed-root .ed-pin__text {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A question is read in the order of its characters: right-to-left letters must not rearrange a command. */
+.ed-root .ed-pin__ask .ed-pin__text {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+.ed-root .ed-pin__note {
+  display: grid;
+  gap: 8px;
+  color: var(--ed-muted);
+  font-size: 0.8125em;
+}
+.ed-root .ed-pin__warn {
+  margin: 0;
+  color: var(--ed-alert-text);
+  font-size: 0.8125em;
+}

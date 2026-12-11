@@ -5,6 +5,24 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
+### Hinzugefügt
+- **Karte `pin`:** gibt den Sprachassistenten eines Tablets per PIN für wenige Minuten frei (Plugin
+  `lyndrix.plugin.pin_approval`, Ziffernfeld `PinDialog` der Shell ab 1.11.0). Sie zeigt Gesperrt, die Restzeit,
+  den Sperr-Countdown nach Fehleingaben (bei einer Gesamtsperre ohne Countdown: „bis ein Admin entsperrt“) und sagt,
+  wenn etwas fehlt (nicht eingerichtet, abgeschaltet, Shell zu alt, Sprachinstanz unterstützt es noch nicht).
+- **Brücke zum Jarvis-Socket:** `elevate`, `lock`, `talk`, Anzeige des erkannten Satzes mit Senden und Verwerfen,
+  Rückfragen laufender Aufträge mit Erlauben und Ablehnen, die Antwort an den angezeigten Text gebunden (`qid`).
+  Gesendet wird nur auf Tipp; PIN und Ticket werden weder
+  gespeichert noch protokolliert. Ein Wechsel der Ansicht beendet die Freigabe; ein Widerruf beim PIN-Plugin erreicht
+  eine laufende Sprachinstanz nicht. Einzelheiten und Grenzen im README, „PIN-Freigabe“.
+- **Entwicklung:** Karten-Tests mit DOM (`jsdom`, neue Entwicklungsabhängigkeit).
+
+### Geändert
+- Die Nachtansicht zeigt den Jarvis-Zustand auch, wenn das Dashboard nur die Karte `pin` hat, und setzt aus,
+  solange eine Freigabe läuft.
+
 ## [0.6.1] - 2026-12-11
 
 ### Geändert

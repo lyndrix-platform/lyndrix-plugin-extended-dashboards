@@ -284,6 +284,11 @@ Schema im Dialekt bleibt und dass die Anmeldung von einem aktiven Plugin der Art
 das JavaScript tut. Der Bus nennt dem Host nicht den Absender; deshalb ist die einzige Zusicherung, dass irgendein
 aktives Karten-Plugin diese Plugin-ID trägt. Ein Typname gehört dem ersten, der ihn anmeldet.
 
+**Ein Karten-Paket ist voll vertrauenswürdiger Code.** Es läuft im selben JavaScript-Kontext wie die Shell und die
+eingebauten Karten; weder Schema noch `x-entity` grenzen das ein. Auf einem Tablet mit der Karte `pin` kann es die
+PIN-Eingabe und den Sprach-Socket samt Ticket mitlesen und selbst Nachrichten darauf senden. Das gilt ebenso für
+jedes andere Plugin-Bundle in der Shell.
+
 Was das am echten Core heißt (ausprobiert): Meldet ein Karten-Plugin unter der ID eines **anderen** aktiven
 Karten-Plugins an, ersetzt es dessen Typen – der Host kann die beiden nicht unterscheiden. Meldet es sich wieder ab,
 fragt der Host nach der Wartezeit neu, und das echte Paket ist nach gut einer Minute zurück. Und: Startet ein fremdes

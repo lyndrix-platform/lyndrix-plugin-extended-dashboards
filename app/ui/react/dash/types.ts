@@ -444,3 +444,20 @@ export interface AccessBody {
 export type JarvisSession =
   | { configured: true; url: string; token: string; client: string; proto: number; sample_rate: number }
   | { configured: false; reason: string }
+
+/** `GET /status?client=` of the PIN approval; times are Unix seconds. */
+export interface PinStatus {
+  enabled: boolean
+  configured: boolean
+  locked_until: number | null
+  /** Set together with `locked_until` when every tablet is locked until an admin unlocks. */
+  scope?: 'global'
+  active: { approval_id: string | number; expires_at: number } | null
+}
+
+/** `POST /approvals` of the PIN approval. The grant goes to the voice socket and nowhere else. */
+export interface PinGrant {
+  approval_id: string | number
+  expires_at: number
+  grant: string
+}
