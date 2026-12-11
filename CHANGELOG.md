@@ -5,6 +5,18 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-11
+
+### Behoben
+- **CodeQL `py/stack-trace-exposure`:** Die Fehlerantworten der Quellen-, Dokument- und Zugriffs-Routen setzten ihr
+  `message` aus `str(exc)` zusammen. Jetzt tragen `SourceError`, `NotFound`, `Invalid` und `SourceConfigError` ihren für
+  den Aufrufer verfassten Text als eigenes Feld `message`; die Routen zeigen nur dieses Feld, nie die Darstellung der
+  Ausnahme oder ihrer Ursache.
+- Fehlschlag beim Abruf einer Git-Quelle (`POST /sources/{name}/sync`): `message` ist jetzt für alle gleich („the remote
+  reported an error (details are shown to administrators)“); der Rohtext des Git-Bausteins steht nur für Superadmins im
+  Feld `detail` (vorher in `message`, mit Präfix `git:`). Status und Code (`502 sync_failed`) bleiben. Der gespeicherte
+  `last_error` einer Quelle ist unverändert.
+
 ## [0.7.0] - 2026-12-11
 
 ### Hinzugefügt
