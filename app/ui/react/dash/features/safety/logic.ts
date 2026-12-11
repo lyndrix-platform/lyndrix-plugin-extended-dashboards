@@ -53,19 +53,27 @@ export function problemActive(state: EntityState | undefined): boolean {
   return state!.a.device_class === 'connectivity' ? state!.s === 'off' : state!.s === 'on'
 }
 
-/**
- * A problem sensor that cannot be reached says nothing either way: it raises no
- * level (a wall must not warn for ever about it), but the detector must not be
- * called all fine.
- */
-export const partlyUnreadable = (detector: SmokeDetector, get: Get): boolean => detector.problems.some((id) => get(id)?.s === 'unavailable')
-
 /** Smoke outranks everything; a detector that cannot be reached, or reports trouble, is a problem. */
 export function detectorLevel(detector: SmokeDetector, get: Get): Exclude<SmokeLevel, 'none'> {
   const main = get(detector.entity)
   if (main?.s === 'on') return 'fire'
   if (dead(main) || detector.problems.some((id) => problemActive(get(id)))) return 'problem'
   return 'ok'
+}
+
+export type DetectorRow = 'fire' | 'offline' | 'problem' | 'partly_unknown' | 'ok'
+
+/**
+ * What a detector's row says. `partly_unknown`: a problem sensor that is not
+ * there to be read (unavailable, unknown, missing) raises no level, since a wall
+ * must not warn for ever about it, but the detector is not called all fine.
+ */
+export function detectorRow(detector: SmokeDetector, get: Get): DetectorRow {
+  const level = detectorLevel(detector, get)
+  if (level === 'fire') return 'fire'
+  if (dead(get(detector.entity))) return 'offline'
+  if (level === 'problem') return 'problem'
+  return detector.problems.some((id) => dead(get(id))) ? 'partly_unknown' : 'ok'
 }
 
 /** The worst of several levels; `none` when there are no detectors. */
