@@ -1248,6 +1248,8 @@
       "retry": "Erneut versuchen",
       "readonly": "Hier nur lesend: Zum Freigeben brauchst du das Schaltrecht dieser Ansicht.",
       "old_shell": "Diese Lyndrix-Oberfläche ist für die PIN-Karte zu alt. Aktualisiere die Shell.",
+      "locked_all": "Gesperrt, bis ein Admin entsperrt.",
+      "truncated_heard": "Der Satz ist zu lang, um ihn ganz zu zeigen. Er lässt sich deshalb nur verwerfen.",
       "locked_out": "Nach Fehleingaben gesperrt, noch {{time}}",
       "revoke": "Widerrufen",
       "leftover": "Auf dem Server läuft noch eine Freigabe dieses Tablets bis {{time}}.",

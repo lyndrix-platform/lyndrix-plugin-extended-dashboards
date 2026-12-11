@@ -1,6 +1,19 @@
 /* `pin` card. A cell that is too small scrolls: the lock button stays reachable. */
+/* The card takes the height of its cell and no more: what does not fit scrolls inside it. Without this a long
+   question grows past a stage cell, and the stage cuts the buttons off. */
 .ed-root .ed-bare.ed-card--pin {
+  flex: 1;
+  min-height: 0;
   align-items: stretch;
+}
+/* In a stage's side column the cell gives way too (its `flex` is inline); in the strip the height is capped. */
+.ed-root .ed-page--stage .ed-cell--stack:has(> .ed-card--pin) {
+  flex-shrink: 1 !important;
+  /* The cards around it keep some room. */
+  max-height: 70%;
+}
+.ed-root .ed-strip .ed-pin {
+  max-height: 480px;
 }
 .ed-root .ed-pin {
   flex: 1;
@@ -8,6 +21,8 @@
   min-height: 0;
   gap: 10px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ed-muted) transparent;
 }
 .ed-root .ed-pin > * {
   flex: none;
@@ -108,12 +123,11 @@
   color: var(--ed-muted);
   font-weight: 400;
 }
-/* The whole sentence or command is readable before anyone says yes to it. */
+/* The whole sentence or command stands above its buttons: it never scrolls in a box of its own, or the button
+   below would be there before the end is. A long one makes the card scroll. */
 .ed-root .ed-pin__text {
   display: block;
-  max-height: 9em;
   margin: 0;
-  overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

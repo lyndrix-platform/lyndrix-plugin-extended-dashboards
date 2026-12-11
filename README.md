@@ -245,15 +245,35 @@ Eingabe schließt es nach 30 s. Nach der PIN zeigt die Karte die Restzeit und di
 
 - **Tippen und sprechen:** genau ein Satz wird aufgenommen. Der erkannte Satz erscheint auf der Karte und geht
   erst mit **Senden** an den Assistenten; **Verwerfen** löscht ihn.
-- **Rückfragen** eines laufenden Auftrags erscheinen mit **Erlauben** und **Ablehnen**. Die Knöpfe reagieren erst
-  kurz nach dem Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Ein Text, der nicht ganz
-  angezeigt werden kann, lässt sich nur ablehnen.
-- **Sperren** beendet die Freigabe sofort und widerruft sie beim Server.
+- **Rückfragen** eines laufenden Auftrags erscheinen mit **Erlauben** und **Ablehnen**. Der Text steht immer ganz
+  über den Knöpfen (passt er nicht in die Karte, scrollt die Karte), und die Knöpfe reagieren erst kurz nach dem
+  Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Ein Text über 8000 Zeichen lässt sich nur
+  ablehnen, ein erkannter Satz über 2000 Zeichen nur verwerfen.
+- **Sperren** beendet die Freigabe auf dieser Sprachverbindung sofort und meldet sie beim PIN-Plugin als widerrufen.
 
-Nichts davon passiert ohne Tipp. Die Freigabe endet außerdem mit Ablauf der Zeit, beim Ausschalten des Mikrofons,
-beim Abriss der Sprachverbindung (auch wenn eine Ansicht ohne Karte `pin` oder `jarvis` geöffnet wird) und wenn das
-PIN-Plugin abgeschaltet wird (innerhalb von 30 s). Läuft nach einem Neuladen der Seite beim Server noch eine
-Freigabe dieses Tablets, bietet die Karte **Widerrufen** an.
+Während die Sprachinstanz aufnimmt, denkt oder spricht, ist **Tippen und sprechen** gesperrt; beginnt nach einem
+Tipp binnen 4 s keine Aufnahme, gibt die Karte den Knopf wieder frei.
+
+Nichts davon passiert ohne Tipp. Die Freigabe endet außerdem
+
+- mit Ablauf der Zeit,
+- beim Ausschalten des Mikrofons und beim Abriss der Sprachverbindung,
+- bei **jedem Wechsel der Ansicht** (auch zwischen Bühne und Raster): Die Karten werden neu aufgebaut und die
+  Sprachverbindung wird getrennt,
+- wenn die Karte beim Abfragen sieht, dass das PIN-Plugin abgeschaltet wurde (innerhalb von 30 s).
+
+**Grenzen des Widerrufs:** Der Widerruf beim PIN-Plugin (`DELETE`, auch **Widerrufen** nach einem Neuladen oder
+durch die Verwaltung) erreicht weder die Sprachinstanz noch den Dispatch. Eine laufende Freigabe endet dort nur durch
+**Sperren** auf derselben Verbindung, mit dem Ende der Verbindung oder mit Ablauf der kurzen Laufzeit.
+
+Solange eine Freigabe läuft, setzt die Nachtansicht aus, damit Rückfrage und **Sperren** nicht verdeckt werden. Nach
+zu vielen Fehleingaben auf allen Tablets zusammen (oder an einem Tag) meldet das PIN-Plugin eine Gesamtsperre; die
+Karte zeigt dann ohne Countdown „Gesperrt, bis ein Admin entsperrt“.
+
+**Karten-Pakete sind voll vertrauenswürdiger Code.** Sie laufen im selben JavaScript-Kontext wie diese Karte und
+können auf einem Tablet die PIN-Eingabe und den Sprach-Socket samt Ticket mitlesen und selbst Nachrichten darauf
+senden. Das gilt ebenso für jedes andere Plugin-Bundle in der Shell. Installiere auf Instanzen mit PIN-Freigabe nur
+Code, dem du das anvertraust.
 
 PIN und Ticket speichert die Karte nirgends und protokolliert sie nicht: Die PIN geht an das PIN-Plugin, das Ticket
 von dort direkt in den Socket.

@@ -11,7 +11,12 @@ export type Failure =
 /** Without a `retry_after` a lockout is looked up again after this. */
 const DEFAULT_RETRY_S = 60
 
-export interface Problem { kind: Failure; retryAfter: number | null }
+export interface Problem {
+  kind: Failure
+  retryAfter: number | null
+  /** Everything is locked until an admin unlocks it; `retry_after` is only a placeholder then. */
+  global?: boolean
+}
 
 export function problemOf(err: unknown): Problem {
   const plain = (kind: Failure): Problem => ({ kind, retryAfter: null })
@@ -20,7 +25,7 @@ export function problemOf(err: unknown): Problem {
     const body = Number(err.body?.retry_after)
     const header = err.retryAfterMs != null ? err.retryAfterMs / 1000 : NaN
     const seconds = body > 0 ? body : header > 0 ? header : DEFAULT_RETRY_S
-    return { kind: 'locked', retryAfter: seconds }
+    return err.body?.scope === 'global' ? { kind: 'locked', retryAfter: null, global: true } : { kind: 'locked', retryAfter: seconds }
   }
   if (err.code === 'wrong_pin') return plain('wrong_pin')
   if (err.code === 'client_not_allowed') return plain('client_not_allowed')
@@ -53,6 +58,7 @@ export type CardView =
   | { kind: 'not_configured' }
   | { kind: 'disabled' }
   | { kind: 'lockout' }
+  | { kind: 'lockout_all' }
   | { kind: 'voice'; why: VoiceBlock }
   | { kind: 'ready' }
 
@@ -63,6 +69,8 @@ export interface CardInput {
   status: StatusState
   /** local epoch ms */
   lockedUntil: number | null
+  /** Locked for every tablet, with no end of its own. */
+  lockedAll: boolean
   now: number
   voice: Pick<JarvisView, 'phase' | 'muted'>
   link: Pick<ElevationView, 'connected' | 'unsupported' | 'nonce' | 'pending' | 'until'>
@@ -91,6 +99,7 @@ export function cardView(input: CardInput): CardView {
   }
   if (!status.data.configured) return { kind: 'not_configured' }
   if (!status.data.enabled) return { kind: 'disabled' }
+  if (input.lockedAll) return { kind: 'lockout_all' }
   if (input.lockedUntil !== null && input.lockedUntil > input.now) return { kind: 'lockout' }
   const why = voiceBlock(input)
   return why ? { kind: 'voice', why } : { kind: 'ready' }

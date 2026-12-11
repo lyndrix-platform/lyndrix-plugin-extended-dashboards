@@ -20,7 +20,12 @@ export type EndReason = 'expired' | 'locked' | 'reconnect' | 'muted' | 'rejected
 export type Decision = 'approve' | 'deny'
 type Id = string | number
 
-export interface Transcript { id: Id; text: string }
+export interface Transcript {
+  id: Id
+  text: string
+  /** The sentence is longer than can be shown: it may only be discarded. */
+  truncated: boolean
+}
 export interface Approval {
   taskId: Id
   text: string
@@ -54,7 +59,9 @@ const START: ElevationView = { connected: false, unsupported: false, nonce: null
 export const SESSION_GRACE_MS = 5000
 export const ELEVATE_TIMEOUT_MS = 10_000
 export const TALK_TIMEOUT_MS = 30_000
-const MAX_TRANSCRIPT = 2000
+/** No `recording` within this after a tap: the server dropped the `talk`. */
+export const TALK_START_MS = 4000
+export const MAX_TRANSCRIPT = 2000
 export const MAX_APPROVAL_TEXT = 8000
 const MAX_APPROVALS = 10
 const REASONS = new Set<string>(['expired', 'locked', 'reconnect', 'muted', 'rejected'])
@@ -63,7 +70,7 @@ const isId = (value: unknown): value is Id =>
   (typeof value === 'string' && value.length > 0 && value.length <= 256) || (typeof value === 'number' && Number.isFinite(value))
 
 // Control and direction-override characters could make a question read other than it is.
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g
 const visible = (value: unknown): string => (typeof value === 'string' ? value.replace(HIDDEN, '') : '')
 
 export class Elevation {
@@ -74,6 +81,7 @@ export class Elevation {
   private elevateTimer: ReturnType<typeof setTimeout> | undefined
   private expiryTimer: ReturnType<typeof setTimeout> | undefined
   private talkTimer: ReturnType<typeof setTimeout> | undefined
+  private startTimer: ReturnType<typeof setTimeout> | undefined
   private heard = false
   private seq = 0
 
@@ -105,8 +113,10 @@ export class Elevation {
   /** The assistant's state, to notice a "talk" that heard nothing. */
   state(state: string): void {
     if (!this.view.get().talking) return
-    if (state === 'recording') this.heard = true
-    else if (this.heard && (state === 'idle' || state === 'listening' || state === 'error')) this.stopTalking()
+    if (state === 'recording') {
+      this.heard = true
+      clearTimeout(this.startTimer)
+    } else if (this.heard && (state === 'idle' || state === 'listening' || state === 'error')) this.stopTalking()
   }
 
   message(message: Record<string, unknown>): void {
@@ -138,10 +148,10 @@ export class Elevation {
         this.end(REASONS.has(String(message.reason)) ? (message.reason as EndReason) : 'locked')
         break
       case 'elevated_transcript': {
-        const text = visible(message.text).slice(0, MAX_TRANSCRIPT)
+        const text = visible(message.text)
         if (view.until === null || !isId(message.id) || !text) break
         this.stopTalking()
-        this.patch({ transcript: { id: message.id, text } })
+        this.patch({ transcript: { id: message.id, text: text.slice(0, MAX_TRANSCRIPT), truncated: text.length > MAX_TRANSCRIPT } })
         break
       }
       case 'elevated_approval': {
@@ -192,6 +202,10 @@ export class Elevation {
     this.heard = false
     this.patch({ talking: true })
     this.talkTimer = setTimeout(() => this.stopTalking(), TALK_TIMEOUT_MS)
+    // The server ignores `talk` while it speaks or thinks, and says nothing about it.
+    this.startTimer = setTimeout(() => {
+      if (!this.heard) this.stopTalking()
+    }, TALK_START_MS)
   }
 
   sendTranscript(id: Id): void {
@@ -215,12 +229,14 @@ export class Elevation {
   private answerTranscript(type: 'send' | 'cancel', id: Id) {
     const view = this.view.get()
     if (!this.send || view.until === null || view.transcript?.id !== id) return
+    if (type === 'send' && view.transcript.truncated) return
     this.send({ type, id })
     this.patch({ transcript: null })
   }
 
   private stopTalking() {
     clearTimeout(this.talkTimer)
+    clearTimeout(this.startTimer)
     this.patch({ talking: false })
   }
 
@@ -235,6 +251,7 @@ export class Elevation {
     clearTimeout(this.elevateTimer)
     clearTimeout(this.expiryTimer)
     clearTimeout(this.talkTimer)
+    clearTimeout(this.startTimer)
     if (lock) this.send?.({ type: 'lock' })
     this.patch({ ...IDLE, approvals: [], ended: reason })
     this.endListeners.forEach((listener) => listener(reason))

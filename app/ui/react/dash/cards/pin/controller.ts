@@ -16,11 +16,13 @@ export interface PinState {
   dialogError: DialogError | null
   /** local epoch ms */
   lockedUntil: number | null
+  /** Locked until an admin unlocks it: no countdown. */
+  lockedAll: boolean
   /** The server did not confirm a revocation: the approval may run until then (Unix seconds). */
   unrevoked: number | null
 }
 
-const START: PinState = { status: { phase: 'loading' }, submitting: false, dialogError: null, lockedUntil: null, unrevoked: null }
+const START: PinState = { status: { phase: 'loading' }, submitting: false, dialogError: null, lockedUntil: null, lockedAll: false, unrevoked: null }
 export const pinStore = new ValueStore<PinState>(START)
 const patch = (change: Partial<PinState>) => pinStore.set({ ...pinStore.get(), ...change })
 
@@ -37,10 +39,13 @@ export async function refreshStatus(client: string): Promise<void> {
     if (round !== statusRound) return
     const until = Number(data.locked_until)
     // The server's time, turned into this tablet's clock.
-    const lockedUntil = data.locked_until && Number.isFinite(until) ? Date.now() + (until * 1000 - serverNow()) : null
+    // Locked for all tablets: the time the server names is no promise and is not counted down.
+    const lockedAll = data.scope === 'global'
+    const lockedUntil = !lockedAll && data.locked_until && Number.isFinite(until) ? Date.now() + (until * 1000 - serverNow()) : null
     patch({
       status: { phase: 'ready', data },
       lockedUntil,
+      lockedAll,
       unrevoked: data.active ? pinStore.get().unrevoked : null,
     })
     // The emergency switch, or the configuration gone: this tablet locks itself.
@@ -104,8 +109,12 @@ export async function submitPin(client: string, pin: string): Promise<boolean> {
     void revoke(answer.approval_id, answer.expires_at)
     return false
   } catch (err) {
-    const { kind, retryAfter } = problemOf(err)
-    patch({ dialogError: kind, ...(retryAfter ? { lockedUntil: Date.now() + retryAfter * 1000 } : {}) })
+    const { kind, retryAfter, global } = problemOf(err)
+    patch({
+      dialogError: kind,
+      ...(retryAfter ? { lockedUntil: Date.now() + retryAfter * 1000 } : {}),
+      ...(global ? { lockedAll: true, lockedUntil: null } : {}),
+    })
     // A wrong PIN may have been the one that locks.
     if (kind !== 'locked') await refreshStatus(client)
     return false

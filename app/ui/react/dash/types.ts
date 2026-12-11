@@ -450,6 +450,8 @@ export interface PinStatus {
   enabled: boolean
   configured: boolean
   locked_until: number | null
+  /** Set together with `locked_until` when every tablet is locked until an admin unlocks. */
+  scope?: 'global'
   active: { approval_id: string | number; expires_at: number } | null
 }
 

@@ -8,7 +8,7 @@ const g = globalThis as unknown as Record<string, unknown>
 const win = dom.window as unknown as Record<string, unknown>
 const define = (name: string, value: unknown) => Object.defineProperty(g, name, { configurable: true, writable: true, value })
 
-for (const name of ['document', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'PopStateEvent']) define(name, win[name])
+for (const name of ['document', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'PopStateEvent', 'MutationObserver']) define(name, win[name])
 define('window', dom.window)
 define('IS_REACT_ACT_ENVIRONMENT', true)
 // The timers of the window are those of the test process, so `mock.timers` drives them.

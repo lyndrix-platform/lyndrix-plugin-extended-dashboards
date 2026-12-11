@@ -1248,6 +1248,8 @@
       "retry": "Try again",
       "readonly": "Read only here: unlocking needs the right to control this view.",
       "old_shell": "This Lyndrix interface is too old for the PIN card. Update the shell.",
+      "locked_all": "Locked until an admin unlocks it.",
+      "truncated_heard": "The sentence is too long to show in full, so it can only be discarded.",
       "locked_out": "Locked after wrong entries, {{time}} left",
       "revoke": "Revoke",
       "leftover": "An approval from this tablet is still active on the server until {{time}}.",

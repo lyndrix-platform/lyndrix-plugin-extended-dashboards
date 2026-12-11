@@ -42,12 +42,16 @@ const shellPinDialog = (): React.ComponentType<PinDialogProps> | null =>
 function Question({ entry, waiting }: { entry: Approval; waiting: number }) {
   const { t } = useWords()
   const [armed, setArmed] = React.useState(false)
+  const box = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
+    // A new question is read from the top, even when the card was scrolled down to its buttons.
+    const card = box.current?.closest('.ed-pin')
+    if (card) card.scrollTop = 0
     const timer = setTimeout(() => setArmed(true), ARM_MS)
     return () => clearTimeout(timer)
   }, [])
   return (
-    <div className="ed-pin__ask" role="group" aria-label={t('dash.pin.ask.title')}>
+    <div ref={box} className="ed-pin__ask" role="group" aria-label={t('dash.pin.ask.title')}>
       <b role="status">
         {t('dash.pin.ask.title')}
         {waiting > 0 && <span className="ed-pin__more"> {t('dash.pin.ask.more', { count: waiting })}</span>}
@@ -73,6 +77,9 @@ function Question({ entry, waiting }: { entry: Approval; waiting: number }) {
 
 function Unlocked({ until, link, readonly }: { until: number; link: ElevationView; readonly: boolean }) {
   const { t } = useWords()
+  const { phase } = useJarvis()
+  // The voice server drops a `talk` while it is busy.
+  const busy = phase === 'recording' || phase === 'thinking' || phase === 'speaking'
   const remaining = useTicking(() => Math.max(0, Math.ceil((until * 1000 - serverNow()) / 1000)))
   const question = link.approvals[0]
   return (
@@ -85,11 +92,17 @@ function Unlocked({ until, link, readonly }: { until: number; link: ElevationVie
       {!readonly && link.transcript && (
         <div className="ed-pin__heard">
           <q className="ed-pin__text" role="status">{link.transcript.text}</q>
+          {link.transcript.truncated && <p className="ed-pin__warn">{t('dash.pin.truncated_heard')}</p>}
           <div className="ed-pin__row">
             <button type="button" className="ed-tap ed-pin__btn" onClick={() => elevation.cancelTranscript(link.transcript!.id)}>
               {t('dash.pin.cancel')}
             </button>
-            <button type="button" className="ed-tap ed-pin__btn ed-pin__btn--go" onClick={() => elevation.sendTranscript(link.transcript!.id)}>
+            <button
+              type="button"
+              className="ed-tap ed-pin__btn ed-pin__btn--go"
+              disabled={link.transcript.truncated}
+              onClick={() => elevation.sendTranscript(link.transcript!.id)}
+            >
               {t('dash.pin.send')}
             </button>
           </div>
@@ -97,7 +110,7 @@ function Unlocked({ until, link, readonly }: { until: number; link: ElevationVie
       )}
       <div className="ed-pin__row">
         {!readonly && !link.transcript && (
-          <button type="button" className="ed-tap ed-pin__btn ed-pin__btn--go" disabled={link.talking} onClick={() => elevation.talk()}>
+          <button type="button" className="ed-tap ed-pin__btn ed-pin__btn--go" disabled={link.talking || busy} onClick={() => elevation.talk()}>
             <Icon name="mic" size={20} />
             <span role="status">{t(link.talking ? 'dash.pin.listening' : 'dash.pin.talk')}</span>
           </button>
@@ -125,6 +138,7 @@ function useHint(view: CardView, lockedLeft: number): string {
     case 'error': return t(`dash.pin.error.${view.failure}`)
     case 'not_configured': return t('dash.pin.error.not_configured')
     case 'disabled': return t('dash.pin.error.disabled')
+    case 'lockout_all': return t('dash.pin.locked_all')
     case 'lockout': return t('dash.pin.locked_out', { time: countdownText(lockedLeft * 1000) })
     case 'ready': return t('dash.pin.locked')
     case 'voice':
@@ -177,6 +191,7 @@ function Pin({ config, readonly }: CardProps) {
     readonly,
     status: state.status,
     lockedUntil: state.lockedUntil,
+    lockedAll: state.lockedAll,
     now: Date.now(),
     voice,
     link,

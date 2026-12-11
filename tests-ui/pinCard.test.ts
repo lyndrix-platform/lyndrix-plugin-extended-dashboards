@@ -13,8 +13,9 @@ import { initReactI18next } from 'react-i18next'
 import { ARM_MS, pin } from '../app/ui/react/dash/cards/pin'
 import { pinStore, resetPin } from '../app/ui/react/dash/cards/pin/controller'
 import { DashboardContext } from '../app/ui/react/dash/context'
+import { Night } from '../app/ui/react/dash/features/night/Night'
 import type { DashboardApi } from '../app/ui/react/dash/contract'
-import { elevation, MAX_APPROVAL_TEXT } from '../app/ui/react/lib/elevation'
+import { elevation, MAX_APPROVAL_TEXT, MAX_TRANSCRIPT, TALK_START_MS } from '../app/ui/react/lib/elevation'
 
 const { act, createElement } = React
 
@@ -90,6 +91,10 @@ async function mount(readonly = false) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
+  await show(readonly, 'view-1')
+}
+/** The layouts key their cards by view id: another key rebuilds the card. */
+async function show(readonly: boolean, view: string) {
   const api = { id: 'd', title: 'D' } as unknown as DashboardApi
   const Card = pin.component!
   await act(async () =>
@@ -97,7 +102,7 @@ async function mount(readonly = false) {
       createElement(
         DashboardContext.Provider,
         { value: { api, canControl: !readonly, skin: 'grid', connectors: [] } },
-        createElement(Card, { config: { id: 'p', type: 'pin', readonly, confirm: false }, dashboard: api, readonly }),
+        createElement(Card, { key: view, config: { id: 'p', type: 'pin', readonly, confirm: false }, dashboard: api, readonly }),
       ),
     ),
   )
@@ -222,10 +227,11 @@ test('unlock, talk, send, discard, answer a question and lock', async () => {
   await tap('Discard')
   assert.deepEqual(lastCommand(), { type: 'cancel', id: 8 })
 
-  await say({ type: 'elevated_approval', task_id: 't1', text: 'Run the update?‮' })
+  await say({ type: 'elevated_approval', task_id: 't1', text: 'Run\u2060 the update?\u202e' })
   await say({ type: 'elevated_approval', task_id: 't2', text: 'Delete the folder?' })
   assert.match(text(), /Run the update\?/)
-  assert.ok(!text().includes('‮'), 'direction overrides are removed')
+  assert.ok(!text().includes('\u202e'), 'direction overrides are removed')
+  assert.ok(!text().includes('\u2060'), 'invisible joiners are removed')
   assert.match(text(), /1 more waiting/)
   assert.doesNotMatch(text(), /Delete the folder/)
   assert.equal(button('Allow')?.disabled, true)
@@ -445,4 +451,110 @@ test('without the right to control the view there is no unlocking and no microph
   assert.match(text(), /Read only here/)
   assert.equal(button('Unlock with PIN'), undefined)
   assert.equal(FakeSocket.all.length, 0)
+})
+
+test('the question never scrolls in a box of its own, and a new one is read from the top', async () => {
+  const css = readFileSync('app/ui/react/dash/cards/pin.css', 'utf8')
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /ed-pin__(text|ask|heard)/.test(selector))
+  assert.ok(rules.length >= 3)
+  for (const [, selector, body] of rules) assert.doesNotMatch(body, /max-height|overflow(-y)?:|line-clamp/, selector.trim())
+  // The card is held to its cell, so that it scrolls and the stage cuts nothing off.
+  assert.match(css, /\.ed-bare\.ed-card--pin \{\s*flex: 1;\s*min-height: 0;/)
+
+  await unlocked()
+  const card = host.querySelector('.ed-pin') as HTMLElement
+  Object.defineProperty(card, 'scrollTop', { configurable: true, writable: true, value: 240 })
+  await say({ type: 'elevated_approval', task_id: 't', text: 'line' + '\n'.repeat(40) + 'end' })
+  assert.equal(card.scrollTop, 0)
+})
+
+test('a sentence too long to show can only be discarded', async () => {
+  await unlocked()
+  await say({ type: 'elevated_transcript', id: 5, text: 'y'.repeat(MAX_TRANSCRIPT + 1) })
+  assert.equal(button('Send')?.disabled, true)
+  assert.match(text(), /can only be discarded/)
+  await act(async () => elevation.sendTranscript(5))
+  assert.equal(socket().commands.filter((m) => m.type === 'send').length, 0)
+  await tap('Discard')
+  assert.deepEqual(lastCommand(), { type: 'cancel', id: 5 })
+})
+
+test('no talking while the voice server speaks or thinks', async () => {
+  await unlocked()
+  for (const state of ['speaking', 'thinking', 'recording']) {
+    await say({ type: 'state', state })
+    assert.equal(button('Tap to talk')?.disabled, true, state)
+  }
+  await say({ type: 'state', state: 'listening' })
+  assert.equal(button('Tap to talk')?.disabled, false)
+})
+
+test('a `talk` the server dropped gives the button back', async () => {
+  await unlocked()
+  await tap('Tap to talk')
+  await tick(TALK_START_MS - 1)
+  assert.ok(button('Listening …'))
+  await tick(1)
+  assert.equal(button('Tap to talk')?.disabled, false)
+
+  await tap('Tap to talk')
+  await say({ type: 'state', state: 'recording' })
+  await tick(TALK_START_MS * 2)
+  assert.equal(button('Listening …')?.disabled, true, 'a running recording is not given up')
+  await say({ type: 'state', state: 'listening' })
+  assert.equal(button('Tap to talk')?.disabled, false)
+})
+
+for (const via of ['approval', 'status'] as const) {
+  test(`everything locked (${via}): no countdown, locked until an admin unlocks`, async () => {
+    await ready()
+    const locked = status({ locked_until: NOW / 1000 + 86_400, scope: 'global' })
+    if (via === 'approval') {
+      rest.routes.set('POST pin:/approvals', [423, { error: 'locked', retry_after: 86_400, scope: 'global' }])
+      await enterPin()
+    } else {
+      rest.routes.set('GET pin:/status', locked)
+      await tick(30_000)
+    }
+    assert.match(text(), /Locked until an admin unlocks it/)
+    assert.doesNotMatch(text(), /\d\d:\d\d|left/)
+    assert.equal(dialog, null)
+    assert.equal(button('Unlock with PIN'), undefined)
+    // The next status without it (an admin unlocked) offers the PIN again.
+    rest.routes.set('GET pin:/status', status())
+    await tick(30_000)
+    assert.ok(button('Unlock with PIN'))
+  })
+}
+
+test('rebuilding the card, as a view switch does, ends the approval', async () => {
+  await unlocked()
+  const first = socket()
+  await act(async () => void (await show(false, 'view-2')))
+  await flush()
+  assert.equal(first.readyState, 3)
+  assert.equal(elevation.view.get().until, null)
+  assert.equal(rest.to('DELETE', 'pin:/approvals/a1').length, 1)
+})
+
+test('the night view waits while an approval runs', async () => {
+  const screen = document.createElement('div')
+  screen.className = 'ed-root ed-root--full'
+  document.body.appendChild(screen)
+  const night = createRoot(screen)
+  const dashboard = { id: 'd', title: 'D', features: { night: { start: '00:00', end: '23:59' } }, cards: () => [] }
+  await act(async () => night.render(createElement(Night, { config: {}, dashboard: dashboard as unknown as DashboardApi })))
+  const covered = () => screen.querySelector('.ed-night-layer') !== null
+  try {
+    assert.equal(covered(), true)
+    await unlocked()
+    assert.equal(covered(), false)
+    await say({ type: 'elevated_approval', task_id: 't', text: 'question' })
+    await tick(60_000)
+    assert.equal(covered(), false)
+    await tap('Lock now')
+    assert.equal(covered(), true)
+  } finally {
+    await act(async () => night.unmount())
+  }
 })
