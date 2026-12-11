@@ -247,8 +247,13 @@ Eingabe schließt es nach 30 s. Nach der PIN zeigt die Karte die Restzeit und di
   erst mit **Senden** an den Assistenten; **Verwerfen** löscht ihn.
 - **Rückfragen** eines laufenden Auftrags erscheinen mit **Erlauben** und **Ablehnen**. Der Text steht immer ganz
   über den Knöpfen (passt er nicht in die Karte, scrollt die Karte), und die Knöpfe reagieren erst kurz nach dem
-  Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Ein Text über 8000 Zeichen lässt sich nur
-  ablehnen, ein erkannter Satz über 2000 Zeichen nur verwerfen.
+  Erscheinen, damit ein Tipp, der etwas anderem galt, nichts bestätigt. Der Text erscheint mit seinen
+  Zeilenumbrüchen.
+- Die Antwort ist an den angezeigten Text gebunden: Die Sprachinstanz schickt mit der Rückfrage eine `qid` (SHA-256
+  des Texts), die Karte sendet genau die `qid` der angezeigten Rückfrage zurück. Kommt zum selben Auftrag eine neue
+  Rückfrage, ersetzt sie die alte mit einem Hinweis, und die Knöpfe sind wieder kurz gesperrt. **Nur ablehnen**
+  lässt sich eine Rückfrage ohne gültige `qid`, mit unsichtbaren Zeichen oder Steuerzeichen oder über 8000 Zeichen.
+  Ein erkannter Satz über 2000 Zeichen lässt sich nur verwerfen.
 - **Sperren** beendet die Freigabe auf dieser Sprachverbindung sofort und meldet sie beim PIN-Plugin als widerrufen.
 
 Während die Sprachinstanz aufnimmt, denkt oder spricht, ist **Tippen und sprechen** gesperrt; beginnt nach einem
@@ -282,8 +287,8 @@ von dort direkt in den Socket.
 
 - Server → Tablet: `session` (`nonce`, nach der Anmeldung), `elevated` (`until`, Unix-Sekunden), `elevation_ended`
   (`reason`: `expired`, `locked`, `reconnect`, `muted`, `rejected`), `elevated_transcript` (`id`, `text`),
-  `elevated_approval` (`task_id`, `text`).
-- Tablet → Server: `elevate` (`grant`), `lock`, `talk`, `send` (`id`), `cancel` (`id`), `decide` (`task_id`,
+  `elevated_approval` (`task_id`, `qid`, `text`).
+- Tablet → Server: `elevate` (`grant`), `lock`, `talk`, `send` (`id`), `cancel` (`id`), `decide` (`task_id`, `qid`,
   `decision`: `approve` oder `deny`).
 
 Schickt der Server 5 s nach der Anmeldung kein `session`, zeigt die Karte „Die Sprachinstanz unterstützt das noch

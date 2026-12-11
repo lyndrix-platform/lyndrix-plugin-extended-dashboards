@@ -1259,7 +1259,10 @@
         "approve": "Erlauben",
         "deny": "Ablehnen",
         "more": "(noch {{count}} weitere)",
-        "truncated": "Der Text ist zu lang, um ihn ganz zu zeigen. Er lässt sich deshalb nur ablehnen."
+        "truncated": "Der Text ist zu lang, um ihn ganz zu zeigen. Er lässt sich deshalb nur ablehnen.",
+        "changed": "Die Rückfrage hat sich geändert. Lies sie noch einmal.",
+        "altered": "Der Text enthält unsichtbare Zeichen oder Steuerzeichen. Er lässt sich deshalb nur ablehnen.",
+        "unbound": "Die Sprachinstanz hat die Rückfrage nicht an ihren Text gebunden. Deshalb lässt sie sich nur ablehnen."
       },
       "ended": {
         "expired": "Die Freigabe ist abgelaufen.",

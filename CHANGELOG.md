@@ -13,7 +13,8 @@ Alle nennenswerten Änderungen an diesem Plugin. Das Format folgt
   den Sperr-Countdown nach Fehleingaben (bei einer Gesamtsperre ohne Countdown: „bis ein Admin entsperrt“) und sagt,
   wenn etwas fehlt (nicht eingerichtet, abgeschaltet, Shell zu alt, Sprachinstanz unterstützt es noch nicht).
 - **Brücke zum Jarvis-Socket:** `elevate`, `lock`, `talk`, Anzeige des erkannten Satzes mit Senden und Verwerfen,
-  Rückfragen laufender Aufträge mit Erlauben und Ablehnen. Gesendet wird nur auf Tipp; PIN und Ticket werden weder
+  Rückfragen laufender Aufträge mit Erlauben und Ablehnen, die Antwort an den angezeigten Text gebunden (`qid`).
+  Gesendet wird nur auf Tipp; PIN und Ticket werden weder
   gespeichert noch protokolliert. Ein Wechsel der Ansicht beendet die Freigabe; ein Widerruf beim PIN-Plugin erreicht
   eine laufende Sprachinstanz nicht. Einzelheiten und Grenzen im README, „PIN-Freigabe“.
 - **Entwicklung:** Karten-Tests mit DOM (`jsdom`, neue Entwicklungsabhängigkeit).

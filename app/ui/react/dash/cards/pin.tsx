@@ -56,17 +56,18 @@ function Question({ entry, waiting }: { entry: Approval; waiting: number }) {
         {t('dash.pin.ask.title')}
         {waiting > 0 && <span className="ed-pin__more"> {t('dash.pin.ask.more', { count: waiting })}</span>}
       </b>
+      {entry.replaced && <p className="ed-pin__warn" role="alert">{t('dash.pin.ask.changed')}</p>}
       <p className="ed-pin__text">{entry.text}</p>
-      {entry.truncated && <p className="ed-pin__warn">{t('dash.pin.ask.truncated')}</p>}
+      {entry.denyOnly && <p className="ed-pin__warn">{t(`dash.pin.ask.${entry.denyOnly}`)}</p>}
       <div className="ed-pin__row">
-        <button type="button" className="ed-tap ed-pin__btn" disabled={!armed} onClick={() => elevation.decide(entry.taskId, 'deny')}>
+        <button type="button" className="ed-tap ed-pin__btn" disabled={!armed} onClick={() => elevation.decide(entry, 'deny')}>
           {t('dash.pin.ask.deny')}
         </button>
         <button
           type="button"
           className="ed-tap ed-pin__btn ed-pin__btn--go"
-          disabled={!armed || entry.truncated}
-          onClick={() => elevation.decide(entry.taskId, 'approve')}
+          disabled={!armed || entry.denyOnly !== null}
+          onClick={() => elevation.decide(entry, 'approve')}
         >
           {t('dash.pin.ask.approve')}
         </button>

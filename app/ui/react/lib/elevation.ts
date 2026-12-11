@@ -4,10 +4,13 @@
 //                    {"type":"elevated","until":<unix seconds>}
 //                    {"type":"elevation_ended","reason":"expired|locked|reconnect|muted|rejected"}
 //                    {"type":"elevated_transcript","id":…,"text":…}    heard sentence, waits for a tap
-//                    {"type":"elevated_approval","task_id":…,"text":…} a run asks back, waits for a tap
+//                    {"type":"elevated_approval","task_id":…,"qid":…,"text":…}   a run asks back, waits for a tap
 //   tablet → server  {"type":"elevate","grant":…}   {"type":"lock"}   {"type":"talk"}
 //                    {"type":"send","id":…}   {"type":"cancel","id":…}
-//                    {"type":"decide","task_id":…,"decision":"approve|deny"}
+//                    {"type":"decide","task_id":…,"qid":…,"decision":"approve|deny"}
+//
+// `qid` is the voice server's SHA-256 of the question text it passed on. The answer carries the `qid` of
+// exactly the question that was on screen; one that is not shown as it was sent can only be denied.
 //
 // This module holds what the connection says and sends what a tap asks for. It
 // never sends `send` or `decide` on its own. The grant passes through
@@ -26,11 +29,16 @@ export interface Transcript {
   /** The sentence is longer than can be shown: it may only be discarded. */
   truncated: boolean
 }
+/** Why a question can only be denied: the text is cut, carries hidden characters, or came without a `qid`. */
+export type Unapprovable = 'truncated' | 'altered' | 'unbound'
 export interface Approval {
   taskId: Id
+  /** Binds the answer to this text. */
+  qid: string | null
   text: string
-  /** The text is longer than can be shown: it may only be denied. */
-  truncated: boolean
+  denyOnly: Unapprovable | null
+  /** It took the place of an earlier question of the same task. */
+  replaced: boolean
   /** Changes with every new question, so the buttons start over. */
   seq: number
 }
@@ -69,9 +77,11 @@ const REASONS = new Set<string>(['expired', 'locked', 'reconnect', 'muted', 'rej
 const isId = (value: unknown): value is Id =>
   (typeof value === 'string' && value.length > 0 && value.length <= 256) || (typeof value === 'number' && Number.isFinite(value))
 
-// Control and direction-override characters could make a question read other than it is.
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g
+// Control, format (direction overrides, zero width) and line separator characters could make a text read other
+// than it is. Line breaks and tabs stay.
+const HIDDEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const visible = (value: unknown): string => (typeof value === 'string' ? value.replace(HIDDEN, '') : '')
+const QID = /^[0-9a-f]{64}$/i
 
 export class Elevation {
   readonly view = new ValueStore<ElevationView>(START)
@@ -154,22 +164,9 @@ export class Elevation {
         this.patch({ transcript: { id: message.id, text: text.slice(0, MAX_TRANSCRIPT), truncated: text.length > MAX_TRANSCRIPT } })
         break
       }
-      case 'elevated_approval': {
-        const taskId = message.task_id
-        const text = visible(message.text)
-        if (view.until === null || !isId(taskId) || !text) break
-        const entry: Approval = {
-          taskId,
-          text: text.slice(0, MAX_APPROVAL_TEXT),
-          truncated: text.length > MAX_APPROVAL_TEXT,
-          seq: ++this.seq,
-        }
-        const known = view.approvals.some((a) => a.taskId === taskId)
-        // Beyond the limit a question stays unanswered, which the server counts as "deny".
-        if (!known && view.approvals.length >= MAX_APPROVALS) break
-        this.patch({ approvals: known ? view.approvals.map((a) => (a.taskId === taskId ? entry : a)) : [...view.approvals, entry] })
+      case 'elevated_approval':
+        this.ask(message)
         break
-      }
     }
   }
 
@@ -216,15 +213,40 @@ export class Elevation {
     this.answerTranscript('cancel', id)
   }
 
-  decide(taskId: Id, decision: Decision): void {
+  /** `shown` is the question on screen; a tap on one that was replaced meanwhile answers nothing. */
+  decide(shown: Pick<Approval, 'taskId' | 'seq'>, decision: Decision): void {
     const view = this.view.get()
-    const entry = view.approvals.find((a) => a.taskId === taskId)
-    if (!this.send || view.until === null || !entry || (entry.truncated && decision === 'approve')) return
-    this.send({ type: 'decide', task_id: taskId, decision })
-    this.patch({ approvals: view.approvals.filter((a) => a.taskId !== taskId) })
+    const entry = view.approvals.find((a) => a.taskId === shown.taskId)
+    if (!this.send || view.until === null || !entry || entry.seq !== shown.seq || (entry.denyOnly && decision === 'approve')) return
+    this.send({ type: 'decide', task_id: entry.taskId, ...(entry.qid ? { qid: entry.qid } : {}), decision })
+    this.patch({ approvals: view.approvals.filter((a) => a !== entry) })
   }
 
   // ── Internal ──────────────────────────────────────────────────────────────
+
+  private ask(message: Record<string, unknown>) {
+    const view = this.view.get()
+    const taskId = message.task_id
+    if (view.until === null || !isId(taskId)) return
+    const known = view.approvals.find((a) => a.taskId === taskId)
+    const text = visible(message.text)
+    if (!text) {
+      // Nothing to show: the earlier question of this task is not the open one any more either.
+      if (known) this.patch({ approvals: view.approvals.filter((a) => a !== known) })
+      return
+    }
+    const qid = typeof message.qid === 'string' && QID.test(message.qid) ? message.qid : null
+    const altered = text !== String(message.text).replace(/\r\n/g, '\n')
+    const shown = text.slice(0, MAX_APPROVAL_TEXT)
+    const denyOnly: Unapprovable | null =
+      text.length > MAX_APPROVAL_TEXT ? 'truncated' : altered ? 'altered' : qid === null ? 'unbound' : null
+    // The same question again changes nothing; the buttons stay as they are.
+    if (known && known.qid === qid && known.text === shown && known.denyOnly === denyOnly) return
+    // Beyond the limit a question stays unanswered, which the server counts as "deny".
+    if (!known && view.approvals.length >= MAX_APPROVALS) return
+    const entry: Approval = { taskId, qid, text: shown, denyOnly, replaced: !!known, seq: ++this.seq }
+    this.patch({ approvals: known ? view.approvals.map((a) => (a === known ? entry : a)) : [...view.approvals, entry] })
+  }
 
   private answerTranscript(type: 'send' | 'cancel', id: Id) {
     const view = this.view.get()

@@ -1259,7 +1259,10 @@
         "approve": "Allow",
         "deny": "Deny",
         "more": "({{count}} more waiting)",
-        "truncated": "The text is too long to show in full, so it can only be denied."
+        "truncated": "The text is too long to show in full, so it can only be denied.",
+        "changed": "The question has changed. Read it again.",
+        "altered": "The text carries hidden or control characters, so it can only be denied.",
+        "unbound": "The voice server did not bind this question to its text, so it can only be denied."
       },
       "ended": {
         "expired": "The approval has expired.",

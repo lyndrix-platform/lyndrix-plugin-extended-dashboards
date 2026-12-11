@@ -5,6 +5,7 @@ import { FakeSocket, rest } from './pinDom'
 import type { Answer } from './pinDom'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import * as React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -133,6 +134,11 @@ async function say(message: Record<string, unknown>) {
   await flush()
 }
 const socket = () => FakeSocket.last
+const qidOf = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
+/** A question as the voice server sends it: bound to its text. */
+const question = (taskId: string | number, value: string, over: Record<string, unknown> = {}) =>
+  say({ type: 'elevated_approval', task_id: taskId, qid: qidOf(value), text: value, ...over })
+const answers = () => socket().commands.filter((m) => m.type === 'decide')
 const lastCommand = () => socket().commands[socket().commands.length - 1]
 
 /** Card up, voice socket open, nonce received. */
@@ -227,11 +233,9 @@ test('unlock, talk, send, discard, answer a question and lock', async () => {
   await tap('Discard')
   assert.deepEqual(lastCommand(), { type: 'cancel', id: 8 })
 
-  await say({ type: 'elevated_approval', task_id: 't1', text: 'Run\u2060 the update?\u202e' })
-  await say({ type: 'elevated_approval', task_id: 't2', text: 'Delete the folder?' })
+  await question('t1', 'Run the update?')
+  await question('t2', 'Delete the folder?')
   assert.match(text(), /Run the update\?/)
-  assert.ok(!text().includes('\u202e'), 'direction overrides are removed')
-  assert.ok(!text().includes('\u2060'), 'invisible joiners are removed')
   assert.match(text(), /1 more waiting/)
   assert.doesNotMatch(text(), /Delete the folder/)
   assert.equal(button('Allow')?.disabled, true)
@@ -239,13 +243,13 @@ test('unlock, talk, send, discard, answer a question and lock', async () => {
   await tick(ARM_MS)
   assert.equal(socket().commands.filter((m) => m.type === 'decide').length, 0, 'never decided on its own')
   await tap('Allow')
-  assert.deepEqual(lastCommand(), { type: 'decide', task_id: 't1', decision: 'approve' })
+  assert.deepEqual(lastCommand(), { type: 'decide', task_id: 't1', qid: qidOf('Run the update?'), decision: 'approve' })
   // The next question starts disarmed: a double tap cannot answer it.
   assert.match(text(), /Delete the folder\?/)
   assert.equal(button('Allow')?.disabled, true)
   await tick(ARM_MS)
   await tap('Deny')
-  assert.deepEqual(lastCommand(), { type: 'decide', task_id: 't2', decision: 'deny' })
+  assert.deepEqual(lastCommand(), { type: 'decide', task_id: 't2', qid: qidOf('Delete the folder?'), decision: 'deny' })
 
   await tap('Lock now')
   assert.deepEqual(lastCommand(), { type: 'lock' })
@@ -268,10 +272,10 @@ test('PIN and grant are neither stored nor logged', async () => {
 
 test('a question too long to show can only be denied', async () => {
   await unlocked()
-  await say({ type: 'elevated_approval', task_id: 3, text: 'x'.repeat(MAX_APPROVAL_TEXT + 1) })
+  await question(3, 'x'.repeat(MAX_APPROVAL_TEXT + 1))
   await tick(ARM_MS)
   assert.equal(button('Allow')?.disabled, true)
-  await act(async () => elevation.decide(3, 'approve'))
+  await act(async () => elevation.decide(elevation.view.get().approvals[0], 'approve'))
   assert.equal(socket().commands.filter((m) => m.type === 'decide').length, 0)
   await tap('Deny')
 })
@@ -557,4 +561,74 @@ test('the night view waits while an approval runs', async () => {
   } finally {
     await act(async () => night.unmount())
   }
+})
+
+test('line breaks and tabs are shown as sent and do not count as hidden characters', async () => {
+  const command = 'Run:\r\n\tsystemctl restart example\n\nthen wait'
+  await unlocked()
+  await question('t', command)
+  assert.equal(host.querySelector('.ed-pin__ask .ed-pin__text')?.textContent, command.replace('\r', ''))
+  await tick(ARM_MS)
+  await tap('Allow')
+  assert.deepEqual(lastCommand(), { type: 'decide', task_id: 't', qid: qidOf(command), decision: 'approve' })
+  const css = readFileSync('app/ui/react/dash/cards/pin.css', 'utf8')
+  const rule = /\.ed-pin__text \{([^}]*)\}/.exec(css)![1]
+  assert.match(rule, /white-space: pre-wrap;/)
+  assert.match(rule, /overflow-wrap: anywhere;/)
+})
+
+for (const [name, over, expected] of [
+  ['without a qid', { qid: undefined }, /did not bind this question/],
+  ['with a qid that is none', { qid: 'abc' }, /did not bind this question/],
+  ['with a direction override', { text: 'delete\u202e all' }, /hidden or control characters/],
+  ['with an invisible character', { text: 'delete\u2060 all' }, /hidden or control characters/],
+  ['with a bare carriage return', { text: 'delete\rkeep all' }, /hidden or control characters/],
+  ['with a line separator', { text: 'delete\u2028 all' }, /hidden or control characters/],
+] as const) {
+  test(`a question ${name} can only be denied`, async () => {
+    await unlocked()
+    await question('t', 'delete all', over)
+    await tick(ARM_MS)
+    assert.match(text(), expected)
+    assert.equal(button('Allow')?.disabled, true)
+    await act(async () => elevation.decide(elevation.view.get().approvals[0], 'approve'))
+    assert.deepEqual(answers(), [])
+    await tap('Deny')
+    assert.equal(answers().length, 1)
+    assert.equal(answers()[0].decision, 'deny')
+    assert.equal('qid' in answers()[0], !('qid' in over))
+  })
+}
+
+test('a new question of the same task replaces the shown one and starts disarmed', async () => {
+  await unlocked()
+  await question('t', 'Remove the old log?')
+  await tick(ARM_MS)
+  const first = elevation.view.get().approvals[0]
+  // The same question once more changes nothing.
+  await question('t', 'Remove the old log?')
+  assert.equal(button('Allow')?.disabled, false)
+  assert.doesNotMatch(text(), /has changed/)
+
+  await question('t', 'Remove every log?')
+  assert.match(text(), /Remove every log/)
+  assert.doesNotMatch(text(), /Remove the old log|more waiting/)
+  assert.match(text(), /The question has changed/)
+  assert.equal(button('Allow')?.disabled, true)
+  // A tap that was meant for the replaced question answers nothing.
+  await act(async () => elevation.decide(first, 'approve'))
+  assert.deepEqual(answers(), [])
+  await tick(ARM_MS - 1)
+  assert.equal(button('Allow')?.disabled, true)
+  await tick(1)
+  await tap('Allow')
+  assert.deepEqual(answers(), [{ type: 'decide', task_id: 't', qid: qidOf('Remove every log?'), decision: 'approve' }])
+})
+
+test('a replacement with nothing to show takes the old question off the screen', async () => {
+  await unlocked()
+  await question('t', 'Remove the old log?')
+  await question('t', '')
+  assert.doesNotMatch(text(), /Remove the old log/)
+  assert.equal(button('Allow'), undefined)
 })
