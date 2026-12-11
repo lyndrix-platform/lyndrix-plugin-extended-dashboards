@@ -152,7 +152,7 @@ def build_dashboards_router(host: DashboardHost, sources: SourcesService) -> API
         except ScopeTooLarge:
             return _error(422, "dashboard_too_large", "this dashboard names more entities than one view may hold")
         except SourceError as exc:
-            return _error(exc.status, exc.code, str(exc), exc.issues)
+            return _error(exc.status, exc.code, exc.message, exc.issues)
 
     def visible(dashboard_id: str, checker: Checker) -> tuple[DashboardEntry, Grant]:
         entry = host.catalog.get(dashboard_id)
