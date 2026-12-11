@@ -12,8 +12,9 @@ from app.api.sources import PERM_MANAGE as SOURCES_PERM
 from app.logic import repository
 from app.logic.catalog import Catalog
 from app.logic.service import DashboardsService
-from app.logic.sources import SourcesService
+from app.logic.sources import GIT_FAILED_MESSAGE, SourceError, SourcesService
 from app.model.card_schema import CardRegistry
+from app.model.sources import SourceConfigError
 from tests.conftest import HAVE_CORE
 from tests.core_stub import FakeIdentity
 from tests.legacy_support import store_legacy
@@ -245,9 +246,11 @@ def test_git_error_texts_are_for_superadmins_only(api):
     api.git.sync_error = "fatal: could not read from remote as account jdoe"
     plain = client.post("/sources/g/sync")
     assert plain.status_code == 502 and "jdoe" not in plain.text and error_of(plain)["code"] == "sync_failed"
+    assert error_of(plain) == {"code": "sync_failed", "message": GIT_FAILED_MESSAGE}
     assert "jdoe" not in client.get("/sources").text
     admin = manager(api, admin=True)
-    assert "jdoe" in admin.post("/sources/g/sync").text
+    shown = error_of(admin.post("/sources/g/sync"))
+    assert shown["message"] == GIT_FAILED_MESSAGE and "jdoe" in shown["detail"]  # raw text only in `detail`
     assert "jdoe" in admin.get("/sources").text
 
 
@@ -436,3 +439,84 @@ def test_an_aborted_upload_is_a_quiet_400_not_a_traceback():
         assert (reply.status, reply.code) == (400, "invalid_body")
     else:
         raise AssertionError("expected a refusal")
+
+
+# ── Error texts: the client sees curated messages, never the text of an exception ──
+
+SECRET_TEXT = "Traceback (most recent call last): /srv/lyndrix/storage/git_repos/x password=hunter2"
+
+
+def _raising(exc):
+    async def raiser(*args, **kwargs):
+        raise exc
+
+    return raiser
+
+
+@pytest.mark.parametrize(
+    "exc, status, code, message",
+    [
+        (
+            SourceError("invalid_source", "path: directory is outside the allowed roots"),
+            400,
+            "invalid_source",
+            "path: directory is outside the allowed roots",
+        ),
+        (
+            repository.NotFound("document 'local/a.yaml' does not exist"),
+            404,
+            "not_found",
+            "document 'local/a.yaml' does not exist",
+        ),
+        (
+            repository.Invalid("the built-in source 'local' cannot be deleted"),
+            400,
+            "invalid",
+            "the built-in source 'local' cannot be deleted",
+        ),
+        (
+            SourceConfigError("source name must be 1-48 characters"),
+            400,
+            "invalid_path",
+            "source name must be 1-48 characters",
+        ),
+    ],
+)
+def test_error_messages_are_the_curated_text_and_not_the_cause(api, monkeypatch, exc, status, code, message):
+    """Whatever an exception was raised from (a chained cause with a trace, a path, a
+    password), the body carries its curated ``message`` and nothing else."""
+    try:
+        raise exc from RuntimeError(SECRET_TEXT)
+    except type(exc) as chained:
+        monkeypatch.setattr(api.service, "delete_source", _raising(chained))
+    response = manager(api, admin=True).delete("/sources/x")
+    assert response.status_code == status
+    assert error_of(response) == {"code": code, "message": message}
+    assert "hunter2" not in response.text and "Traceback" not in response.text and "/srv/" not in response.text
+
+
+def test_the_raw_detail_of_a_source_error_is_shown_on_sync_only_and_to_administrators_only(api, monkeypatch):
+    failing = SourceError("sync_failed", GIT_FAILED_MESSAGE, 502, detail="git: " + SECRET_TEXT)
+    monkeypatch.setattr(api.service, "sync_source", _raising(failing))
+    plain = manager(api).post("/sources/g/sync")
+    assert plain.status_code == 502 and error_of(plain) == {"code": "sync_failed", "message": GIT_FAILED_MESSAGE}
+    assert "hunter2" not in plain.text
+    assert error_of(manager(api, admin=True).post("/sources/g/sync"))["detail"] == "git: " + SECRET_TEXT
+    # any other route drops the detail, administrator or not
+    monkeypatch.setattr(api.service, "delete_source", _raising(failing))
+    other = manager(api, admin=True).delete("/sources/g")
+    assert error_of(other) == {"code": "sync_failed", "message": GIT_FAILED_MESSAGE} and "hunter2" not in other.text
+
+
+def test_the_exceptions_keep_their_message_apart_from_the_representation():
+    for cls in (repository.NotFound, repository.Invalid, SourceConfigError):
+        exc = cls("a curated text")
+        assert exc.message == str(exc) == "a curated text"
+    error = SourceError("sync_failed", GIT_FAILED_MESSAGE, 502, detail="git: raw")
+    assert (error.message, str(error), error.detail, error.full_text) == (
+        GIT_FAILED_MESSAGE,
+        GIT_FAILED_MESSAGE,
+        "git: raw",
+        "git: raw",
+    )
+    assert SourceError("not_found", "no such source", 404).full_text == "no such source"

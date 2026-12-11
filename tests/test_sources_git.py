@@ -7,7 +7,7 @@ import pytest
 from app.logic import repository
 from app.logic.catalog import Catalog
 from app.logic.git_bridge import GitBridge
-from app.logic.sources import SourcesService
+from app.logic.sources import GIT_FAILED_MESSAGE, SourcesService
 from app.model.card_schema import CardRegistry
 from app.model.sources import repo_id
 from tests.sources_support import ACCESS, TOKEN, URL, SourcesCtx, dashboard, make_git, run
@@ -118,7 +118,8 @@ def test_sync_failure_is_recorded_and_keeps_the_stored_documents(env):
         return info.value
 
     error = run(scenario())
-    assert error.code == "sync_failed" and "account jdoe" in str(error)
+    assert error.code == "sync_failed" and error.message == GIT_FAILED_MESSAGE
+    assert "account jdoe" in error.detail and "account jdoe" not in str(error)  # raw text is a detail, not the message
     assert repository.get_document("g", "tech.yaml")["revision"] == 1
     assert repository.get_source("g")["last_error"].startswith("git: ")
 
@@ -131,7 +132,8 @@ def test_a_timeout_of_the_git_component_is_a_sync_error(env):
             await svc.sync_source("g")
         return info.value
 
-    assert "did not answer" in str(run(scenario()))
+    error = run(scenario())
+    assert error.code == "sync_failed" and "did not answer" in error.detail
 
 
 def test_a_stored_credential_is_required_for_authenticated_sources(env):

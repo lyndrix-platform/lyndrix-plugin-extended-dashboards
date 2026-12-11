@@ -8,7 +8,7 @@ Popup, ein Nachtmodus). Der Browser spricht ausschließlich mit Lyndrix. Die Zug
 | | |
 |---|---|
 | Plugin-ID | `lyndrix.plugin.extended_dashboards` |
-| Version | 0.7.0 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
+| Version | 0.7.1 (siehe [Stand und Grenzen](#stand-und-grenzen)) |
 | Seite | `/apps/lyndrix-plugin-extended_dashboards/dashboards` |
 | API | `/api/plugins/lyndrix.plugin.extended_dashboards/…` |
 | Core | ab 1.13.0, Platzierung `any` |

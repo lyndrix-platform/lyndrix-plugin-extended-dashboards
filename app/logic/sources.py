@@ -68,12 +68,33 @@ _NO_SECRET_CHANGE = object()  # a secret argument left out: keep the stored one
 KEEP = _NO_SECRET_CHANGE
 
 
-class SourceError(Exception):
-    """An operator-facing error with a machine-readable ``code``."""
+GIT_FAILED_MESSAGE = "the remote reported an error (details are shown to administrators)"
 
-    def __init__(self, code: str, message: str, status: int = 400, issues: list[dict[str, Any]] | None = None):
+
+class SourceError(Exception):
+    """An operator-facing error with a machine-readable ``code``.
+
+    ``message`` is written for the caller and is the only text the API shows to
+    everybody. ``detail`` is raw text from a component outside this plugin (the git
+    component's error can name accounts and hosts); the API shows it to
+    administrators only and it is kept in the source's ``last_error``."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status: int = 400,
+        issues: list[dict[str, Any]] | None = None,
+        *,
+        detail: str | None = None,
+    ):
         super().__init__(message)
-        self.code, self.status, self.issues = code, status, issues
+        self.code, self.message, self.status, self.issues, self.detail = code, message, status, issues, detail
+
+    @property
+    def full_text(self) -> str:
+        """For the status record and the administrator's view: the raw detail if there is one."""
+        return self.detail or self.message
 
 
 @dataclass
@@ -310,7 +331,7 @@ class SourcesService:
             check_source_name(name)
             normalized = normalize_config(source_type, config)
         except SourceConfigError as exc:
-            raise SourceError("invalid_source", str(exc)) from exc
+            raise SourceError("invalid_source", exc.message) from exc
         if name == LOCAL_SOURCE:
             raise SourceError("conflict", "the name 'local' is reserved for the built-in source", 409)
         self._check_path_config(source_type, normalized)
@@ -328,7 +349,7 @@ class SourcesService:
                 repository.create_source, name, source_type, stored, writable=True if source_type == "db" else None
             )
         except repository.Invalid as exc:
-            raise SourceError("conflict", str(exc), 409) from exc
+            raise SourceError("conflict", exc.message, 409) from exc
         if has_secret:
             try:
                 await self._put_secret(name, secret)  # type: ignore[arg-type]
@@ -357,7 +378,7 @@ class SourcesService:
         try:
             new = normalize_config(row["type"], old if config is KEEP else config)
         except SourceConfigError as exc:
-            raise SourceError("invalid_source", str(exc)) from exc
+            raise SourceError("invalid_source", exc.message) from exc
         self._check_path_config(row["type"], new)
         auth = new.get("auth_type", "none")
         if secret is not KEEP and secret is not None:
@@ -455,7 +476,7 @@ class SourcesService:
         rid = repo_id(row["name"], config["url"])
         reply = await self.git.sync(rid, config["url"], config["branch"], auth, secret)
         if not reply.ok:
-            raise SourceError("sync_failed", f"git: {reply.error}", 502)
+            raise SourceError("sync_failed", GIT_FAILED_MESSAGE, 502, detail=f"git: {reply.error}")
         checkout = self.git.checkout_dir(rid)
         return await asyncio.to_thread(self._scan, [checkout], checkout, config["subdir"])
 
@@ -486,7 +507,7 @@ class SourcesService:
                 )
             )
         except SourceError as exc:
-            await asyncio.to_thread(repository.set_source_status, name, synced=True, last_error=str(exc))
+            await asyncio.to_thread(repository.set_source_status, name, synced=True, last_error=exc.full_text)
             log.warning(f"Source '{name}' ({reason}): sync failed - {exc.code}")
             raise
         except Exception as exc:
@@ -562,7 +583,7 @@ class SourcesService:
         try:
             check_document_path(path)
         except SourceConfigError as exc:
-            raise SourceError("invalid_path", str(exc)) from exc
+            raise SourceError("invalid_path", exc.message) from exc
         if deleting:
             return
         if path == LEGACY_PATH or path.endswith(".legacy.yaml") or path.endswith(".legacy.yml"):
@@ -663,7 +684,9 @@ class SourcesService:
             # since the last sync is a conflict and not silently overwritten.
             await self._sync_locked(row, "before save")
         except SourceError as exc:
-            return SaveResult(False, "failed", "the source could not be refreshed before saving", admin_detail=str(exc))
+            return SaveResult(
+                False, "failed", "the source could not be refreshed before saving", admin_detail=exc.full_text
+            )
         current = await asyncio.to_thread(repository.get_document, source, path)
         if self._conflict(current, expected_revision, expected_hash):
             return self._conflict_result(_Current(current))
@@ -685,7 +708,9 @@ class SourcesService:
         try:
             await self._sync_locked(row, "after save", updated_by_for={path: user})
         except SourceError as exc:
-            return SaveResult(False, "failed", "saved, but the source could not be read back", admin_detail=str(exc))
+            return SaveResult(
+                False, "failed", "saved, but the source could not be read back", admin_detail=exc.full_text
+            )
         doc = await asyncio.to_thread(repository.get_document, source, path)
         if doc is None or doc["content_hash"] != content_hash(text):
             return SaveResult(False, "failed", "saved, but the document was not accepted when read back")
@@ -781,7 +806,7 @@ class SourcesService:
         try:
             old = await asyncio.to_thread(repository.get_revision, source, path, revision)
         except repository.NotFound as exc:
-            raise SourceError("not_found", str(exc), 404) from exc
+            raise SourceError("not_found", exc.message, 404) from exc
         return await self.save_document(source, path, old["content"], user, expected_revision=expected_revision)
 
     # ── Write check ─────────────────────────────────────────────────────────
@@ -814,7 +839,7 @@ class SourcesService:
         except fs.PathRejected as exc:
             writable, detail = False, f"directory: {exc}"
         except SourceError as exc:
-            writable, detail = False, str(exc)
+            writable, detail = False, exc.full_text
         changed = row["writable"] is not writable
         await asyncio.to_thread(
             repository.set_source_status,

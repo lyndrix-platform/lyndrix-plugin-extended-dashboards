@@ -16,6 +16,10 @@ Kurz:
 - **Unbekannt und unsichtbar sehen gleich aus:** ein Dashboard, eine Ansicht oder eine Entity, die es nicht gibt,
   und eine, die der Aufrufer nicht sehen darf, liefern dieselbe Antwort (404, gleicher Text).
 - **Fehler** haben immer die Form `{"error": {"code": "…", "message": "…"}}`, manchmal mit `detail` oder `issues`.
+  `message` ist ein fester, für den Aufrufer verfasster Text, nie der Text einer Ausnahme oder ein Trace. Rohtexte
+  des Git-Bausteins (können Konten und Hosts nennen) stehen nur für Superadmins in `detail`: bei
+  `POST /sources/{name}/sync` (`sync_failed`, `message` ist dann immer „the remote reported an error (details are
+  shown to administrators)“), beim Speichern/Löschen (`write_failed`, `read_only`) und bei `check-write`.
   Der `code` ist stabil, `message` ist nur für Menschen.
 - Entities heißen immer `<konnektor>/<entity_id>`, z. B. `demo/light.kitchen`.
 

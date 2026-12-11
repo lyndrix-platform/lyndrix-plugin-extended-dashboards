@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
 from ..logic import repository
-from ..logic.sources import KEEP, SaveResult, SourceError, SourcesService, sources_service
+from ..logic.sources import GIT_FAILED_MESSAGE, KEEP, SaveResult, SourceError, SourcesService, sources_service
 from ..model.issues import leveled
 from ..model.models import epoch
 from ..model.sources import SourceConfigError, check_document_path, check_source_name
@@ -37,7 +37,7 @@ MAX_SOURCE_BODY = 32 * 1024
 MAX_DOCUMENT_BODY = 320 * 1024  # 128 KiB of text, JSON-escaped, plus the envelope
 
 _GIT_DETAIL_PREFIXES = ("git:", "write check:")
-_RESTRICTED = "the remote reported an error (details are shown to administrators)"
+_RESTRICTED = GIT_FAILED_MESSAGE
 
 
 class _Reply(Exception):
@@ -149,13 +149,13 @@ def build_sources_router(service: SourcesService) -> APIRouter:
         except _Reply as exc:
             return _error(exc.status, exc.code, exc.message, exc.issues, **exc.extra)
         except SourceError as exc:
-            return _error(exc.status, exc.code, str(exc), exc.issues)
+            return _error(exc.status, exc.code, exc.message, exc.issues)
         except repository.NotFound as exc:
-            return _error(404, "not_found", str(exc))
+            return _error(404, "not_found", exc.message)
         except repository.Invalid as exc:
-            return _error(400, "invalid", str(exc))
+            return _error(400, "invalid", exc.message)
         except SourceConfigError as exc:
-            return _error(400, "invalid_path", str(exc))
+            return _error(400, "invalid_path", exc.message)
 
     def path_args(source: str, path: str) -> None:
         try:
@@ -223,8 +223,9 @@ def build_sources_router(service: SourcesService) -> APIRouter:
             try:
                 report = await service.sync_source(name, reason="manual")
             except SourceError as exc:
-                if exc.code == "sync_failed" and not _is_admin(identity) and str(exc).startswith(_GIT_DETAIL_PREFIXES):
-                    raise SourceError(exc.code, _RESTRICTED, exc.status) from exc
+                if exc.detail and _is_admin(identity):
+                    # Raw text of the git component: administrators only (it can name accounts and hosts).
+                    raise _Reply(exc.status, exc.code, exc.message, exc.issues, detail=exc.detail) from exc
                 raise
             return report.as_dict()
 

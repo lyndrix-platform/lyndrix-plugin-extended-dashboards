@@ -125,9 +125,9 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
                 source="tablet" if payload.client_id else "api",
             )
         except repository.Invalid as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            raise HTTPException(status_code=422, detail=exc.message) from exc
         except repository.NotFound as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=404, detail=exc.message) from exc
         return {"timer": timer}
 
     @router.delete("/timers/{timer_id}")
@@ -138,7 +138,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
         try:
             await service.cancel_timer(timer_id)
         except repository.NotFound as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=404, detail=exc.message) from exc
         return {"status": "ok"}
 
     # ── Notices ──────────────────────────────────────────────────────────────
@@ -170,7 +170,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
                 source="webhook",
             )
         except repository.Invalid as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            raise HTTPException(status_code=422, detail=exc.message) from exc
         return {"notice": notice}
 
     @router.delete("/notify/{key}")
@@ -181,7 +181,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
         try:
             await service.delete_notice(key=key)
         except repository.NotFound as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=404, detail=exc.message) from exc
         return {"status": "ok"}
 
     @router.get("/notices")
@@ -198,7 +198,7 @@ def build_plugin_router(service: DashboardsService, host: DashboardHost | None =
         try:
             await service.delete_notice(notice_id=notice_id)
         except repository.NotFound as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=404, detail=exc.message) from exc
         return {"status": "ok"}
 
     include_source_routes(router)  # sources and documents (api/sources.py), all config:manage

@@ -48,7 +48,12 @@ _FORBIDDEN_TEXT_RE = re.compile(r"[\x00-\x20\x7f\\]")
 
 
 class SourceConfigError(ValueError):
-    """The configuration of a source is not acceptable; the message is for the operator."""
+    """The configuration of a source is not acceptable. ``message`` is written for the
+    operator (fixed text plus at most a name the caller sent) and is what the API shows."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 def check_source_name(name: Any) -> str:

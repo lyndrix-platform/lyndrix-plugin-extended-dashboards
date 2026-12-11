@@ -21,7 +21,7 @@ from app.logic.catalog import Catalog
 from app.logic.connectors.demo import DemoConnector
 from app.logic.host import DashboardHost
 from app.logic.service import DashboardsService
-from app.logic.sources import SourcesService
+from app.logic.sources import GIT_FAILED_MESSAGE, SourceError, SourcesService
 from app.model.card_schema import CardRegistry
 from tests.conftest import HAVE_CORE, FakeCtx
 from tests.host_support import (
@@ -793,3 +793,18 @@ def test_access_document_round_trip(api):
     assert after["revision"] == 1 and after["content"] == text
     roles = api.ctx.calls("roles")[-1]
     assert [r["id"] for r in roles] == ["house-admin"]
+
+
+def test_a_source_error_reaches_the_client_as_its_curated_message_only(api, monkeypatch):
+    """``PUT /access`` goes through ``SourcesService``: a ``SourceError`` shows its message,
+    never its raw detail (that is for ``POST /sources/{name}/sync`` and administrators) or its cause."""
+    secret = "Traceback (most recent call last): password=hunter2 /srv/lyndrix/storage"
+
+    async def failing(*args, **kwargs):
+        raise SourceError("sync_failed", GIT_FAILED_MESSAGE, 502, detail="git: " + secret)
+
+    monkeypatch.setattr(api.sources, "save_document", failing)
+    response = api.login("manager").put("/access", json={"text": "permissions: []\nroles: []\n"})
+    assert response.status_code == 502
+    assert error_of(response) == {"code": "sync_failed", "message": GIT_FAILED_MESSAGE}
+    assert "hunter2" not in response.text

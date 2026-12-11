@@ -40,11 +40,21 @@ LAST_SEEN_RESOLUTION = timedelta(minutes=1)
 
 
 class NotFound(Exception):
-    pass
+    """Something the caller asked for does not exist. ``message`` is written for the
+    caller (it names only what the caller sent) and is what the API shows."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 class Invalid(ValueError):
-    pass
+    """A value the caller sent is not acceptable. ``message`` is written for the
+    caller and is what the API shows."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 class Conflict(Exception):
